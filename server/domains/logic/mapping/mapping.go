@@ -7,6 +7,9 @@
 package mapping
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/rs/zerolog/log"
 
 	"github.com/gsoultan/metis/server/domains/logic/feel"
@@ -57,4 +60,43 @@ func Resolve(mapping map[string]any, source map[string]any) map[string]any {
 		out[target] = value.ToAny()
 	}
 	return out
+}
+
+// ResolveOutputs turns a mapping of target name → source into what a step
+// keeps of its answer, with every target present.
+//
+// Resolve leaves out a target whose source resolves to nothing, which is right
+// for what a step is sent and wrong for what it keeps: a process that comes
+// round to the same step again still holds the previous pass's value under
+// that name, and the step after it reads an answer this pass never gave. Here
+// a source that resolves to nothing sets its target to nil, so what follows
+// reads "no answer" and not an old one.
+//
+// A source that cannot be evaluated is reported, and its target is nil as
+// well. The values are returned with the error because a caller whose step
+// has already acted on the outside world cannot fail it without acting twice.
+func ResolveOutputs(mapping map[string]any, source map[string]any) (map[string]any, error) {
+	out := make(map[string]any, len(mapping))
+	var failures []error
+	for target, expression := range mapping {
+		text, isText := expression.(string)
+		if !isText {
+			out[target] = expression
+			continue
+		}
+		if value, ok := source[text]; ok {
+			out[target] = value
+			continue
+		}
+		out[target] = nil
+		value, err := feel.Evaluate(text, source)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%q, kept as %q: %w", text, target, err))
+			continue
+		}
+		if !value.IsNull() {
+			out[target] = value.ToAny()
+		}
+	}
+	return out, errors.Join(failures...)
 }

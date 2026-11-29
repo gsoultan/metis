@@ -112,11 +112,18 @@ func (e *DecisionTableEvaluatorImpl) applyHitPolicy(def entities.DecisionDefinit
 		// difference by the empty MatchedRules. It still says which table had
 		// no opinion, because "the policy did not cover this" is itself an
 		// audit answer.
+		names := make([]string, 0, len(def.Outputs))
+		for _, output := range def.Outputs {
+			if output.Name != "" {
+				names = append(names, output.Name)
+			}
+		}
 		return entities.DecisionResult{
 			Values:          map[string]any{},
 			DecisionKey:     def.Key,
 			DecisionName:    def.Name,
 			DecisionVersion: def.Version,
+			OutputNames:     names,
 		}, nil
 	}
 
