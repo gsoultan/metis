@@ -353,30 +353,144 @@ func (s *definitionService) ListDefinitionVersions(ctx context.Context, projectI
 // So "safe to delete" means no instance has ever started on it, and no cutover
 // is waiting to make it live.
 func (s *definitionService) DeleteDefinition(ctx context.Context, id uuid.UUID) error {
-	counts, err := s.repo.Process().CountInstancesByDefinitions(ctx, []uuid.UUID{id})
-	if err != nil {
-		return err
-	}
-	if count := counts[id]; count.Total > 0 {
-		if count.Running > 0 {
-			return apierr.Invalidf(
-				"this version still has %d running instance(s); they finish on it, so deleting it would strand them",
-				count.Running)
+	// One transaction, so the checks and the delete see the same rows.
+	err := s.repo.UnitOfWork().Do(ctx, func(ctx context.Context) error {
+		counts, err := s.repo.Process().CountInstancesByDefinitions(ctx, []uuid.UUID{id})
+		if err != nil {
+			return err
 		}
-		return apierr.Invalidf(
-			"this version has run %d instance(s); deleting it would remove the record of what they executed",
-			count.Total)
-	}
-	if err := s.refuseIfScheduled(ctx, id); err != nil {
-		return err
-	}
-	if err := s.repo.Definition().Delete(ctx, id); err != nil {
+		if count := counts[id]; count.Total > 0 {
+			if count.Running > 0 {
+				return apierr.Invalidf(
+					"this version still has %d running instance(s); they finish on it, so deleting it would strand them",
+					count.Running)
+			}
+			return apierr.Invalidf(
+				"this version has run %d instance(s); deleting it would remove the record of what they executed",
+				count.Total)
+		}
+		if err := s.refuseIfScheduled(ctx, id); err != nil {
+			return err
+		}
+		if err := s.refuseIfLiveOrCalled(ctx, id); err != nil {
+			return err
+		}
+		return s.repo.Definition().Delete(ctx, id)
+	})
+	if err != nil {
 		return err
 	}
 	if s.onChanged != nil {
 		s.onChanged()
 	}
 	return nil
+}
+
+// refuseIfLiveOrCalled refuses to delete the live version when that would put
+// a version nobody released in its place, and a version another process calls
+// by number.
+//
+// The live version is the one a start runs. It may have run nothing yet (it
+// was promoted a minute ago), so every other check passes it. Delete it and
+// the key resolves to the highest version left. When that one has been live
+// before, deleting is how a deploy is taken back, and it stays allowed. When
+// it never has, it is a draft that was staged precisely so that it would not
+// be live: it would go live unattended, with no promotion and no approval.
+//
+// A call activity that names this version by number has nothing to call once
+// it is gone, and says so only when an instance reaches it.
+func (s *definitionService) refuseIfLiveOrCalled(ctx context.Context, id uuid.UUID) error {
+	doomed, err := s.repo.Definition().Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	projectID := uuid.UUID(doomed.ProjectID)
+	all, err := s.repo.Definition().ListByProject(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	successor := 0
+	for _, m := range all {
+		if m.Key == doomed.Key && m.Version != doomed.Version && m.Version > successor {
+			successor = m.Version
+		}
+	}
+	if successor > 0 {
+		live, err := s.repo.Definition().GetLiveByProjectKey(ctx, projectID, doomed.Key)
+		if err != nil && !errors.Is(err, apierr.ErrNotFound) {
+			return err
+		}
+		if err == nil && live.Version == doomed.Version {
+			released, err := s.wasReleased(ctx, projectID, doomed.Key, successor)
+			if err != nil {
+				return err
+			}
+			if !released {
+				return apierr.Invalidf(
+					"version %d of %q is the live one, and version %d, which nobody has released, would go live in its place; "+
+						"promote the version that should run first",
+					doomed.Version, doomed.Key, successor)
+			}
+		}
+	}
+	for _, m := range all {
+		def := adapters.DefinitionEntityAdapter{Model: m}.ToEntity()
+		for _, node := range def.Nodes {
+			if node == nil || node.Type != entities.CallActivity {
+				continue
+			}
+			if calledKey(node) == doomed.Key && calledVersion(node) == doomed.Version {
+				return apierr.Invalidf(
+					"version %d of %q is called by step %q of %q (version %d); change that step first, or it will have nothing to call",
+					doomed.Version, doomed.Key, node.ID, def.Key, def.Version)
+			}
+		}
+	}
+	return nil
+}
+
+// wasReleased reports whether a version has a release that has taken effect.
+func (s *definitionService) wasReleased(ctx context.Context, projectID uuid.UUID, key string, version int) (bool, error) {
+	timeline, err := s.repo.Definition().ListReleasesForKey(ctx, projectID, key)
+	if err != nil {
+		return false, err
+	}
+	now := time.Now().UTC()
+	for _, entry := range timeline {
+		if entry.Version == version && !entry.Scheduled(now) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// calledKey is the process a call activity names, under either property.
+func calledKey(node *entities.Node) string {
+	if key := node.GetStringProperty("called_element"); key != "" {
+		return key
+	}
+	return node.GetStringProperty("called_process_key")
+}
+
+// calledVersion is the version a call activity pins, or zero for the live one.
+func calledVersion(node *entities.Node) int {
+	for _, name := range []string{"called_element_version", "called_process_version"} {
+		switch v := node.Properties[name].(type) {
+		case float64:
+			if v != 0 {
+				return int(v)
+			}
+		case int:
+			if v != 0 {
+				return v
+			}
+		case int64:
+			if v != 0 {
+				return int(v)
+			}
+		}
+	}
+	return 0
 }
 
 // refuseIfScheduled refuses to delete a version that a cutover is waiting on.
