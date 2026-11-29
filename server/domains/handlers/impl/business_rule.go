@@ -21,6 +21,14 @@ import (
 // function falls through to the message this one already carries.
 const EventDecisionEvaluated = "decision_evaluated"
 
+// NoMatchProperty says what a step does when its table matches no line:
+// NoMatchFails stops the step with an error; anything else carries on with
+// the table's answers empty.
+const (
+	NoMatchProperty = "on_no_match"
+	NoMatchFails    = "fail"
+)
+
 type BusinessRuleTaskHandler struct {
 	engine          contracts.EngineRunner
 	decisionService contracts.DecisionEvaluator
@@ -61,13 +69,32 @@ func (h *BusinessRuleTaskHandler) DoExecute(ctx context.Context, instance *entit
 
 	h.recordEvaluation(ctx, instance, node, inputs, result)
 
-	// Apply decision results to process variables based on output mapping
+	if len(result.MatchedRules) == 0 && node.GetStringProperty(NoMatchProperty) == NoMatchFails {
+		return fmt.Errorf("decision %s matched no rule for node %s, and the step is set to stop when that happens",
+			decisionKey, node.ID)
+	}
+
+	// Apply decision results to process variables based on output mapping.
+	//
+	// Every name the step keeps is written, with nothing when the table gave
+	// no answer for it. Writing only what came back left the previous pass's
+	// answer in place when a process returned to this step and no line
+	// matched, and the gateway after it routed on a decision never made.
 	if outputMapping, ok := node.Properties["output_mapping"].(map[string]any); ok {
-		for target, value := range mapping.Resolve(outputMapping, result.Values) {
+		kept, err := mapping.ResolveOutputs(outputMapping, result.Values)
+		if err != nil {
+			// Nothing outside the process has happened yet, so this can stop
+			// the step where a connector's answer cannot.
+			return fmt.Errorf("node %s could not read the answer of decision %s: %w", node.ID, decisionKey, err)
+		}
+		for target, value := range kept {
 			instance.SetVariable(target, value)
 		}
 	} else {
 		// Default: apply all results to process variables
+		for _, name := range result.OutputNames {
+			instance.SetVariable(name, nil)
+		}
 		for k, v := range result.Values {
 			instance.SetVariable(k, v)
 		}

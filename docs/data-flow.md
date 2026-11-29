@@ -313,6 +313,11 @@ Almost always one of:
 - a service task returned the field but had no `output_` mapping for it
 - the step that would have set it has not run yet
 - a decision matched a row whose result cell was blank
+- a decision matched no row at all. Its outputs are then set to empty, so the
+  next step never reads the answer an earlier pass left. A decision step with
+  `"on_no_match": "fail"` stops the process there instead
+- a step's output mapping names a field the step did not return. The variable
+  is set to empty rather than left at its earlier value
 
 ---
 

@@ -118,6 +118,12 @@ type DecisionResult struct {
 	DecisionName    string `json:"decision_name,omitzero"`
 	DecisionVersion int    `json:"decision_version,omitzero"`
 
+	// OutputNames are the result columns of the table that was asked, set
+	// when no line matched. Values is empty then, and a step that keeps the
+	// answer needs the names to clear what an earlier pass left under them.
+	// Not part of the reply: Values already says what was decided.
+	OutputNames []string `json:"-"`
+
 	// MatchedRuleIDs are the same lines as MatchedRules, named rather than
 	// numbered. A position is only meaningful against the version of the table
 	// that produced it; an ID survives the table being edited.

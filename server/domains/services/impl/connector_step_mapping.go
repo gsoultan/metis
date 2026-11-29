@@ -1,6 +1,8 @@
 package impl
 
 import (
+	"github.com/rs/zerolog/log"
+
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/logic/mapping"
 )
@@ -40,5 +42,15 @@ func stepOutputs(node entities.Node, answer map[string]any) map[string]any {
 	if !ok || len(outputs) == 0 {
 		return answer
 	}
-	return mapping.Resolve(outputs, answer)
+	// A name the answer does not hold is kept as nothing, so a step that runs
+	// again does not leave the previous answer's value under it. A source that
+	// cannot be evaluated is kept as nothing too and logged, not returned: the
+	// connector has already been called, and failing the step here would call
+	// it a second time.
+	kept, err := mapping.ResolveOutputs(outputs, answer)
+	if err != nil {
+		log.Error().Err(err).Str("node", node.ID).
+			Msg("A connector step could not read part of its answer; those variables are empty")
+	}
+	return kept
 }

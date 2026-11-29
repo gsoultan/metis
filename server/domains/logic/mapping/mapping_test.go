@@ -87,3 +87,40 @@ func TestResolveMappingPrefersAVariableOverAnExpression(t *testing.T) {
 		t.Errorf(`x = %v, want the variable named "true" rather than the FEEL literal`, got["x"])
 	}
 }
+
+// A name the answer does not hold is kept as nothing, not left out: the
+// previous pass's value under that name must not outlive this pass's answer.
+func TestResolveOutputsKeepsEveryTarget(t *testing.T) {
+	answer := map[string]any{"level": "manager", "order": map[string]any{"total": float64(40)}}
+	got, err := ResolveOutputs(map[string]any{
+		"approvalLevel": "level",
+		"total":         "order.total",
+		"approver":      "aprover", // not in the answer
+		"fixed":         float64(7),
+	}, answer)
+	if err != nil {
+		t.Fatalf("ResolveOutputs: %v", err)
+	}
+	want := map[string]any{"approvalLevel": "manager", "total": float64(40), "approver": nil, "fixed": float64(7)}
+	if len(got) != len(want) {
+		t.Fatalf("ResolveOutputs = %v, want %v", got, want)
+	}
+	for name, value := range want {
+		held, present := got[name]
+		if !present || held != value {
+			t.Errorf("%s = %#v (present %v), want %#v", name, held, present, value)
+		}
+	}
+}
+
+// A source that cannot be evaluated is reported, with its target named, and
+// the target is still present and empty.
+func TestResolveOutputsReportsASourceItCannotEvaluate(t *testing.T) {
+	got, err := ResolveOutputs(map[string]any{"total": "price * * 2"}, map[string]any{"price": float64(3)})
+	if err == nil {
+		t.Fatal("ResolveOutputs returned no error for an expression that does not parse")
+	}
+	if held, present := got["total"]; !present || held != nil {
+		t.Errorf("total = %#v (present %v), want it present and empty", held, present)
+	}
+}
