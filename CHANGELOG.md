@@ -47,6 +47,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **A decision step can stop the process when no rule matches.** Set
+  `"on_no_match": "fail"` on a business rule task and a table that matches
+  nothing refuses the advance with an error naming the decision and the step,
+  where the default carries on with empty outputs.
+
 - **The People directory reads a page at a time.**
   `GET /api/v1/participants` takes `page`, `page_size` and `q`, and with any
   of them answers one page, alphabetically by username, with a `page` object
@@ -86,6 +91,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   can see any one of them.
 
 ### Fixed
+
+- **A decision that matches no rule no longer leaves an earlier answer in
+  place.** A process that came back to the same decision, on a send-back loop,
+  and matched nothing the second time kept the first pass's outputs, and the
+  gateway after it routed on them. The table's outputs are now set to empty
+  when no rule matches, with or without an output mapping. The same holds for
+  a connector step and a call activity: an output mapping whose source is
+  missing sets its variable to empty and does not keep the earlier value. A
+  process that relied on the earlier value surviving now reads nothing there.
+
+- **A call activity's mappings read a path.** `"supplierName":
+  "order.supplier"` passed nothing to the called process, because a call
+  activity looked its sources up as plain names while a decision and a
+  connector step evaluated them. All three now mean the same thing.
+
+- **Deleting the live version cannot put an unreleased draft live.** A live
+  version that had run nothing could be deleted while a draft was staged
+  above it, and the next start ran the draft, which nobody had promoted. The
+  delete is now refused with the version that would have gone live named in
+  the error. Taking back a deploy, where the version left has been live
+  before, still works. A version that a call activity of another process
+  names by number is refused too, naming that step.
 
 - **A program that embeds the engine reports its own version and upgrades from
   its own releases.** The engine's version was stamped only into the `metis`
