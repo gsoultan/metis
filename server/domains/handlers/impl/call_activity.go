@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/mapping"
 	servicecontracts "github.com/gsoultan/metis/server/domains/services/contracts"
 )
 
@@ -32,17 +33,13 @@ func (h *CallActivityHandler) DoExecute(ctx context.Context, instance *entities.
 		version = intProperty(node, "called_process_version")
 	}
 
-	// Prepare variables based on In mapping
+	// What the called process is given: everything, or only what the step
+	// maps. Resolved the way a decision's and a connector's inputs are, so a
+	// source may be a path or a calculation here too; this read bare names
+	// only, and "order.supplier" handed the called process nothing.
 	vars := instance.Variables
-	if mapping, ok := node.Properties["in_mapping"].(map[string]any); ok && len(mapping) > 0 {
-		vars = make(map[string]any)
-		for target, source := range mapping {
-			if srcKey, ok := source.(string); ok {
-				if val, ok := instance.Variables[srcKey]; ok {
-					vars[target] = val
-				}
-			}
-		}
+	if in, ok := node.Properties["in_mapping"].(map[string]any); ok && len(in) > 0 {
+		vars = mapping.Resolve(in, instance.Variables)
 	}
 
 	// We start the sub-process and DO NOT call Proceed yet.

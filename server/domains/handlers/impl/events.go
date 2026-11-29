@@ -8,9 +8,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/logic"
+	"github.com/gsoultan/metis/server/domains/logic/mapping"
 	contracts2 "github.com/gsoultan/metis/server/domains/services/contracts"
 	"github.com/gsoultan/metis/server/repositories/contracts"
 	"github.com/gsoultan/metis/server/repositories/models"
+	"github.com/rs/zerolog/log"
 )
 
 // --- Minimal engine surfaces used by event handlers ---
@@ -148,13 +150,21 @@ func (h *EndEventHandler) resumeParent(ctx context.Context, instance *entities.P
 // parent, honouring the call activity's out_mapping when one is configured and
 // copying every variable otherwise.
 func applyOutputMapping(callActivityNode *entities.Node, child *entities.ProcessInstance, parent *entities.ProcessInstance) {
-	if mapping, ok := callActivityNode.Properties["out_mapping"].(map[string]any); ok && len(mapping) > 0 {
-		for target, source := range mapping {
-			if srcKey, ok := source.(string); ok {
-				if val, ok := child.Variables[srcKey]; ok {
-					parent.SetVariable(target, val)
-				}
-			}
+	if out, ok := callActivityNode.Properties["out_mapping"].(map[string]any); ok && len(out) > 0 {
+		// Every name the step takes back is written, with nothing when the
+		// called process did not produce it, so a second call does not leave
+		// the first call's value in place. A source that cannot be evaluated
+		// is logged and not returned: the called process has finished, and
+		// failing here would leave its caller waiting on it for ever.
+		kept, err := mapping.ResolveOutputs(out, child.Variables)
+		if err != nil {
+			log.Error().Err(err).
+				Str("instance", parent.ID.String()).
+				Str("node", callActivityNode.ID).
+				Msg("A call activity could not read part of what the called process returned; those variables are empty")
+		}
+		for target, value := range kept {
+			parent.SetVariable(target, value)
 		}
 		return
 	}
