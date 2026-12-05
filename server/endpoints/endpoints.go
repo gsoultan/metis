@@ -491,14 +491,15 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// ask what it is on the platform, and take up an offer of the ownership
 	// made to it; the rest is the team's, and what only the owner may do the
 	// service decides.
+	team, signedIn := f.TeamChain, f.SignedInChain
 	teamEndpoints := platformteam.MakeEndpoints(s)
-	teamEndpoints.Standing = f.SignedInChain("PlatformStanding")(teamEndpoints.Standing)
-	teamEndpoints.AcceptOwnership = f.SignedInChain("AcceptPlatformOwnership")(teamEndpoints.AcceptOwnership)
-	teamEndpoints.ListTeam = f.TeamChain("ListPlatformTeam")(teamEndpoints.ListTeam)
-	teamEndpoints.AddSuperAdmin = f.TeamChain("AddSuperAdmin")(teamEndpoints.AddSuperAdmin)
-	teamEndpoints.RemoveSuperAdmin = f.TeamChain("RemoveSuperAdmin")(teamEndpoints.RemoveSuperAdmin)
-	teamEndpoints.OfferOwnership = f.TeamChain("OfferPlatformOwnership")(teamEndpoints.OfferOwnership)
-	teamEndpoints.WithdrawOwnership = f.TeamChain("WithdrawPlatformOwnershipOffer")(teamEndpoints.WithdrawOwnership)
+	teamEndpoints.Standing = signedIn("PlatformStanding")(teamEndpoints.Standing)
+	teamEndpoints.AcceptOwnership = signedIn("AcceptPlatformOwnership")(teamEndpoints.AcceptOwnership)
+	teamEndpoints.ListTeam = team("ListPlatformTeam")(teamEndpoints.ListTeam)
+	teamEndpoints.AddSuperAdmin = team("AddSuperAdmin")(teamEndpoints.AddSuperAdmin)
+	teamEndpoints.RemoveSuperAdmin = team("RemoveSuperAdmin")(teamEndpoints.RemoveSuperAdmin)
+	teamEndpoints.OfferOwnership = team("OfferPlatformOwnership")(teamEndpoints.OfferOwnership)
+	teamEndpoints.WithdrawOwnership = team("WithdrawPlatformOwnershipOffer")(teamEndpoints.WithdrawOwnership)
 
 	// Retrying or cancelling many instances at once runs the organization
 	// day to day, as resolving one incident does. The service asks again who

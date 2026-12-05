@@ -149,6 +149,9 @@ func wrappedEndpoints(t *testing.T, path string) map[string]struct{} {
 		// Model changes: the designer chain, refused in a protected runtime to
 		// anyone but a releaser or an administrator.
 		"modelChange": true,
+		// The platform team, which belongs to no organization: the team, or
+		// any signed-in account asking about itself.
+		"team": true, "signedIn": true,
 	}
 
 	wrapped := map[string]struct{}{}
