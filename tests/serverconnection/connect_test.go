@@ -19,6 +19,7 @@ import (
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	pkgauth "github.com/gsoultan/metis/internal/pkg/auth"
 	"github.com/gsoultan/metis/internal/pkg/health"
+	"github.com/gsoultan/metis/internal/pkg/platformadmins"
 	"github.com/gsoultan/metis/server/domains/entities"
 	observersimpl "github.com/gsoultan/metis/server/domains/observers/impl"
 	"github.com/gsoultan/metis/server/domains/services"
@@ -57,9 +58,11 @@ func newServer(t *testing.T, name string, purpose entities.ServerPurpose) server
 	return server{svc: svc, keys: serviceimpl.NewConnectionReleaseKeys(repo.ServerConnection()), url: web.URL, db: conn, repo: repo}
 }
 
+// admin is a platform team member, as the platform gate leaves them: the
+// route admits nobody else, and the service asks again.
 func admin(username string) context.Context {
-	return context.WithValue(context.Background(), pkgauth.UserContextKey,
-		entities.User{ID: uuid.New(), Username: username, Roles: []string{entities.RoleAdmin}})
+	return platformadmins.WithAdmitted(context.WithValue(context.Background(), pkgauth.UserContextKey,
+		entities.User{ID: uuid.New(), Username: username}))
 }
 
 // The servers in a test talk over plain http on loopback, which only an

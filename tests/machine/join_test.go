@@ -35,7 +35,7 @@ func newMachineKey(t *testing.T) (public, private *[32]byte, encoded string) {
 
 func TestAMachineUsesItsCodeIsAcceptedAndCollectsItsSettingsOnce(t *testing.T) {
 	svc := serviceimpl.NewMachineService(repositories.NewRepository(testutils.SetupTestDB(t)).Machine(), settingsFor)
-	admin := as("ana", entities.RoleAdmin)
+	admin := onTheTeam("ana")
 
 	issued, err := svc.MakeMachineJoin(admin, "worker")
 	if err != nil {
@@ -127,7 +127,7 @@ func TestAMachineUsesItsCodeIsAcceptedAndCollectsItsSettingsOnce(t *testing.T) {
 
 func TestAMachineIsRefusedAndItsCodeTakenBack(t *testing.T) {
 	svc := serviceimpl.NewMachineService(repositories.NewRepository(testutils.SetupTestDB(t)).Machine(), settingsFor)
-	admin := as("ana", entities.RoleAdmin)
+	admin := onTheTeam("ana")
 	issued, err := svc.MakeMachineJoin(admin, "")
 	if err != nil || issued.Role != "all" {
 		t.Fatalf("a code with no role runs everything; got %+v, %v", issued, err)
@@ -149,7 +149,7 @@ func TestAMachineIsRefusedAndItsCodeTakenBack(t *testing.T) {
 	}
 }
 
-func TestOnlyAnAdministratorOfEveryOrganizationAddsMachines(t *testing.T) {
+func TestOnlyThePlatformTeamAddsMachines(t *testing.T) {
 	svc := serviceimpl.NewMachineService(repositories.NewRepository(testutils.SetupTestDB(t)).Machine(), settingsFor)
 	operator := as("bo", entities.RoleOperator)
 	if _, err := svc.MakeMachineJoin(operator, "web"); !errors.Is(err, apierr.ErrForbidden) {
@@ -164,14 +164,19 @@ func TestOnlyAnAdministratorOfEveryOrganizationAddsMachines(t *testing.T) {
 	if err := svc.RemoveMachineJoin(operator, uuid.New()); !errors.Is(err, apierr.ErrForbidden) {
 		t.Fatalf("an operator refused a machine: %v", err)
 	}
-	if _, err := svc.MakeMachineJoin(as("ana", entities.RoleAdmin), "everything"); !errors.Is(err, apierr.ErrInvalidArgument) {
+	// The administrator role in every organization is a role, and roles are
+	// an organization's to grant: it does not admit.
+	if _, err := svc.MakeMachineJoin(as("ana", entities.RoleAdmin), "web"); !errors.Is(err, apierr.ErrForbidden) {
+		t.Fatalf("an administrator of every organization off the team made a code: %v", err)
+	}
+	if _, err := svc.MakeMachineJoin(onTheTeam("ana"), "everything"); !errors.Is(err, apierr.ErrInvalidArgument) {
 		t.Fatalf("a role that does not exist was taken: %v", err)
 	}
 }
 
 func TestARequestThatIsNotAMachinesIsRefused(t *testing.T) {
 	svc := serviceimpl.NewMachineService(repositories.NewRepository(testutils.SetupTestDB(t)).Machine(), settingsFor)
-	issued, err := svc.MakeMachineJoin(as("ana", entities.RoleAdmin), "web")
+	issued, err := svc.MakeMachineJoin(onTheTeam("ana"), "web")
 	if err != nil {
 		t.Fatalf("make a code: %v", err)
 	}

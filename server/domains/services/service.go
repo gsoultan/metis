@@ -1,11 +1,13 @@
 package services
 
 import (
+	"context"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/gsoultan/metis/internal/pkg/envvar"
+	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/handlers/impl"
 	observercontracts "github.com/gsoultan/metis/server/domains/observers/contracts"
 	observerimpl "github.com/gsoultan/metis/server/domains/observers/impl"
@@ -454,13 +456,18 @@ func NewServiceFacade(
 	// organization, so the user service forgets who it resolved; it is built
 	// after this.
 	var forgetPrincipals func()
+	// The owner creates Global accounts as the user service creates any.
+	var createAccount func(ctx context.Context, account entities.User, password string) error
 	platformTeam := serviceimpl.NewPlatformTeamService(repo.PlatformTeam(), repo.Organization(), repo.UnitOfWork(),
 		serviceimpl.WhenAccessChanges(func() {
 			if forgetPrincipals != nil {
 				forgetPrincipals()
 			}
 		}),
-		serviceimpl.WithAssignments(repo.PlatformAssignment(), repo.User(), repo.Notification()))
+		serviceimpl.WithAssignments(repo.PlatformAssignment(), repo.User(), repo.Notification()),
+		serviceimpl.WithAccounts(func(ctx context.Context, account entities.User, password string) error {
+			return createAccount(ctx, account, password)
+		}, repo.User().Delete))
 	userOptions := []serviceimpl.UserServiceOption{serviceimpl.WithSecondFactorPolicy(settings.secondFactor),
 		serviceimpl.WithPlatformTeam(platformTeam)}
 	var setupOptions []serviceimpl.SetupOption
@@ -470,6 +477,7 @@ func NewServiceFacade(
 	}
 	userSvc := serviceimpl.NewUserService(repo, jwtSecret, userOptions...)
 	forgetPrincipals = serviceimpl.PrincipalsForgetter(userSvc)
+	createAccount = userSvc.CreateUser
 	groupSvc := serviceimpl.NewGroupService(repo, serviceimpl.PrincipalForgetter(userSvc))
 	orgSvc := serviceimpl.NewOrganizationService(repo, serviceimpl.PrincipalForgetter(userSvc))
 	messagingSvc := serviceimpl.NewMessagingService(engine, externalTaskSvc)

@@ -27,6 +27,8 @@ func RegisterHandlers(m *http.ServeMux, eps platformteam.Endpoints, options []ht
 		eps.ListTeam, noRequest, common.EncodeResponse, options...))
 	m.Handle("POST /api/v1/platform/team", httptransport.NewServer(
 		eps.AddSuperAdmin, decodeAccount, common.EncodeResponse, options...))
+	m.Handle("POST /api/v1/platform/team/accounts", httptransport.NewServer(
+		eps.CreateSuperAdmin, decodeNewAccount, common.EncodeResponse, options...))
 	m.Handle("DELETE /api/v1/platform/team/{id}", httptransport.NewServer(
 		eps.RemoveSuperAdmin, decodePathAccount, common.EncodeResponse, options...))
 	m.Handle("POST /api/v1/platform/ownership/offer", httptransport.NewServer(
@@ -88,6 +90,14 @@ func decodePathAccount(_ context.Context, r *http.Request) (any, error) {
 // decodeAccount reads one JSON object and refuses fields nobody declared.
 func decodeAccount(_ context.Context, r *http.Request) (any, error) {
 	var req platformteam.AccountRequest
+	if err := decodeStrict(r, &req); err != nil {
+		return nil, err
+	}
+	return req, nil
+}
+
+func decodeNewAccount(_ context.Context, r *http.Request) (any, error) {
+	var req platformteam.NewAccountRequest
 	if err := decodeStrict(r, &req); err != nil {
 		return nil, err
 	}

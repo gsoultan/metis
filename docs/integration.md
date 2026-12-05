@@ -157,6 +157,7 @@ owner's authority whatever the team says.
 | `GET /api/v1/platform/me` | any signed-in account | `role` (`OWNER`, `SUPER_ADMIN`, or absent), `named_by_operator`, `ownership_offered` |
 | `GET /api/v1/platform/team` | the team | `members`, the owner first: `account_id`, `username`, `display_name`, `email`, `role`, `granted_by`, `added_at`, `ownership_offered_at` |
 | `POST /api/v1/platform/team` `{"account_id"}` | the owner | adds a super administrator; 400 if already on the team, 404 for no such account |
+| `POST /api/v1/platform/team/accounts` `{"username", "password", "display_name", "email"}` | the owner | creates an account in no organization and makes it a super administrator: its home is Global; `account_id` |
 | `DELETE /api/v1/platform/team/{account_id}` | the owner | removes a super administrator; the owner is removed only by handing on the ownership |
 | `POST /api/v1/platform/ownership/offer` `{"account_id"}` | the owner | offers the ownership to a super administrator, withdrawing any offer standing |
 | `DELETE /api/v1/platform/ownership/offer` | the owner | withdraws the offer |
@@ -164,6 +165,14 @@ owner's authority whatever the team says.
 
 None of these takes an organization. The owner's account cannot be deleted
 while it owns the platform.
+
+**Global.** The team is no organization's. The platform pages (connector
+manifests and templates, server settings, servers, upgrades, server
+connections) admit the team and the accounts `METIS_PLATFORM_ADMINS` names,
+whatever roles they hold, with no organization: a request there names none,
+and one that names an organization in `X-Organization-ID` is held to the
+caller's organizations as anywhere. An organization's data the team reaches
+only by being assigned to it (see *Working in an organization*).
 
 #### Suspending an organization
 

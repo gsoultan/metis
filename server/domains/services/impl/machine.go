@@ -3,13 +3,13 @@ package impl
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
 	"github.com/gsoultan/metis/internal/pkg/apierr"
+	"github.com/gsoultan/metis/internal/pkg/platformadmins"
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/services/contracts"
 	repocontracts "github.com/gsoultan/metis/server/repositories/contracts"
@@ -39,12 +39,12 @@ func NewMachineService(repo repocontracts.MachineRepository, settings MachineSet
 	return &machineService{repo: repo, settings: settings, now: time.Now}
 }
 
-// machineAdmin is the caller when they administer every organization: which
+// machineAdmin is the caller when the platform gate admitted them: which
 // machines run the installation is about all of them.
 func machineAdmin(ctx context.Context) error {
 	caller := signedIn(ctx)
-	if caller == nil || caller.Username == "" || !slices.Contains(caller.Roles, entities.RoleAdmin) {
-		return apierr.Forbiddenf("only an administrator of every organization can see the machines running this server")
+	if caller == nil || caller.Username == "" || !platformadmins.Admitted(ctx) {
+		return apierr.Forbiddenf("only the platform team can see the machines running this server")
 	}
 	return nil
 }
