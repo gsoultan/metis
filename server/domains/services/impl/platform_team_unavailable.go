@@ -1,0 +1,54 @@
+package impl
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+
+	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/services/contracts"
+)
+
+var errNoPlatformTeam = errors.New("the platform team is not available in this process")
+
+type unavailablePlatformTeam struct{}
+
+// NewUnavailablePlatformTeamService refuses every call, for a facade built
+// without a database. The gate it answers refuses everybody the operator does
+// not name.
+func NewUnavailablePlatformTeamService() contracts.PlatformTeamService {
+	return unavailablePlatformTeam{}
+}
+
+func (unavailablePlatformTeam) PlatformRole(context.Context, uuid.UUID) (string, error) {
+	return "", errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) PlatformStanding(context.Context) (entities.PlatformStanding, error) {
+	return entities.PlatformStanding{}, errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) ListPlatformTeam(context.Context) ([]entities.PlatformTeamMember, error) {
+	return nil, errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) AddSuperAdmin(context.Context, uuid.UUID) error {
+	return errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) RemoveSuperAdmin(context.Context, uuid.UUID) error {
+	return errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) OfferPlatformOwnership(context.Context, uuid.UUID) error {
+	return errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) WithdrawPlatformOwnershipOffer(context.Context) error {
+	return errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) AcceptPlatformOwnership(context.Context) error {
+	return errNoPlatformTeam
+}

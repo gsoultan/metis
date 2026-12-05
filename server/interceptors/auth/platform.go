@@ -9,40 +9,33 @@ import (
 	pkgauth "github.com/gsoultan/metis/internal/pkg/auth"
 	"github.com/gsoultan/metis/internal/pkg/platformadmins"
 	"github.com/gsoultan/metis/server/domains/entities"
-	servicecontracts "github.com/gsoultan/metis/server/domains/services/contracts"
 	"github.com/gsoultan/metis/server/interceptors/contracts"
 )
 
-// PlatformAdministratorsEnv names the platform administrators: the account ids,
-// comma-separated, of the administrators who may change what every
-// organization on the installation runs.
+// PlatformAdministratorsEnv names the accounts the operator puts above the
+// platform team: the account ids, comma-separated. They are admitted with the
+// owner's authority whatever the team says, and the first of them that exists
+// becomes the owner of an installation that has none.
 //
-// An operator setting rather than a role, because roles are granted through the
-// API by administrators, and an administrator of any one organization is one.
-// A power that must not be any one organization's cannot be granted by one;
-// whoever runs the installation is the only party above them all. Account ids
-// rather than usernames, because an administrator can rename an account in
-// their organization, and could otherwise give one of theirs a listed name.
+// An operator setting beside the team, because the team is granted through the
+// API, and when the owner's account is lost whoever runs the installation is
+// the only party left above it. Account ids rather than usernames, because an
+// administrator can rename an account in their organization, and could
+// otherwise give one of theirs a listed name.
 const PlatformAdministratorsEnv = platformadmins.Env
 
 // platformAdministratorGate admits a caller to what every organization on the
-// installation shares.
-//
-// An installation of one organization has nobody above its administrators, so
-// it admits them, and upgrading one needs no configuration. On an installation
-// of several it admits only the administrators the operator named. The
-// decision is platformadmins', which the account service asks as well before
-// a role that acts in every organization is granted.
+// installation shares: the platform team — its owner and super
+// administrators — and the accounts the operator names. An organization's
+// administrator is not admitted, however few organizations there are.
 type platformAdministratorGate struct {
 	gate *platformadmins.Gate
 }
 
 // NewRequirePlatformAdministrator reads PlatformAdministratorsEnv once, here.
-// It answers for the caller alone, so it belongs after authentication and after
-// the administrator role check, whose refusal is the one a caller without the
-// role should hear.
-func NewRequirePlatformAdministrator(organizations servicecontracts.OrganizationCounter) contracts.EndpointInterceptor {
-	return &platformAdministratorGate{gate: platformadmins.New(organizations)}
+// It answers for the caller alone, so it belongs after authentication.
+func NewRequirePlatformAdministrator(team platformadmins.Team) contracts.EndpointInterceptor {
+	return &platformAdministratorGate{gate: platformadmins.New(team)}
 }
 
 func (g *platformAdministratorGate) Intercept(next endpoint.Endpoint) endpoint.Endpoint {
@@ -67,9 +60,9 @@ func notAPlatformAdministrator(caller uuid.UUID, local bool) error {
 	if local {
 		account = "your account id, " + caller.String() + ","
 	}
-	return apierr.Forbiddenf("this changes what every organization on this installation runs, so where there is more "+
-		"than one organization it is for platform administrators only; whoever operates the installation makes you "+
-		"one by adding %s to %s", account, PlatformAdministratorsEnv)
+	return apierr.Forbiddenf("this changes what every organization on this installation runs, so it is for the "+
+		"platform team only: the platform owner adds super administrators from Global, Platform team, and whoever "+
+		"operates the installation can name you by adding %s to %s", account, PlatformAdministratorsEnv)
 }
 
 // accountID is the signed-in caller's local account id. An OIDC principal has

@@ -1,15 +1,20 @@
 // Package platformadmins decides who may change what every organization on an
 // installation shares.
 //
-// On an installation of one organization that is its administrators: there is
-// nobody above them, and upgrading one needs no configuration. On an
-// installation of several it is the administrators the operator names in Env,
-// because roles are granted through the API by administrators, and a power
-// that must not be any one organization's cannot be granted by one.
+// That is the platform team: its owner, and the super administrators the owner
+// added, held in the main database where no organization's administrator can
+// write. The accounts the operator names in Env are admitted as well, with the
+// owner's authority, whatever the team says: that list is the way back in when
+// the owner's account is lost, and it is how an operator chooses the first
+// owner.
 //
-// One decision, asked in two places: the endpoint gate on the connectors every
-// organization runs, and the account service, which asks it before a role that
-// acts in every organization is granted or taken away.
+// An administrator of an organization is not admitted, whatever the
+// installation's size: running the platform is a place on the team, not a role
+// an organization grants.
+//
+// One decision, asked in two places: the endpoint gate on what every
+// organization shares, and the account service, which asks it before a role
+// that acts in every organization is granted or taken away.
 package platformadmins
 
 import (
@@ -22,58 +27,85 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// Env names the platform administrators: the account ids, comma-separated, of
-// the administrators who may change what every organization on the
-// installation shares. Account ids rather than usernames, because an
-// administrator can rename an account in their organization, and could
-// otherwise give one of theirs a listed name.
+// Env names the accounts the operator puts above the platform team: the
+// account ids, comma-separated. The first of them that exists becomes the
+// owner of an installation that has none. Account ids rather than usernames,
+// because an administrator can rename an account in their organization, and
+// could otherwise give one of theirs a listed name.
 const Env = "METIS_PLATFORM_ADMINS"
 
-// OrganizationCounter says how many organizations share the installation,
-// whoever asks.
-type OrganizationCounter interface {
-	CountOrganizations(ctx context.Context) (int64, error)
+// Team says what an account is on the platform team: its owner, a super
+// administrator, or "" for an account that is not on it.
+type Team interface {
+	PlatformRole(ctx context.Context, account uuid.UUID) (string, error)
 }
 
-// Gate is the operator's list, read once, and the installation it is for.
+// Gate is the operator's list, read once, and the team.
 type Gate struct {
-	organizations OrganizationCounter
-	named         map[uuid.UUID]struct{}
+	team  Team
+	named map[uuid.UUID]struct{}
+	order []uuid.UUID
 }
 
 // New reads Env once, here, so a mistyped entry is reported once per gate
 // rather than once per request.
-func New(organizations OrganizationCounter) *Gate {
-	return &Gate{organizations: organizations, named: Parse(envvar.Get(Env))}
+func New(team Team) *Gate {
+	order := ParseOrdered(envvar.Get(Env))
+	named := make(map[uuid.UUID]struct{}, len(order))
+	for _, id := range order {
+		named[id] = struct{}{}
+	}
+	return &Gate{team: team, named: named, order: order}
 }
 
 // Admits reports whether the account with this id may change what every
-// organization shares. uuid.Nil is somebody with no account here, and can be
-// admitted only by an installation of one organization.
+// organization shares. uuid.Nil is somebody with no account here, and is never
+// admitted.
 //
-// Who holds which role is not its question: the callers ask for the
-// administrator role, held in every organization, before they ask this.
-//
-// An error means the installation could not say how many organizations it has.
-// Not knowing whether it is shared is not knowing whether this is allowed, so
-// every caller refuses on one.
+// An error means the team could not be read. Not knowing whether somebody is
+// on it is not knowing whether this is allowed, so every caller refuses on one.
 func (g *Gate) Admits(ctx context.Context, account uuid.UUID) (bool, error) {
-	if _, named := g.named[account]; named && account != uuid.Nil {
+	if account == uuid.Nil {
+		return false, nil
+	}
+	if g.Named(account) {
 		return true, nil
 	}
-	organizations, err := g.organizations.CountOrganizations(ctx)
+	role, err := g.team.PlatformRole(ctx, account)
 	if err != nil {
-		return false, fmt.Errorf("could not tell whether this installation has more than one organization: %w", err)
+		return false, fmt.Errorf("could not tell whether you are on the platform team: %w", err)
 	}
-	return organizations <= 1, nil
+	return role != "", nil
 }
 
-// Parse reads the operator's list. An entry that is not an account id is
-// reported by position rather than echoed, since what was mistakenly put there
-// may be somebody's name or email, and ignored: it names nobody. The nil id is
-// ignored too — it would otherwise name everybody with no account here.
+// Named reports whether the operator names the account in Env.
+func (g *Gate) Named(account uuid.UUID) bool {
+	_, named := g.named[account]
+	return named && account != uuid.Nil
+}
+
+// Order is the accounts the operator names, in the order Env lists them.
+func (g *Gate) Order() []uuid.UUID {
+	return append([]uuid.UUID(nil), g.order...)
+}
+
+// Parse reads the operator's list into a set. See ParseOrdered.
 func Parse(list string) map[uuid.UUID]struct{} {
 	named := make(map[uuid.UUID]struct{})
+	for _, id := range ParseOrdered(list) {
+		named[id] = struct{}{}
+	}
+	return named
+}
+
+// ParseOrdered reads the operator's list in its order, each account once. An
+// entry that is not an account id is reported by position rather than echoed,
+// since what was mistakenly put there may be somebody's name or email, and
+// ignored: it names nobody. The nil id is ignored too — it would otherwise name
+// everybody with no account here.
+func ParseOrdered(list string) []uuid.UUID {
+	var order []uuid.UUID
+	seen := make(map[uuid.UUID]struct{})
 	for position, entry := range strings.Split(list, ",") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
@@ -85,7 +117,11 @@ func Parse(list string) map[uuid.UUID]struct{} {
 				Msg("Ignoring an entry that is not an account id; platform administrators are named by account id")
 			continue
 		}
-		named[id] = struct{}{}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		order = append(order, id)
 	}
-	return named
+	return order
 }

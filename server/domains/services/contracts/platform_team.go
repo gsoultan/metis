@@ -1,0 +1,45 @@
+package contracts
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/gsoultan/metis/server/domains/entities"
+)
+
+// PlatformTeamService is the platform team: the owner, who decides who else
+// runs the installation, and the super administrators the owner added.
+//
+// The transport admits only the team to these methods, apart from
+// PlatformStanding, which any signed-in account may ask about itself, and
+// AcceptPlatformOwnership, which the account an offer was made to may take
+// up. What only the owner may do the service refuses itself, because the
+// owner's authority is a fact about the data and not about the route.
+type PlatformTeamService interface {
+	// PlatformRole is the account's place on the team: entities.PlatformOwner,
+	// entities.PlatformSuperAdmin or "". An installation that has no owner is
+	// given one before it answers. It is what the platform gate asks.
+	PlatformRole(ctx context.Context, account uuid.UUID) (string, error)
+
+	// PlatformStanding is what the signed-in account is on the platform.
+	PlatformStanding(ctx context.Context) (entities.PlatformStanding, error)
+
+	// ListPlatformTeam is the team, the owner first.
+	ListPlatformTeam(ctx context.Context) ([]entities.PlatformTeamMember, error)
+
+	// AddSuperAdmin puts an account on the team. The owner's alone.
+	AddSuperAdmin(ctx context.Context, account uuid.UUID) error
+	// RemoveSuperAdmin takes a super administrator off the team. The owner's
+	// alone; the owner is taken off only by handing the ownership on.
+	RemoveSuperAdmin(ctx context.Context, account uuid.UUID) error
+
+	// OfferPlatformOwnership offers the ownership to a super administrator,
+	// who becomes the owner only by accepting. The owner's alone.
+	OfferPlatformOwnership(ctx context.Context, to uuid.UUID) error
+	// WithdrawPlatformOwnershipOffer withdraws the offer standing. The
+	// owner's alone.
+	WithdrawPlatformOwnershipOffer(ctx context.Context) error
+	// AcceptPlatformOwnership makes the signed-in account, which an offer was
+	// made to, the owner; the owner becomes a super administrator.
+	AcceptPlatformOwnership(ctx context.Context) error
+}

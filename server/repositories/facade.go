@@ -33,6 +33,9 @@ type Repository interface {
 	ServerConnection() contracts.ServerConnectionRepository
 	// Machine is the processes of this installation, as each last said it was.
 	Machine() contracts.MachineRepository
+	// PlatformTeam is the owner and super administrators who run the
+	// installation above every organization.
+	PlatformTeam() contracts.PlatformTeamRepository
 	// SimulationCase is the simulation test cases each process keeps.
 	SimulationCase() contracts.SimulationCaseRepository
 	// Release is the releases a runtime holds: cut there, or imported into it.

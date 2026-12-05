@@ -35,6 +35,7 @@ import (
 	"github.com/gsoultan/metis/server/transports/https/participants"
 	"github.com/gsoultan/metis/server/transports/https/participantsources"
 	"github.com/gsoultan/metis/server/transports/https/people"
+	"github.com/gsoultan/metis/server/transports/https/platformteam"
 	"github.com/gsoultan/metis/server/transports/https/platformusers"
 	"github.com/gsoultan/metis/server/transports/https/processes"
 	"github.com/gsoultan/metis/server/transports/https/projects"
@@ -104,6 +105,7 @@ func NewHTTPHandler(svc services.ServiceFacade, eps endpoints.Endpoints, sseObse
 	upgrades.RegisterHandlers(m, eps.Upgrade, options)
 	serverconnections.RegisterHandlers(m, eps.ServerConnection, options)
 	machines.RegisterHandlers(m, eps.Machine, options)
+	platformteam.RegisterHandlers(m, eps.PlatformTeam, options)
 	notification.RegisterHandlers(m, eps.Notification, options)
 	decisions.RegisterHandlers(m, eps.Decision, options)
 	connectors.RegisterHandlers(m, eps.Connector, options)

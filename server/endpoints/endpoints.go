@@ -24,6 +24,7 @@ import (
 	"github.com/gsoultan/metis/server/endpoints/participant"
 	"github.com/gsoultan/metis/server/endpoints/participantsource"
 	"github.com/gsoultan/metis/server/endpoints/people"
+	"github.com/gsoultan/metis/server/endpoints/platformteam"
 	"github.com/gsoultan/metis/server/endpoints/platformuser"
 	"github.com/gsoultan/metis/server/endpoints/process"
 	"github.com/gsoultan/metis/server/endpoints/project"
@@ -68,6 +69,7 @@ type Endpoints struct {
 	Upgrade           upgrade.Endpoints
 	ServerConnection  serverconnection.Endpoints
 	Machine           machine.Endpoints
+	PlatformTeam      platformteam.Endpoints
 	Organization      organization.Endpoints
 	Process           process.Endpoints
 	Project           project.Endpoints
@@ -131,8 +133,9 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// platformAdmin is for what every organization on the installation shares.
 	// adminOnly admits the administrator of any one organization, and a global
 	// role is held in every organization its holder belongs to; this counts
-	// only global roles and admits, where there is more than one organization,
-	// only the administrators the operator named in METIS_PLATFORM_ADMINS.
+	// only global roles and admits only the platform team — the owner and the
+	// super administrators — and the accounts the operator names in
+	// METIS_PLATFORM_ADMINS.
 	platformAdmin := f.PlatformChain
 	public := f.PublicChain
 	// person is for People routes: a signed-in person, and nobody else.
@@ -484,6 +487,19 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	machineEndpoints.RequestMachineJoin = public("RequestMachineJoin")(machineEndpoints.RequestMachineJoin)
 	machineEndpoints.CollectMachineJoin = public("CollectMachineJoin")(machineEndpoints.CollectMachineJoin)
 
+	// The platform team belongs to no organization. Any signed-in account may
+	// ask what it is on the platform, and take up an offer of the ownership
+	// made to it; the rest is the team's, and what only the owner may do the
+	// service decides.
+	teamEndpoints := platformteam.MakeEndpoints(s)
+	teamEndpoints.Standing = f.SignedInChain("PlatformStanding")(teamEndpoints.Standing)
+	teamEndpoints.AcceptOwnership = f.SignedInChain("AcceptPlatformOwnership")(teamEndpoints.AcceptOwnership)
+	teamEndpoints.ListTeam = f.TeamChain("ListPlatformTeam")(teamEndpoints.ListTeam)
+	teamEndpoints.AddSuperAdmin = f.TeamChain("AddSuperAdmin")(teamEndpoints.AddSuperAdmin)
+	teamEndpoints.RemoveSuperAdmin = f.TeamChain("RemoveSuperAdmin")(teamEndpoints.RemoveSuperAdmin)
+	teamEndpoints.OfferOwnership = f.TeamChain("OfferPlatformOwnership")(teamEndpoints.OfferOwnership)
+	teamEndpoints.WithdrawOwnership = f.TeamChain("WithdrawPlatformOwnershipOffer")(teamEndpoints.WithdrawOwnership)
+
 	// Retrying or cancelling many instances at once runs the organization
 	// day to day, as resolving one incident does. The service asks again who
 	// is calling, and refuses a cancel to anybody but an administrator, as a
@@ -731,6 +747,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		Upgrade:           upgradeEndpoints,
 		ServerConnection:  connectionEndpoints,
 		Machine:           machineEndpoints,
+		PlatformTeam:      teamEndpoints,
 		Organization:      organizationEndpoints,
 		Process:           processEndpoints,
 		Project:           projectEndpoints,

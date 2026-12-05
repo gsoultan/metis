@@ -52,6 +52,22 @@ type userService struct {
 	credentials Credentials
 }
 
+// WithPlatformTeam sets the platform team the service asks before a role held
+// in every organization is changed. Built without it, the service reads the
+// team from its repository itself.
+func WithPlatformTeam(team platformadmins.Team) UserServiceOption {
+	return func(s *userService) { s.platform = platformadmins.New(team) }
+}
+
+// platformTeamOf is the team over the repository's, or one that cannot be
+// read, which admits only whom the operator names.
+func platformTeamOf(repo repositories.Repository) platformadmins.Team {
+	if repo == nil || repo.PlatformTeam() == nil || repo.UnitOfWork() == nil {
+		return NewUnavailablePlatformTeamService()
+	}
+	return NewPlatformTeamService(repo.PlatformTeam(), repo.UnitOfWork())
+}
+
 // UserServiceOption changes what the user service is built with.
 type UserServiceOption func(*userService)
 
@@ -68,7 +84,7 @@ func NewUserService(repo repositories.Repository, jwtSecret string, options ...U
 		principals: newPrincipalCache(),
 		placements: newPlacementCache(),
 		throttle:   loginthrottle.New(),
-		platform:   platformadmins.New(organizationCount{repo: repo}),
+		platform:   platformadmins.New(platformTeamOf(repo)),
 		codes:      loginthrottle.New(),
 	}
 	for _, option := range options {
@@ -525,11 +541,34 @@ func (s *userService) DeleteUser(ctx context.Context, id uuid.UUID) error {
 			return err
 		}
 	}
+	if err := s.refuseDeletingThePlatformOwner(ctx, id); err != nil {
+		return err
+	}
 	if err := s.repo.User().Delete(ctx, id); err != nil {
 		return err
 	}
 	s.principals.forget(id)
 	traceAccountChange(ctx, accountDeleted, id, stored.Username, rolesOf(stored).in(membershipsOf(stored)), accountRoles{})
+	return nil
+}
+
+// refuseDeletingThePlatformOwner keeps the account that decides who runs the
+// platform: a deleted account keeps its place on the team and can no longer
+// sign in to use it, which would leave the installation with an owner nobody
+// is. The ownership is handed on first.
+func (s *userService) refuseDeletingThePlatformOwner(ctx context.Context, id uuid.UUID) error {
+	team := s.repo.PlatformTeam()
+	if team == nil {
+		return nil
+	}
+	role, err := team.RoleOf(ctx, id)
+	if err != nil {
+		return err
+	}
+	if role == entities.PlatformOwner {
+		return apierr.Invalidf("this account owns the platform; the owner hands the ownership to a super administrator " +
+			"from Global, Platform team, before the account can be deleted")
+	}
 	return nil
 }
 
