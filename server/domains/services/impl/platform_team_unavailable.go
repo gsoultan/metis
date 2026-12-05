@@ -101,3 +101,7 @@ func (unavailablePlatformTeam) AddOrganizationAdministrator(context.Context, uui
 func (unavailablePlatformTeam) DeletePlatformOrganization(context.Context, uuid.UUID, string) error {
 	return errNoPlatformTeam
 }
+
+func (unavailablePlatformTeam) PlatformOverview(context.Context) (entities.PlatformOverview, error) {
+	return entities.PlatformOverview{}, errNoPlatformTeam
+}

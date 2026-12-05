@@ -46,7 +46,10 @@ type platformTeamService struct {
 	// administration gives organizations their administrators from Global;
 	// nil where the facade was built without it.
 	administration *administration
-	gate           *platformadmins.Gate
+	// overview reads the team's landing page; nil where the facade was built
+	// without it.
+	overview *overview
+	gate     *platformadmins.Gate
 	// ownerKnown is set once the installation is known to have an owner, so
 	// the gate stops asking for one at every request.
 	ownerKnown atomic.Bool

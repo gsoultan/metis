@@ -466,6 +466,7 @@ func NewServiceFacade(
 		}),
 		serviceimpl.WithAssignments(repo.PlatformAssignment(), repo.User(), repo.Notification()),
 		serviceimpl.WithAdministration(repo.User(), repo.Notification()),
+		serviceimpl.WithOverview(repo.PlatformOverview(), repo.Machine()),
 		serviceimpl.WithAccounts(func(ctx context.Context, account entities.User, password string) error {
 			return createAccount(ctx, account, password)
 		}, repo.User().Delete))
