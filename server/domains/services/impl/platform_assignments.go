@@ -131,8 +131,11 @@ func (s *platformTeamService) ListMyAssignments(ctx context.Context) ([]entities
 	if err != nil {
 		return nil, err
 	}
+	// The names are read as the system: the caller is in Global, and the
+	// strict tenant scope shows a request for no organization none.
+	sys := entities.WithSystemContext(ctx)
 	for i := range open {
-		if org, err := s.orgs.Get(ctx, open[i].OrganizationID); err == nil {
+		if org, err := s.orgs.Get(sys, open[i].OrganizationID); err == nil {
 			open[i].OrganizationName = org.Name
 		}
 		open[i].Username = caller.Username
