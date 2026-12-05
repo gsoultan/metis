@@ -60,6 +60,7 @@ type service struct {
 	contracts.MachineService
 	contracts.PlatformTeamService
 	contracts.PlatformOrganizationService
+	contracts.PlatformAssignmentService
 	contracts.UpgradeService
 	contracts.BatchOperationService
 	contracts.OperationLogService
@@ -127,6 +128,9 @@ type ServiceParams struct {
 	// PlatformOrganizations is every organization as the platform team runs
 	// them. Nil refuses every call.
 	PlatformOrganizations contracts.PlatformOrganizationService
+	// PlatformAssignments lets the team into organizations. Nil refuses
+	// every call.
+	PlatformAssignments contracts.PlatformAssignmentService
 	// UpgradeService is the Upgrades page. Nil refuses every call.
 	UpgradeService        contracts.UpgradeService
 	BatchOperationService contracts.BatchOperationService
@@ -167,6 +171,9 @@ func NewService(p ServiceParams) ServiceFacade {
 	}
 	if p.PlatformOrganizations == nil {
 		p.PlatformOrganizations = serviceimpl.NewUnavailablePlatformTeamService()
+	}
+	if p.PlatformAssignments == nil {
+		p.PlatformAssignments = serviceimpl.NewUnavailablePlatformTeamService()
 	}
 	if p.BatchOperationService == nil {
 		p.BatchOperationService = serviceimpl.NewUnavailableBatchOperationService()
@@ -253,6 +260,7 @@ func NewService(p ServiceParams) ServiceFacade {
 		MachineService:              p.Machines,
 		PlatformTeamService:         p.PlatformTeam,
 		PlatformOrganizationService: p.PlatformOrganizations,
+		PlatformAssignmentService:   p.PlatformAssignments,
 		UpgradeService:              p.UpgradeService,
 		BatchOperationService:       p.BatchOperationService,
 		OperationLogService:         p.OperationLogService,
@@ -442,15 +450,17 @@ func NewServiceFacade(
 	for _, option := range options {
 		option(&settings)
 	}
-	// A suspension changes what every member of the organization may reach,
-	// so the user service forgets who it resolved; it is built after this.
+	// A suspension, or a team member's assignment, changes who may reach an
+	// organization, so the user service forgets who it resolved; it is built
+	// after this.
 	var forgetPrincipals func()
 	platformTeam := serviceimpl.NewPlatformTeamService(repo.PlatformTeam(), repo.Organization(), repo.UnitOfWork(),
-		serviceimpl.WhenSuspensionChanges(func() {
+		serviceimpl.WhenAccessChanges(func() {
 			if forgetPrincipals != nil {
 				forgetPrincipals()
 			}
-		}))
+		}),
+		serviceimpl.WithAssignments(repo.PlatformAssignment(), repo.User(), repo.Notification()))
 	userOptions := []serviceimpl.UserServiceOption{serviceimpl.WithSecondFactorPolicy(settings.secondFactor),
 		serviceimpl.WithPlatformTeam(platformTeam)}
 	var setupOptions []serviceimpl.SetupOption
@@ -582,6 +592,7 @@ func NewServiceFacade(
 		Machines:              serviceimpl.NewMachineService(repo.Machine(), settings.machineSettings),
 		PlatformTeam:          platformTeam,
 		PlatformOrganizations: platformTeam,
+		PlatformAssignments:   platformTeam,
 		UpgradeService:        settings.upgrades,
 		BatchOperationService: serviceimpl.NewBatchOperationService(repo, instanceDeviator, jobSvc,
 			serviceimpl.AccountLoader(userSvc), serviceimpl.DefaultBatchOperationSettings()),

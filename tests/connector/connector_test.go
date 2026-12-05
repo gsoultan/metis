@@ -129,6 +129,7 @@ func (m *MockRepository) Release() contracts.ReleaseRepository                  
 func (m *MockRepository) ServerConnection() contracts.ServerConnectionRepository { return nil }
 func (m *MockRepository) Machine() contracts.MachineRepository                   { return nil }
 func (m *MockRepository) PlatformTeam() contracts.PlatformTeamRepository         { return nil }
+func (m *MockRepository) PlatformAssignment() contracts.PlatformAssignmentRepository { return nil }
 func (m *MockRepository) BatchOperation() contracts.BatchOperationRepository     { return nil }
 func (m *MockRepository) Broadcast() contracts.BroadcastRepository               { return nil }
 func (m *MockRepository) SharedCounter() contracts.SharedCounterRepository       { return nil }

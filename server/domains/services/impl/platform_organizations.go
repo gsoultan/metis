@@ -44,7 +44,7 @@ func (s *platformTeamService) SuspendOrganization(ctx context.Context, id uuid.U
 	if err := s.orgs.Suspend(ctx, id, caller.Username, reason, s.now()); err != nil {
 		return err
 	}
-	s.suspensionChanged()
+	s.accessChanged()
 	log.Info().Str("actor_id", caller.ID.String()).Str("actor", caller.Username).
 		Str("organization", id.String()).Str("reason", reason).Msg(organizationSuspended)
 	return nil
@@ -59,7 +59,7 @@ func (s *platformTeamService) ReactivateOrganization(ctx context.Context, id uui
 	if err != nil {
 		return err
 	}
-	s.suspensionChanged()
+	s.accessChanged()
 	log.Info().Str("actor_id", caller.ID.String()).Str("actor", caller.Username).
 		Str("organization", id.String()).Dur("suspended_for", s.now().Sub(since).Round(time.Second)).
 		Msg(organizationReactivated)

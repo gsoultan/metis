@@ -130,6 +130,9 @@ type ServiceFacade interface {
 	// PlatformOrganizationService is every organization as the platform team
 	// runs them: listing, suspending, reactivating.
 	serviceContracts.PlatformOrganizationService
+	// PlatformAssignmentService lets a team member into one organization for
+	// a while, and tells its administrators.
+	serviceContracts.PlatformAssignmentService
 
 	// UpgradeService finds newer releases of Metis for the Upgrades page: a
 	// platform administrator's, read-only.

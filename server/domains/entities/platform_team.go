@@ -78,3 +78,30 @@ type PlatformOrganization struct {
 
 // Suspended reports whether the platform team suspended the organization.
 func (o PlatformOrganization) Suspended() bool { return o.SuspendedAt != nil }
+
+// The longest and the usual time a platform team member is let into an
+// organization.
+const (
+	PlatformAssignmentDefaultDays = 7
+	PlatformAssignmentMaxDays     = 90
+)
+
+// PlatformAssignment lets a member of the platform team into one
+// organization, with one role, until it expires or is ended.
+type PlatformAssignment struct {
+	ID               uuid.UUID  `json:"id"`
+	AccountID        uuid.UUID  `json:"account_id"`
+	Username         string     `json:"username,omitempty"`
+	OrganizationID   uuid.UUID  `json:"organization_id"`
+	OrganizationName string     `json:"organization_name,omitempty"`
+	Role             string     `json:"role"`
+	Reason           string     `json:"reason"`
+	AssignedAt       time.Time  `json:"assigned_at"`
+	ExpiresAt        time.Time  `json:"expires_at"`
+	EndedAt          *time.Time `json:"ended_at,omitempty"`
+}
+
+// OpenAt reports whether the assignment lets its holder in at the time.
+func (a PlatformAssignment) OpenAt(at time.Time) bool {
+	return a.EndedAt == nil && at.Before(a.ExpiresAt)
+}

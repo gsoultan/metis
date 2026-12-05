@@ -41,6 +41,8 @@ func RoleActionAreas() []string {
 var actionNouns = []struct{ noun, area string }{
 	{"PlatformUser", areaPlatform},
 	{"PlatformRole", areaPlatform},
+	// Who of the platform team was let into the organization: its own record.
+	{"PlatformAccess", areaOrganizations},
 	// The server's settings are every organization's.
 	{"ServerSetting", areaPlatform},
 	{"Upgrade", areaPlatform},

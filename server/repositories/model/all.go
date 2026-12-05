@@ -28,6 +28,7 @@ func All() []any {
 		// The owner and super administrators who run the installation, above
 		// every organization.
 		&PlatformTeamMember{},
+		&PlatformAssignment{},
 
 		// The connector catalogue is definitional and lives with the platform;
 		// a ConnectorInstance is per project, and so per runtime.

@@ -31,10 +31,13 @@ type platformTeamService struct {
 	team repocontracts.PlatformTeamRepository
 	orgs repocontracts.OrganizationRepository
 	uow  repocontracts.UnitOfWork
-	// suspensionChanged runs after an organization is suspended or
-	// reactivated, to drop what this process remembers of its members.
-	suspensionChanged func()
-	gate              *platformadmins.Gate
+	// accessChanged runs after anything changes who may reach an
+	// organization, to drop what this process remembers of its members.
+	accessChanged func()
+	// assignments lets the team into organizations; nil where the facade
+	// was built without it.
+	assignments *assignments
+	gate        *platformadmins.Gate
 	// ownerKnown is set once the installation is known to have an owner, so
 	// the gate stops asking for one at every request.
 	ownerKnown atomic.Bool
@@ -46,15 +49,17 @@ type platformTeamService struct {
 type PlatformTeam interface {
 	contracts.PlatformTeamService
 	contracts.PlatformOrganizationService
+	contracts.PlatformAssignmentService
 }
 
 // PlatformTeamOption changes what the platform team service is built with.
 type PlatformTeamOption func(*platformTeamService)
 
-// WhenSuspensionChanges runs fn after an organization is suspended or
-// reactivated.
-func WhenSuspensionChanges(fn func()) PlatformTeamOption {
-	return func(s *platformTeamService) { s.suspensionChanged = fn }
+// WhenAccessChanges runs fn after an organization is suspended or
+// reactivated, and after a team member's assignment to one begins or ends:
+// whatever changes who may work where.
+func WhenAccessChanges(fn func()) PlatformTeamOption {
+	return func(s *platformTeamService) { s.accessChanged = fn }
 }
 
 // NewPlatformTeamService returns the platform team over its repositories. It
@@ -64,7 +69,7 @@ func NewPlatformTeamService(team repocontracts.PlatformTeamRepository, orgs repo
 	if team == nil || orgs == nil || uow == nil {
 		panic("impl: a platform team service needs its repositories and a unit of work")
 	}
-	s := &platformTeamService{team: team, orgs: orgs, uow: uow, now: time.Now, suspensionChanged: func() {}}
+	s := &platformTeamService{team: team, orgs: orgs, uow: uow, now: time.Now, accessChanged: func() {}}
 	for _, option := range options {
 		option(s)
 	}
@@ -148,9 +153,19 @@ func (s *platformTeamService) RemoveSuperAdmin(ctx context.Context, account uuid
 	if err != nil {
 		return err
 	}
-	if err := s.team.RemoveSuperAdmin(ctx, account); err != nil {
+	// Leaving the team ends what being on it let the account into.
+	if err := s.uow.Do(ctx, func(ctx context.Context) error {
+		if err := s.team.RemoveSuperAdmin(ctx, account); err != nil {
+			return err
+		}
+		if s.assignments == nil {
+			return nil
+		}
+		return s.assignments.repo.EndAll(ctx, account, s.now())
+	}); err != nil {
 		return err
 	}
+	s.accessChanged()
 	tracePlatformTeam(caller, platformSuperAdminRemoved, account)
 	return nil
 }
