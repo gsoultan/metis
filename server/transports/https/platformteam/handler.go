@@ -43,6 +43,12 @@ func RegisterHandlers(m *http.ServeMux, eps platformteam.Endpoints, options []ht
 		eps.SuspendOrganization, decodeSuspension, common.EncodeResponse, options...))
 	m.Handle("POST /api/v1/platform/organizations/{id}/reactivate", httptransport.NewServer(
 		eps.ReactivateOrganization, decodePathOrganization, common.EncodeResponse, options...))
+	m.Handle("POST /api/v1/platform/organizations", httptransport.NewServer(
+		eps.CreatePlatformOrganization, decodeNewOrganization, common.EncodeResponse, options...))
+	m.Handle("POST /api/v1/platform/organizations/{id}/administrators", httptransport.NewServer(
+		eps.AddOrganizationAdministrator, decodeAdministrator, common.EncodeResponse, options...))
+	m.Handle("DELETE /api/v1/platform/organizations/{id}", httptransport.NewServer(
+		eps.DeletePlatformOrganization, decodeDeletion, common.EncodeResponse, options...))
 	m.Handle("GET /api/v1/platform/assignments", httptransport.NewServer(
 		eps.ListMyAssignments, noRequest, common.EncodeResponse, options...))
 	m.Handle("POST /api/v1/platform/organizations/{id}/assignment", httptransport.NewServer(
@@ -74,6 +80,36 @@ func decodePathOrganization(_ context.Context, r *http.Request) (any, error) {
 // the path.
 func decodeSuspension(_ context.Context, r *http.Request) (any, error) {
 	var req platformteam.OrganizationRequest
+	if err := decodeStrict(r, &req); err != nil {
+		return nil, err
+	}
+	req.OrganizationID = r.PathValue("id")
+	return req, nil
+}
+
+func decodeNewOrganization(_ context.Context, r *http.Request) (any, error) {
+	var req platformteam.NewOrganizationRequest
+	if err := decodeStrict(r, &req); err != nil {
+		return nil, err
+	}
+	return req, nil
+}
+
+// decodeAdministrator reads who is to be an administrator from the body and
+// the organization from the path.
+func decodeAdministrator(_ context.Context, r *http.Request) (any, error) {
+	var req platformteam.AddAdministratorRequest
+	if err := decodeStrict(r, &req); err != nil {
+		return nil, err
+	}
+	req.OrganizationID = r.PathValue("id")
+	return req, nil
+}
+
+// decodeDeletion reads the typed name from the body and the organization from
+// the path.
+func decodeDeletion(_ context.Context, r *http.Request) (any, error) {
+	var req platformteam.DeleteOrganizationRequest
 	if err := decodeStrict(r, &req); err != nil {
 		return nil, err
 	}

@@ -34,6 +34,12 @@ type OrganizationRepository interface {
 	// was suspended. One that is not suspended is refused with
 	// apierr.ErrInvalidArgument.
 	Reactivate(ctx context.Context, id uuid.UUID) (time.Time, error)
+	// DeleteSuspended deletes a suspended organization whose name is name,
+	// with its memberships, groups and assignments. One that is not
+	// suspended, is called otherwise, or still has a project is refused with
+	// apierr.ErrInvalidArgument; one that does not exist with
+	// apierr.ErrNotFound. Unscoped: the caller decides who may ask.
+	DeleteSuspended(ctx context.Context, id uuid.UUID, name string) error
 	// SuspendedIDs is the suspended organizations, read at most every few
 	// seconds.
 	SuspendedIDs(ctx context.Context) ([]uuid.UUID, error)
