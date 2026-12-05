@@ -29,21 +29,45 @@ const (
 
 type platformTeamService struct {
 	team repocontracts.PlatformTeamRepository
+	orgs repocontracts.OrganizationRepository
 	uow  repocontracts.UnitOfWork
-	gate *platformadmins.Gate
+	// suspensionChanged runs after an organization is suspended or
+	// reactivated, to drop what this process remembers of its members.
+	suspensionChanged func()
+	gate              *platformadmins.Gate
 	// ownerKnown is set once the installation is known to have an owner, so
 	// the gate stops asking for one at every request.
 	ownerKnown atomic.Bool
 	now        func() time.Time
 }
 
-// NewPlatformTeamService returns the platform team over its repository. It
+// PlatformTeam is the platform team's service: the team itself, and the
+// organizations it runs.
+type PlatformTeam interface {
+	contracts.PlatformTeamService
+	contracts.PlatformOrganizationService
+}
+
+// PlatformTeamOption changes what the platform team service is built with.
+type PlatformTeamOption func(*platformTeamService)
+
+// WhenSuspensionChanges runs fn after an organization is suspended or
+// reactivated.
+func WhenSuspensionChanges(fn func()) PlatformTeamOption {
+	return func(s *platformTeamService) { s.suspensionChanged = fn }
+}
+
+// NewPlatformTeamService returns the platform team over its repositories. It
 // reads METIS_PLATFORM_ADMINS once, here.
-func NewPlatformTeamService(team repocontracts.PlatformTeamRepository, uow repocontracts.UnitOfWork) contracts.PlatformTeamService {
-	if team == nil || uow == nil {
-		panic("impl: a platform team service needs a repository and a unit of work")
+func NewPlatformTeamService(team repocontracts.PlatformTeamRepository, orgs repocontracts.OrganizationRepository,
+	uow repocontracts.UnitOfWork, options ...PlatformTeamOption) PlatformTeam {
+	if team == nil || orgs == nil || uow == nil {
+		panic("impl: a platform team service needs its repositories and a unit of work")
 	}
-	s := &platformTeamService{team: team, uow: uow, now: time.Now}
+	s := &platformTeamService{team: team, orgs: orgs, uow: uow, now: time.Now, suspensionChanged: func() {}}
+	for _, option := range options {
+		option(s)
+	}
 	s.gate = platformadmins.New(s)
 	return s
 }

@@ -41,6 +41,11 @@ type User struct {
 	// to the account itself. A group's roles change with the group.
 	GroupRolesByOrganization map[uuid.UUID][]string `json:"-"`
 
+	// SuspendedOrganizations are the account's organizations the platform
+	// team suspended, as the request found them. A request for one of them is
+	// refused, apart from a worker finishing a task it already holds.
+	SuspendedOrganizations []uuid.UUID `json:"-"`
+
 	// OrganizationRoles are the roles the account holds in the organization it
 	// was read for — the one the request is in — and nowhere else: the part of
 	// RolesByOrganization that organization's own directory shows. Filled by

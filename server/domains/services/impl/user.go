@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,13 +60,22 @@ func WithPlatformTeam(team platformadmins.Team) UserServiceOption {
 	return func(s *userService) { s.platform = platformadmins.New(team) }
 }
 
+// PrincipalsForgetter is what drops every resolved caller the user service
+// remembers, or nil for another implementation.
+func PrincipalsForgetter(users contracts.UserService) func() {
+	if s, ok := users.(*userService); ok {
+		return s.principals.forgetAll
+	}
+	return nil
+}
+
 // platformTeamOf is the team over the repository's, or one that cannot be
 // read, which admits only whom the operator names.
 func platformTeamOf(repo repositories.Repository) platformadmins.Team {
-	if repo == nil || repo.PlatformTeam() == nil || repo.UnitOfWork() == nil {
+	if repo == nil || repo.PlatformTeam() == nil || repo.Organization() == nil || repo.UnitOfWork() == nil {
 		return NewUnavailablePlatformTeamService()
 	}
-	return NewPlatformTeamService(repo.PlatformTeam(), repo.UnitOfWork())
+	return NewPlatformTeamService(repo.PlatformTeam(), repo.Organization(), repo.UnitOfWork())
 }
 
 // UserServiceOption changes what the user service is built with.
@@ -264,7 +274,25 @@ func (s *userService) checkPassword(ctx context.Context, username, password stri
 	}
 	// The correct password ends the sequence, whatever came before it.
 	s.throttle.Succeeded(username)
+	if err := s.refuseSuspendedSignIn(ctx, u); err != nil {
+		return entities.User{}, err
+	}
 	return u, nil
+}
+
+// refuseSuspendedSignIn refuses an account every organization of which the
+// platform team suspended: there is nowhere left for it to work. Said only
+// after the password matched, so it tells nobody else whose account it is. The
+// platform team signs in whatever its organizations are.
+func (s *userService) refuseSuspendedSignIn(ctx context.Context, u entities.User) error {
+	suspended, err := s.suspendedMemberships(ctx, u)
+	if err != nil || len(suspended) == 0 || len(suspended) < len(u.Organizations) {
+		return err
+	}
+	if onTeam, err := s.platform.Admits(ctx, u.ID); err != nil || onTeam {
+		return err
+	}
+	return apierr.Forbiddenf("your organization is suspended by the platform team; nobody signs in to it until it is reactivated")
 }
 
 // mintSession signs a session for an account, saying how its owner proved
@@ -609,8 +637,35 @@ func (s *userService) resolvePrincipal(ctx context.Context, userID uuid.UUID) (c
 		return cachedPrincipal{}, fmt.Errorf("could not read the account's roles: %w", err)
 	}
 	user.GroupRolesByOrganization = fromGroups
+	suspended, err := s.suspendedMemberships(ctx, user)
+	if err != nil {
+		return cachedPrincipal{}, err
+	}
+	user.SuspendedOrganizations = suspended
 	s.principals.put(userID, user, mu.TokensValidFrom)
 	return cachedPrincipal{user: user, tokensValidFrom: mu.TokensValidFrom}, nil
+}
+
+// suspendedMemberships is the account's organizations the platform team
+// suspended. The tenant resolver refuses a request for one of them.
+func (s *userService) suspendedMemberships(ctx context.Context, user entities.User) ([]uuid.UUID, error) {
+	if len(user.Organizations) == 0 {
+		return nil, nil
+	}
+	suspended, err := s.repo.Organization().SuspendedIDs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("could not read the suspended organizations: %w", err)
+	}
+	if len(suspended) == 0 {
+		return nil, nil
+	}
+	var out []uuid.UUID
+	for _, o := range user.Organizations {
+		if o != nil && slices.Contains(suspended, o.ID) {
+			out = append(out, o.ID)
+		}
+	}
+	return out, nil
 }
 
 // rejectIfIssuedBeforeCredentialsChanged refuses a token minted before the

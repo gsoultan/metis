@@ -59,6 +59,7 @@ type service struct {
 	contracts.ServerConnectionService
 	contracts.MachineService
 	contracts.PlatformTeamService
+	contracts.PlatformOrganizationService
 	contracts.UpgradeService
 	contracts.BatchOperationService
 	contracts.OperationLogService
@@ -123,6 +124,9 @@ type ServiceParams struct {
 	// installation. Nil refuses every call, and the platform gate then admits
 	// only whom the operator names.
 	PlatformTeam contracts.PlatformTeamService
+	// PlatformOrganizations is every organization as the platform team runs
+	// them. Nil refuses every call.
+	PlatformOrganizations contracts.PlatformOrganizationService
 	// UpgradeService is the Upgrades page. Nil refuses every call.
 	UpgradeService        contracts.UpgradeService
 	BatchOperationService contracts.BatchOperationService
@@ -160,6 +164,9 @@ func NewService(p ServiceParams) ServiceFacade {
 	}
 	if p.PlatformTeam == nil {
 		p.PlatformTeam = serviceimpl.NewUnavailablePlatformTeamService()
+	}
+	if p.PlatformOrganizations == nil {
+		p.PlatformOrganizations = serviceimpl.NewUnavailablePlatformTeamService()
 	}
 	if p.BatchOperationService == nil {
 		p.BatchOperationService = serviceimpl.NewUnavailableBatchOperationService()
@@ -202,53 +209,54 @@ func NewService(p ServiceParams) ServiceFacade {
 		p.RuleImporter = serviceimpl.NewUnavailableRuleImporter()
 	}
 	return &service{
-		OrganizationService:        p.OrganizationService,
-		ProjectService:             p.ProjectService,
-		DefinitionService:          p.DefinitionService,
-		EnvironmentService:         p.EnvironmentService,
-		WorkflowUserService:        p.WorkflowUserService,
-		ParticipantSyncService:     p.ParticipantSyncService,
-		PlatformUserService:        p.PlatformUserService,
-		PeopleSignInService:        p.PeopleSignInService,
-		TaskService:                p.TaskService,
-		PeopleTaskService:          p.PeopleTaskService,
-		TaskLinkService:            p.TaskLinkService,
-		PeopleSwitchOverService:    p.PeopleSwitchOver,
-		ApprovalLineService:        p.ApprovalLines,
-		PersonAPIKeyService:        p.PersonAPIKeys,
-		DeviceService:              p.PersonDevices,
-		PushSender:                 p.PushSender,
-		ExecutionEngine:            p.ExecutionEngine,
-		JobService:                 p.JobService,
-		ExternalTaskService:        p.ExternalTaskService,
-		DecisionService:            p.DecisionService,
-		MigrationService:           p.MigrationService,
-		ConnectorService:           p.ConnectorService,
-		CollaborationService:       p.CollaborationService,
-		MessagingService:           p.MessagingService,
-		WebhookService:             p.WebhookService,
-		OutgoingWebhookService:     p.OutgoingWebhooks,
-		OutgoingWebhookDeliverer:   p.OutgoingDeliveries,
-		AdHocActivator:             p.AdHocActivator,
-		UserService:                p.UserService,
-		GroupService:               p.GroupService,
-		SetupService:               p.SetupService,
-		NotificationService:        p.NotificationService,
-		SimulationService:          p.SimulationService,
-		SimulationCaseService:      p.SimulationCaseService,
-		ReleaseService:             p.ReleaseService,
-		DeviationService:           p.DeviationService,
-		RetentionHoldService:       p.RetentionHoldService,
-		RetentionPeriodService:     p.RetentionPeriodService,
-		ArchiveService:             p.ArchiveService,
-		InstallationSettingService: p.InstallationSettingService,
-		ServerConnectionService:    p.ServerConnections,
-		MachineService:             p.Machines,
-		PlatformTeamService:        p.PlatformTeam,
-		UpgradeService:             p.UpgradeService,
-		BatchOperationService:      p.BatchOperationService,
-		OperationLogService:        p.OperationLogService,
-		RuleImporter:               p.RuleImporter,
+		OrganizationService:         p.OrganizationService,
+		ProjectService:              p.ProjectService,
+		DefinitionService:           p.DefinitionService,
+		EnvironmentService:          p.EnvironmentService,
+		WorkflowUserService:         p.WorkflowUserService,
+		ParticipantSyncService:      p.ParticipantSyncService,
+		PlatformUserService:         p.PlatformUserService,
+		PeopleSignInService:         p.PeopleSignInService,
+		TaskService:                 p.TaskService,
+		PeopleTaskService:           p.PeopleTaskService,
+		TaskLinkService:             p.TaskLinkService,
+		PeopleSwitchOverService:     p.PeopleSwitchOver,
+		ApprovalLineService:         p.ApprovalLines,
+		PersonAPIKeyService:         p.PersonAPIKeys,
+		DeviceService:               p.PersonDevices,
+		PushSender:                  p.PushSender,
+		ExecutionEngine:             p.ExecutionEngine,
+		JobService:                  p.JobService,
+		ExternalTaskService:         p.ExternalTaskService,
+		DecisionService:             p.DecisionService,
+		MigrationService:            p.MigrationService,
+		ConnectorService:            p.ConnectorService,
+		CollaborationService:        p.CollaborationService,
+		MessagingService:            p.MessagingService,
+		WebhookService:              p.WebhookService,
+		OutgoingWebhookService:      p.OutgoingWebhooks,
+		OutgoingWebhookDeliverer:    p.OutgoingDeliveries,
+		AdHocActivator:              p.AdHocActivator,
+		UserService:                 p.UserService,
+		GroupService:                p.GroupService,
+		SetupService:                p.SetupService,
+		NotificationService:         p.NotificationService,
+		SimulationService:           p.SimulationService,
+		SimulationCaseService:       p.SimulationCaseService,
+		ReleaseService:              p.ReleaseService,
+		DeviationService:            p.DeviationService,
+		RetentionHoldService:        p.RetentionHoldService,
+		RetentionPeriodService:      p.RetentionPeriodService,
+		ArchiveService:              p.ArchiveService,
+		InstallationSettingService:  p.InstallationSettingService,
+		ServerConnectionService:     p.ServerConnections,
+		MachineService:              p.Machines,
+		PlatformTeamService:         p.PlatformTeam,
+		PlatformOrganizationService: p.PlatformOrganizations,
+		UpgradeService:              p.UpgradeService,
+		BatchOperationService:       p.BatchOperationService,
+		OperationLogService:         p.OperationLogService,
+		RuleImporter:                p.RuleImporter,
 	}
 }
 
@@ -434,7 +442,15 @@ func NewServiceFacade(
 	for _, option := range options {
 		option(&settings)
 	}
-	platformTeam := serviceimpl.NewPlatformTeamService(repo.PlatformTeam(), repo.UnitOfWork())
+	// A suspension changes what every member of the organization may reach,
+	// so the user service forgets who it resolved; it is built after this.
+	var forgetPrincipals func()
+	platformTeam := serviceimpl.NewPlatformTeamService(repo.PlatformTeam(), repo.Organization(), repo.UnitOfWork(),
+		serviceimpl.WhenSuspensionChanges(func() {
+			if forgetPrincipals != nil {
+				forgetPrincipals()
+			}
+		}))
 	userOptions := []serviceimpl.UserServiceOption{serviceimpl.WithSecondFactorPolicy(settings.secondFactor),
 		serviceimpl.WithPlatformTeam(platformTeam)}
 	var setupOptions []serviceimpl.SetupOption
@@ -443,6 +459,7 @@ func NewServiceFacade(
 		setupOptions = append(setupOptions, serviceimpl.WithSetupCredentials(settings.credentials))
 	}
 	userSvc := serviceimpl.NewUserService(repo, jwtSecret, userOptions...)
+	forgetPrincipals = serviceimpl.PrincipalsForgetter(userSvc)
 	groupSvc := serviceimpl.NewGroupService(repo, serviceimpl.PrincipalForgetter(userSvc))
 	orgSvc := serviceimpl.NewOrganizationService(repo, serviceimpl.PrincipalForgetter(userSvc))
 	messagingSvc := serviceimpl.NewMessagingService(engine, externalTaskSvc)
@@ -562,9 +579,10 @@ func NewServiceFacade(
 		InstallationSettingService: serviceimpl.NewInstallationSettingService(repo.InstallationSetting()),
 		ServerConnections: serviceimpl.NewServerConnectionService(repo.ServerConnection(), releaseKeys, settings.serverIdentity,
 			serviceimpl.ReleaseDeliveryParts{Releases: releaseSvc, Projects: repo.Project(), Organizations: repo.Organization()}),
-		Machines:       serviceimpl.NewMachineService(repo.Machine(), settings.machineSettings),
-		PlatformTeam:   platformTeam,
-		UpgradeService: settings.upgrades,
+		Machines:              serviceimpl.NewMachineService(repo.Machine(), settings.machineSettings),
+		PlatformTeam:          platformTeam,
+		PlatformOrganizations: platformTeam,
+		UpgradeService:        settings.upgrades,
 		BatchOperationService: serviceimpl.NewBatchOperationService(repo, instanceDeviator, jobSvc,
 			serviceimpl.AccountLoader(userSvc), serviceimpl.DefaultBatchOperationSettings()),
 		OperationLogService: serviceimpl.NewOperationLogService(repo),

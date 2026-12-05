@@ -22,15 +22,18 @@ var (
 // Row is what a full read returns: the model struct with relations
 // replaced by their scalar foreign keys and *T rewritten to Null[T].
 type Row struct {
-	ID          [16]byte
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Name        string
-	Description runtime.Null[string]
-	DeletedAt   runtime.Null[time.Time]
+	ID               [16]byte
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Name             string
+	Description      runtime.Null[string]
+	SuspendedAt      runtime.Null[time.Time]
+	SuspendedBy      string
+	SuspensionReason string
+	DeletedAt        runtime.Null[time.Time]
 }
 
-const nCols = 6
+const nCols = 9
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -107,6 +110,12 @@ func (q *Query) cursor(col uint32, r Row) {
 	case 4:
 		ok = runtime.Stash(q.strs[:], &q.ns, r.Description.V)
 	case 5:
+		ok = runtime.Stash(q.tims[:], &q.ntm, r.SuspendedAt.V)
+	case 6:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.SuspendedBy)
+	case 7:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.SuspensionReason)
+	case 8:
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.DeletedAt.V)
 	}
 	q.over = q.over || !ok
@@ -253,12 +262,15 @@ func ord(dir uint32, c uint8) Sort { return Sort(runtime.MakeOrder(dir, uint32(c
 // Typed column handles. The type of the handle is what makes
 // Age.Like(...) fail to compile.
 var (
-	ID          = UUIDCol{0}
-	CreatedAt   = TimeCol{1}
-	UpdatedAt   = TimeCol{2}
-	Name        = TextCol{3}
-	Description = NullTextCol{4}
-	DeletedAt   = NullTimeCol{5}
+	ID               = UUIDCol{0}
+	CreatedAt        = TimeCol{1}
+	UpdatedAt        = TimeCol{2}
+	Name             = TextCol{3}
+	Description      = NullTextCol{4}
+	SuspendedAt      = NullTimeCol{5}
+	SuspendedBy      = TextCol{6}
+	SuspensionReason = TextCol{7}
+	DeletedAt        = NullTimeCol{8}
 )
 
 // UUIDCol addresses a uuid column.
@@ -505,16 +517,16 @@ func (q *Query) leaf(p Pred) {
 		switch p.col {
 		case 0:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 3, 4:
+		case 3, 4, 6, 7:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
 		}
 	default:
 		switch p.col {
 		case 0:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
-		case 1, 2, 5:
+		case 1, 2, 5, 8:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
-		case 3, 4:
+		case 3, 4, 6, 7:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
 		}
 	}
@@ -529,72 +541,112 @@ func (q *Query) leaf(p Pred) {
 // least one related row; HasNoPosts() matches the rest. Both compose
 // under Where/Any/Not like any predicate, because both lower to constant
 // fragments: no bound value, one compiled statement per structure.
-func HasProjects() Pred   { return Pred{col: 6, op: runtime.OpExists} }
-func HasNoProjects() Pred { return Pred{col: 6, op: runtime.OpNotExists} }
+func HasProjects() Pred   { return Pred{col: 9, op: runtime.OpExists} }
+func HasNoProjects() Pred { return Pred{col: 9, op: runtime.OpNotExists} }
 
 // Chained predicate sugar. Identical to Where(Col.Op(v)).
-func (q Query) IDEq(v [16]byte) Query               { return q.Where(ID.Eq(v)) }
-func (q Query) IDNotEq(v [16]byte) Query            { return q.Where(ID.NotEq(v)) }
-func (q Query) IDIn(v ...[16]byte) Query            { return q.Where(ID.In(v...)) }
-func (q Query) IDNotIn(v ...[16]byte) Query         { return q.Where(ID.NotIn(v...)) }
-func (q Query) CreatedAtEq(v time.Time) Query       { return q.Where(CreatedAt.Eq(v)) }
-func (q Query) CreatedAtNotEq(v time.Time) Query    { return q.Where(CreatedAt.NotEq(v)) }
-func (q Query) CreatedAtGt(v time.Time) Query       { return q.Where(CreatedAt.Gt(v)) }
-func (q Query) CreatedAtGte(v time.Time) Query      { return q.Where(CreatedAt.Gte(v)) }
-func (q Query) CreatedAtLt(v time.Time) Query       { return q.Where(CreatedAt.Lt(v)) }
-func (q Query) CreatedAtLte(v time.Time) Query      { return q.Where(CreatedAt.Lte(v)) }
-func (q Query) UpdatedAtEq(v time.Time) Query       { return q.Where(UpdatedAt.Eq(v)) }
-func (q Query) UpdatedAtNotEq(v time.Time) Query    { return q.Where(UpdatedAt.NotEq(v)) }
-func (q Query) UpdatedAtGt(v time.Time) Query       { return q.Where(UpdatedAt.Gt(v)) }
-func (q Query) UpdatedAtGte(v time.Time) Query      { return q.Where(UpdatedAt.Gte(v)) }
-func (q Query) UpdatedAtLt(v time.Time) Query       { return q.Where(UpdatedAt.Lt(v)) }
-func (q Query) UpdatedAtLte(v time.Time) Query      { return q.Where(UpdatedAt.Lte(v)) }
-func (q Query) NameEq(v string) Query               { return q.Where(Name.Eq(v)) }
-func (q Query) NameNotEq(v string) Query            { return q.Where(Name.NotEq(v)) }
-func (q Query) NameGt(v string) Query               { return q.Where(Name.Gt(v)) }
-func (q Query) NameGte(v string) Query              { return q.Where(Name.Gte(v)) }
-func (q Query) NameLt(v string) Query               { return q.Where(Name.Lt(v)) }
-func (q Query) NameLte(v string) Query              { return q.Where(Name.Lte(v)) }
-func (q Query) NameEqLower(v string) Query          { return q.Where(Name.EqLower(v)) }
-func (q Query) NameLike(v string) Query             { return q.Where(Name.Like(v)) }
-func (q Query) NameILike(v string) Query            { return q.Where(Name.ILike(v)) }
-func (q Query) NameIn(v ...string) Query            { return q.Where(Name.In(v...)) }
-func (q Query) NameNotIn(v ...string) Query         { return q.Where(Name.NotIn(v...)) }
-func (q Query) NameHasPrefix(v string) Query        { return q.Where(Name.HasPrefix(v)) }
-func (q Query) NameHasSuffix(v string) Query        { return q.Where(Name.HasSuffix(v)) }
-func (q Query) NameContains(v string) Query         { return q.Where(Name.Contains(v)) }
-func (q Query) DescriptionEq(v string) Query        { return q.Where(Description.Eq(v)) }
-func (q Query) DescriptionNotEq(v string) Query     { return q.Where(Description.NotEq(v)) }
-func (q Query) DescriptionGt(v string) Query        { return q.Where(Description.Gt(v)) }
-func (q Query) DescriptionGte(v string) Query       { return q.Where(Description.Gte(v)) }
-func (q Query) DescriptionLt(v string) Query        { return q.Where(Description.Lt(v)) }
-func (q Query) DescriptionLte(v string) Query       { return q.Where(Description.Lte(v)) }
-func (q Query) DescriptionEqLower(v string) Query   { return q.Where(Description.EqLower(v)) }
-func (q Query) DescriptionLike(v string) Query      { return q.Where(Description.Like(v)) }
-func (q Query) DescriptionILike(v string) Query     { return q.Where(Description.ILike(v)) }
-func (q Query) DescriptionIn(v ...string) Query     { return q.Where(Description.In(v...)) }
-func (q Query) DescriptionNotIn(v ...string) Query  { return q.Where(Description.NotIn(v...)) }
-func (q Query) DescriptionHasPrefix(v string) Query { return q.Where(Description.HasPrefix(v)) }
-func (q Query) DescriptionHasSuffix(v string) Query { return q.Where(Description.HasSuffix(v)) }
-func (q Query) DescriptionContains(v string) Query  { return q.Where(Description.Contains(v)) }
-func (q Query) DescriptionIsNull() Query            { return q.Where(Description.IsNull()) }
-func (q Query) DescriptionIsNotNull() Query         { return q.Where(Description.IsNotNull()) }
-func (q Query) DescriptionIsNullOrEmpty() Query     { return q.Where(Description.IsNullOrEmpty()) }
-func (q Query) DeletedAtEq(v time.Time) Query       { return q.Where(DeletedAt.Eq(v)) }
-func (q Query) DeletedAtNotEq(v time.Time) Query    { return q.Where(DeletedAt.NotEq(v)) }
-func (q Query) DeletedAtGt(v time.Time) Query       { return q.Where(DeletedAt.Gt(v)) }
-func (q Query) DeletedAtGte(v time.Time) Query      { return q.Where(DeletedAt.Gte(v)) }
-func (q Query) DeletedAtLt(v time.Time) Query       { return q.Where(DeletedAt.Lt(v)) }
-func (q Query) DeletedAtLte(v time.Time) Query      { return q.Where(DeletedAt.Lte(v)) }
-func (q Query) DeletedAtIsNull() Query              { return q.Where(DeletedAt.IsNull()) }
-func (q Query) DeletedAtIsNotNull() Query           { return q.Where(DeletedAt.IsNotNull()) }
+func (q Query) IDEq(v [16]byte) Query                   { return q.Where(ID.Eq(v)) }
+func (q Query) IDNotEq(v [16]byte) Query                { return q.Where(ID.NotEq(v)) }
+func (q Query) IDIn(v ...[16]byte) Query                { return q.Where(ID.In(v...)) }
+func (q Query) IDNotIn(v ...[16]byte) Query             { return q.Where(ID.NotIn(v...)) }
+func (q Query) CreatedAtEq(v time.Time) Query           { return q.Where(CreatedAt.Eq(v)) }
+func (q Query) CreatedAtNotEq(v time.Time) Query        { return q.Where(CreatedAt.NotEq(v)) }
+func (q Query) CreatedAtGt(v time.Time) Query           { return q.Where(CreatedAt.Gt(v)) }
+func (q Query) CreatedAtGte(v time.Time) Query          { return q.Where(CreatedAt.Gte(v)) }
+func (q Query) CreatedAtLt(v time.Time) Query           { return q.Where(CreatedAt.Lt(v)) }
+func (q Query) CreatedAtLte(v time.Time) Query          { return q.Where(CreatedAt.Lte(v)) }
+func (q Query) UpdatedAtEq(v time.Time) Query           { return q.Where(UpdatedAt.Eq(v)) }
+func (q Query) UpdatedAtNotEq(v time.Time) Query        { return q.Where(UpdatedAt.NotEq(v)) }
+func (q Query) UpdatedAtGt(v time.Time) Query           { return q.Where(UpdatedAt.Gt(v)) }
+func (q Query) UpdatedAtGte(v time.Time) Query          { return q.Where(UpdatedAt.Gte(v)) }
+func (q Query) UpdatedAtLt(v time.Time) Query           { return q.Where(UpdatedAt.Lt(v)) }
+func (q Query) UpdatedAtLte(v time.Time) Query          { return q.Where(UpdatedAt.Lte(v)) }
+func (q Query) NameEq(v string) Query                   { return q.Where(Name.Eq(v)) }
+func (q Query) NameNotEq(v string) Query                { return q.Where(Name.NotEq(v)) }
+func (q Query) NameGt(v string) Query                   { return q.Where(Name.Gt(v)) }
+func (q Query) NameGte(v string) Query                  { return q.Where(Name.Gte(v)) }
+func (q Query) NameLt(v string) Query                   { return q.Where(Name.Lt(v)) }
+func (q Query) NameLte(v string) Query                  { return q.Where(Name.Lte(v)) }
+func (q Query) NameEqLower(v string) Query              { return q.Where(Name.EqLower(v)) }
+func (q Query) NameLike(v string) Query                 { return q.Where(Name.Like(v)) }
+func (q Query) NameILike(v string) Query                { return q.Where(Name.ILike(v)) }
+func (q Query) NameIn(v ...string) Query                { return q.Where(Name.In(v...)) }
+func (q Query) NameNotIn(v ...string) Query             { return q.Where(Name.NotIn(v...)) }
+func (q Query) NameHasPrefix(v string) Query            { return q.Where(Name.HasPrefix(v)) }
+func (q Query) NameHasSuffix(v string) Query            { return q.Where(Name.HasSuffix(v)) }
+func (q Query) NameContains(v string) Query             { return q.Where(Name.Contains(v)) }
+func (q Query) DescriptionEq(v string) Query            { return q.Where(Description.Eq(v)) }
+func (q Query) DescriptionNotEq(v string) Query         { return q.Where(Description.NotEq(v)) }
+func (q Query) DescriptionGt(v string) Query            { return q.Where(Description.Gt(v)) }
+func (q Query) DescriptionGte(v string) Query           { return q.Where(Description.Gte(v)) }
+func (q Query) DescriptionLt(v string) Query            { return q.Where(Description.Lt(v)) }
+func (q Query) DescriptionLte(v string) Query           { return q.Where(Description.Lte(v)) }
+func (q Query) DescriptionEqLower(v string) Query       { return q.Where(Description.EqLower(v)) }
+func (q Query) DescriptionLike(v string) Query          { return q.Where(Description.Like(v)) }
+func (q Query) DescriptionILike(v string) Query         { return q.Where(Description.ILike(v)) }
+func (q Query) DescriptionIn(v ...string) Query         { return q.Where(Description.In(v...)) }
+func (q Query) DescriptionNotIn(v ...string) Query      { return q.Where(Description.NotIn(v...)) }
+func (q Query) DescriptionHasPrefix(v string) Query     { return q.Where(Description.HasPrefix(v)) }
+func (q Query) DescriptionHasSuffix(v string) Query     { return q.Where(Description.HasSuffix(v)) }
+func (q Query) DescriptionContains(v string) Query      { return q.Where(Description.Contains(v)) }
+func (q Query) DescriptionIsNull() Query                { return q.Where(Description.IsNull()) }
+func (q Query) DescriptionIsNotNull() Query             { return q.Where(Description.IsNotNull()) }
+func (q Query) DescriptionIsNullOrEmpty() Query         { return q.Where(Description.IsNullOrEmpty()) }
+func (q Query) SuspendedAtEq(v time.Time) Query         { return q.Where(SuspendedAt.Eq(v)) }
+func (q Query) SuspendedAtNotEq(v time.Time) Query      { return q.Where(SuspendedAt.NotEq(v)) }
+func (q Query) SuspendedAtGt(v time.Time) Query         { return q.Where(SuspendedAt.Gt(v)) }
+func (q Query) SuspendedAtGte(v time.Time) Query        { return q.Where(SuspendedAt.Gte(v)) }
+func (q Query) SuspendedAtLt(v time.Time) Query         { return q.Where(SuspendedAt.Lt(v)) }
+func (q Query) SuspendedAtLte(v time.Time) Query        { return q.Where(SuspendedAt.Lte(v)) }
+func (q Query) SuspendedAtIsNull() Query                { return q.Where(SuspendedAt.IsNull()) }
+func (q Query) SuspendedAtIsNotNull() Query             { return q.Where(SuspendedAt.IsNotNull()) }
+func (q Query) SuspendedByEq(v string) Query            { return q.Where(SuspendedBy.Eq(v)) }
+func (q Query) SuspendedByNotEq(v string) Query         { return q.Where(SuspendedBy.NotEq(v)) }
+func (q Query) SuspendedByGt(v string) Query            { return q.Where(SuspendedBy.Gt(v)) }
+func (q Query) SuspendedByGte(v string) Query           { return q.Where(SuspendedBy.Gte(v)) }
+func (q Query) SuspendedByLt(v string) Query            { return q.Where(SuspendedBy.Lt(v)) }
+func (q Query) SuspendedByLte(v string) Query           { return q.Where(SuspendedBy.Lte(v)) }
+func (q Query) SuspendedByEqLower(v string) Query       { return q.Where(SuspendedBy.EqLower(v)) }
+func (q Query) SuspendedByLike(v string) Query          { return q.Where(SuspendedBy.Like(v)) }
+func (q Query) SuspendedByILike(v string) Query         { return q.Where(SuspendedBy.ILike(v)) }
+func (q Query) SuspendedByIn(v ...string) Query         { return q.Where(SuspendedBy.In(v...)) }
+func (q Query) SuspendedByNotIn(v ...string) Query      { return q.Where(SuspendedBy.NotIn(v...)) }
+func (q Query) SuspendedByHasPrefix(v string) Query     { return q.Where(SuspendedBy.HasPrefix(v)) }
+func (q Query) SuspendedByHasSuffix(v string) Query     { return q.Where(SuspendedBy.HasSuffix(v)) }
+func (q Query) SuspendedByContains(v string) Query      { return q.Where(SuspendedBy.Contains(v)) }
+func (q Query) SuspensionReasonEq(v string) Query       { return q.Where(SuspensionReason.Eq(v)) }
+func (q Query) SuspensionReasonNotEq(v string) Query    { return q.Where(SuspensionReason.NotEq(v)) }
+func (q Query) SuspensionReasonGt(v string) Query       { return q.Where(SuspensionReason.Gt(v)) }
+func (q Query) SuspensionReasonGte(v string) Query      { return q.Where(SuspensionReason.Gte(v)) }
+func (q Query) SuspensionReasonLt(v string) Query       { return q.Where(SuspensionReason.Lt(v)) }
+func (q Query) SuspensionReasonLte(v string) Query      { return q.Where(SuspensionReason.Lte(v)) }
+func (q Query) SuspensionReasonEqLower(v string) Query  { return q.Where(SuspensionReason.EqLower(v)) }
+func (q Query) SuspensionReasonLike(v string) Query     { return q.Where(SuspensionReason.Like(v)) }
+func (q Query) SuspensionReasonILike(v string) Query    { return q.Where(SuspensionReason.ILike(v)) }
+func (q Query) SuspensionReasonIn(v ...string) Query    { return q.Where(SuspensionReason.In(v...)) }
+func (q Query) SuspensionReasonNotIn(v ...string) Query { return q.Where(SuspensionReason.NotIn(v...)) }
+func (q Query) SuspensionReasonHasPrefix(v string) Query {
+	return q.Where(SuspensionReason.HasPrefix(v))
+}
+func (q Query) SuspensionReasonHasSuffix(v string) Query {
+	return q.Where(SuspensionReason.HasSuffix(v))
+}
+func (q Query) SuspensionReasonContains(v string) Query { return q.Where(SuspensionReason.Contains(v)) }
+func (q Query) DeletedAtEq(v time.Time) Query           { return q.Where(DeletedAt.Eq(v)) }
+func (q Query) DeletedAtNotEq(v time.Time) Query        { return q.Where(DeletedAt.NotEq(v)) }
+func (q Query) DeletedAtGt(v time.Time) Query           { return q.Where(DeletedAt.Gt(v)) }
+func (q Query) DeletedAtGte(v time.Time) Query          { return q.Where(DeletedAt.Gte(v)) }
+func (q Query) DeletedAtLt(v time.Time) Query           { return q.Where(DeletedAt.Lt(v)) }
+func (q Query) DeletedAtLte(v time.Time) Query          { return q.Where(DeletedAt.Lte(v)) }
+func (q Query) DeletedAtIsNull() Query                  { return q.Where(DeletedAt.IsNull()) }
+func (q Query) DeletedAtIsNotNull() Query               { return q.Where(DeletedAt.IsNotNull()) }
 
 // softDeleteWhere keeps marked rows out of every read in this package.
 // The splice ANDs it AHEAD of the caller's predicates, so a call site
 // can narrow what it sees and cannot widen it. Reaching the deleted
 // rows is a different function, and visibly so.
 const softDeleteWhere = `"deleted_at" IS NULL`
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "name", "description", "deleted_at" FROM "organizations"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "name", "description", "suspended_at", "suspended_by", "suspension_reason", "deleted_at" FROM "organizations"`
 const countPrefix = `SELECT count(*) FROM "organizations"`
 const existsPrefix = `SELECT 1 FROM "organizations"`
 const existsSuffix = ` LIMIT 1`
@@ -634,6 +686,9 @@ var orderTable = [nCols][4]string{
 	{"\"updated_at\"", "\"updated_at\" DESC", "\"updated_at\" ASC NULLS FIRST", "\"updated_at\" DESC NULLS LAST"},
 	{"\"name\"", "\"name\" DESC", "\"name\" ASC NULLS FIRST", "\"name\" DESC NULLS LAST"},
 	{"\"description\"", "\"description\" DESC", "\"description\" ASC NULLS FIRST", "\"description\" DESC NULLS LAST"},
+	{"\"suspended_at\"", "\"suspended_at\" DESC", "\"suspended_at\" ASC NULLS FIRST", "\"suspended_at\" DESC NULLS LAST"},
+	{"\"suspended_by\"", "\"suspended_by\" DESC", "\"suspended_by\" ASC NULLS FIRST", "\"suspended_by\" DESC NULLS LAST"},
+	{"\"suspension_reason\"", "\"suspension_reason\" DESC", "\"suspension_reason\" ASC NULLS FIRST", "\"suspension_reason\" DESC NULLS LAST"},
 	{"\"deleted_at\"", "\"deleted_at\" DESC", "\"deleted_at\" ASC NULLS FIRST", "\"deleted_at\" DESC NULLS LAST"},
 }
 
@@ -645,6 +700,9 @@ var identTable = [nCols]string{
 	"\"updated_at\"",
 	"\"name\"",
 	"\"description\"",
+	"\"suspended_at\"",
+	"\"suspended_by\"",
+	"\"suspension_reason\"",
 	"\"deleted_at\"",
 }
 
@@ -668,7 +726,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [7][34]runtime.Frag{
+var fragTable = [10][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -725,6 +783,48 @@ var fragTable = [7][34]runtime.Frag{
 		runtime.OpIsNull:        {A: "\"description\" IS NULL"},
 		runtime.OpIsNotNull:     {A: "\"description\" IS NOT NULL"},
 		runtime.OpNullOrEmpty:   {A: "COALESCE(\"description\", '') = ''"},
+	},
+	{ // suspended_at
+		runtime.OpEq:        {A: "\"suspended_at\" = $"},
+		runtime.OpNotEq:     {A: "\"suspended_at\" <> $"},
+		runtime.OpGt:        {A: "\"suspended_at\" > $"},
+		runtime.OpGte:       {A: "\"suspended_at\" >= $"},
+		runtime.OpLt:        {A: "\"suspended_at\" < $"},
+		runtime.OpLte:       {A: "\"suspended_at\" <= $"},
+		runtime.OpIsNull:    {A: "\"suspended_at\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"suspended_at\" IS NOT NULL"},
+	},
+	{ // suspended_by
+		runtime.OpEq:            {A: "\"suspended_by\" = $"},
+		runtime.OpNotEq:         {A: "\"suspended_by\" <> $"},
+		runtime.OpGt:            {A: "\"suspended_by\" > $"},
+		runtime.OpGte:           {A: "\"suspended_by\" >= $"},
+		runtime.OpLt:            {A: "\"suspended_by\" < $"},
+		runtime.OpLte:           {A: "\"suspended_by\" <= $"},
+		runtime.OpEqLower:       {A: "lower(\"suspended_by\") = lower($", B: ")"},
+		runtime.OpLike:          {A: "\"suspended_by\" LIKE $"},
+		runtime.OpILike:         {A: "\"suspended_by\" ILIKE $"},
+		runtime.OpIn:            {A: "\"suspended_by\" = ANY($", B: ")"},
+		runtime.OpNotIn:         {A: "\"suspended_by\" <> ALL($", B: ")"},
+		runtime.OpTextHasPrefix: {A: "\"suspended_by\" LIKE (replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpTextHasSuffix: {A: "\"suspended_by\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_')) ESCAPE '!'"},
+		runtime.OpTextContains:  {A: "\"suspended_by\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+	},
+	{ // suspension_reason
+		runtime.OpEq:            {A: "\"suspension_reason\" = $"},
+		runtime.OpNotEq:         {A: "\"suspension_reason\" <> $"},
+		runtime.OpGt:            {A: "\"suspension_reason\" > $"},
+		runtime.OpGte:           {A: "\"suspension_reason\" >= $"},
+		runtime.OpLt:            {A: "\"suspension_reason\" < $"},
+		runtime.OpLte:           {A: "\"suspension_reason\" <= $"},
+		runtime.OpEqLower:       {A: "lower(\"suspension_reason\") = lower($", B: ")"},
+		runtime.OpLike:          {A: "\"suspension_reason\" LIKE $"},
+		runtime.OpILike:         {A: "\"suspension_reason\" ILIKE $"},
+		runtime.OpIn:            {A: "\"suspension_reason\" = ANY($", B: ")"},
+		runtime.OpNotIn:         {A: "\"suspension_reason\" <> ALL($", B: ")"},
+		runtime.OpTextHasPrefix: {A: "\"suspension_reason\" LIKE (replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpTextHasSuffix: {A: "\"suspension_reason\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_')) ESCAPE '!'"},
+		runtime.OpTextContains:  {A: "\"suspension_reason\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
 	},
 	{ // deleted_at
 		runtime.OpEq:        {A: "\"deleted_at\" = $"},
@@ -821,7 +921,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"name\", \"description\", \"deleted_at\" FROM \"organizations\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"name\", \"description\", \"suspended_at\", \"suspended_by\", \"suspension_reason\", \"deleted_at\" FROM \"organizations\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -993,9 +1093,15 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 	r.Name = sl.Str(rv[3])
 	r.Description = runtime.NullText(rv[4], sl)
 	if b := rv[5]; b != nil && len(b) != 8 {
+		return runtime.ShapeErr("suspended_at", "timestamptz", 8, b)
+	}
+	r.SuspendedAt = runtime.Nullable(rv[5], runtime.Timestamptz)
+	r.SuspendedBy = sl.Str(rv[6])
+	r.SuspensionReason = sl.Str(rv[7])
+	if b := rv[8]; b != nil && len(b) != 8 {
 		return runtime.ShapeErr("deleted_at", "timestamptz", 8, b)
 	}
-	r.DeletedAt = runtime.Nullable(rv[5], runtime.Timestamptz)
+	r.DeletedAt = runtime.Nullable(rv[8], runtime.Timestamptz)
 	return nil
 }
 
@@ -1046,7 +1152,7 @@ func (q Query) bindPreds(b *binder) []any {
 			switch t.Col() {
 			case 0:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 3, 4:
+			case 3, 4, 6, 7:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
 			}
 			continue
@@ -1054,9 +1160,9 @@ func (q Query) bindPreds(b *binder) []any {
 		switch t.Col() {
 		case 0:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
-		case 1, 2, 5:
+		case 1, 2, 5, 8:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
-		case 3, 4:
+		case 3, 4, 6, 7:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
 		}
 	}
@@ -1265,7 +1371,7 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "organizations" ("id", "created_at", "updated_at", "name", "description", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6) RETURNING "id", "created_at", "updated_at", "name", "description", "deleted_at"`
+const insertSQL = `INSERT INTO "organizations" ("id", "created_at", "updated_at", "name", "description", "suspended_at", "suspended_by", "suspension_reason", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING "id", "created_at", "updated_at", "name", "description", "suspended_at", "suspended_by", "suspension_reason", "deleted_at"`
 
 const updatePrefix = `UPDATE "organizations" SET `
 const deletePrefix = `DELETE FROM "organizations"`
@@ -1273,30 +1379,39 @@ const deletePrefix = `DELETE FROM "organizations"`
 // Dirty bits. One per updatable column; the set of them is an UPDATE's
 // identity, exactly as a token stream is a SELECT's.
 const (
-	dUpdatedAt   uint64 = 1 << 0
-	dName        uint64 = 1 << 1
-	dDescription uint64 = 1 << 2
-	dDeletedAt   uint64 = 1 << 3
+	dUpdatedAt        uint64 = 1 << 0
+	dName             uint64 = 1 << 1
+	dDescription      uint64 = 1 << 2
+	dSuspendedAt      uint64 = 1 << 3
+	dSuspendedBy      uint64 = 1 << 4
+	dSuspensionReason uint64 = 1 << 5
+	dDeletedAt        uint64 = 1 << 6
 )
 
-const nUpdatable = 4
+const nUpdatable = 7
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
-	{A: "\"updated_at\" = $", B: ""},  // updated_at
-	{A: "\"name\" = $", B: ""},        // name
-	{A: "\"description\" = $", B: ""}, // description
-	{A: "\"deleted_at\" = $", B: ""},  // deleted_at
+	{A: "\"updated_at\" = $", B: ""},        // updated_at
+	{A: "\"name\" = $", B: ""},              // name
+	{A: "\"description\" = $", B: ""},       // description
+	{A: "\"suspended_at\" = $", B: ""},      // suspended_at
+	{A: "\"suspended_by\" = $", B: ""},      // suspended_by
+	{A: "\"suspension_reason\" = $", B: ""}, // suspension_reason
+	{A: "\"deleted_at\" = $", B: ""},        // deleted_at
 }
 
 // exprFrags is the SERVER-side assignment each column may take instead
 // of a bound value. A zero Frag means the column admits none. None of
 // these end in a placeholder sigil, so none consumes an argument slot.
 var exprFrags = [nUpdatable]runtime.Frag{
-	{A: "\"updated_at\" = now()", B: ""}, // updated_at = the database's clock
-	{},                                   // name has no server-side form
-	{},                                   // description has no server-side form
-	{A: "\"deleted_at\" = now()", B: ""}, // deleted_at = the database's clock
+	{A: "\"updated_at\" = now()", B: ""},   // updated_at = the database's clock
+	{},                                     // name has no server-side form
+	{},                                     // description has no server-side form
+	{A: "\"suspended_at\" = now()", B: ""}, // suspended_at = the database's clock
+	{},                                     // suspended_by has no server-side form
+	{},                                     // suspension_reason has no server-side form
+	{A: "\"deleted_at\" = now()", B: ""},   // deleted_at = the database's clock
 }
 
 // pkFrags addresses one row.
@@ -1308,15 +1423,18 @@ var pkFrags = [1]runtime.Frag{
 // assigned, so every other column takes its database default — which is
 // the only way a DEFAULT gen_random_uuid() can ever fire.
 const (
-	iID          uint64 = 1 << 0
-	iCreatedAt   uint64 = 1 << 1
-	iUpdatedAt   uint64 = 1 << 2
-	iName        uint64 = 1 << 3
-	iDescription uint64 = 1 << 4
-	iDeletedAt   uint64 = 1 << 5
+	iID               uint64 = 1 << 0
+	iCreatedAt        uint64 = 1 << 1
+	iUpdatedAt        uint64 = 1 << 2
+	iName             uint64 = 1 << 3
+	iDescription      uint64 = 1 << 4
+	iSuspendedAt      uint64 = 1 << 5
+	iSuspendedBy      uint64 = 1 << 6
+	iSuspensionReason uint64 = 1 << 7
+	iDeletedAt        uint64 = 1 << 8
 )
 
-const nInsertable = 6
+const nInsertable = 9
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1325,6 +1443,9 @@ var insCols = [nInsertable]string{
 	"\"updated_at\"",
 	"\"name\"",
 	"\"description\"",
+	"\"suspended_at\"",
+	"\"suspended_by\"",
+	"\"suspension_reason\"",
 	"\"deleted_at\"",
 }
 
@@ -1334,7 +1455,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"organizations\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"name\", \"description\", \"deleted_at\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"name\", \"description\", \"suspended_at\", \"suspended_by\", \"suspension_reason\", \"deleted_at\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1353,7 +1474,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"name\", \"description\", \"deleted_at\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"name\", \"description\", \"suspended_at\", \"suspended_by\", \"suspension_reason\", \"deleted_at\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1438,6 +1559,38 @@ func (m *Mut) SetDescriptionNull() {
 	m.expr &^= dDescription
 }
 
+func (m *Mut) SetSuspendedAt(v time.Time) {
+	m.row.SuspendedAt = runtime.Null[time.Time]{V: v, Valid: true}
+	m.dirty |= dSuspendedAt
+	m.expr &^= dSuspendedAt
+}
+
+// SetSuspendedAtNow assigns the database's clock, not this process's.
+func (m *Mut) SetSuspendedAtNow() {
+	m.expr |= dSuspendedAt
+	m.dirty &^= dSuspendedAt
+}
+
+// SetSuspendedAtNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetSuspendedAtNull() {
+	m.row.SuspendedAt = runtime.Null[time.Time]{}
+	m.dirty |= dSuspendedAt
+	m.expr &^= dSuspendedAt
+}
+
+func (m *Mut) SetSuspendedBy(v string) {
+	m.row.SuspendedBy = v
+	m.dirty |= dSuspendedBy
+	m.expr &^= dSuspendedBy
+}
+
+func (m *Mut) SetSuspensionReason(v string) {
+	m.row.SuspensionReason = v
+	m.dirty |= dSuspensionReason
+	m.expr &^= dSuspensionReason
+}
+
 func (m *Mut) SetDeletedAt(v time.Time) {
 	m.row.DeletedAt = runtime.Null[time.Time]{V: v, Valid: true}
 	m.dirty |= dDeletedAt
@@ -1496,6 +1649,12 @@ func (n *Ins) insertArgs(args []any) []any {
 		case 4:
 			args = append(args, n.row.Description.Arg())
 		case 5:
+			args = append(args, n.row.SuspendedAt.Arg())
+		case 6:
+			args = append(args, n.row.SuspendedBy)
+		case 7:
+			args = append(args, n.row.SuspensionReason)
+		case 8:
 			args = append(args, n.row.DeletedAt.Arg())
 		}
 	}
@@ -1532,6 +1691,28 @@ func (n *Ins) SetDescription(v string) {
 func (n *Ins) SetDescriptionNull() {
 	n.row.Description = runtime.Null[string]{}
 	n.set |= iDescription
+}
+
+func (n *Ins) SetSuspendedAt(v time.Time) {
+	n.row.SuspendedAt = runtime.Null[time.Time]{V: v, Valid: true}
+	n.set |= iSuspendedAt
+}
+
+// SetSuspendedAtNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetSuspendedAtNull() {
+	n.row.SuspendedAt = runtime.Null[time.Time]{}
+	n.set |= iSuspendedAt
+}
+
+func (n *Ins) SetSuspendedBy(v string) {
+	n.row.SuspendedBy = v
+	n.set |= iSuspendedBy
+}
+
+func (n *Ins) SetSuspensionReason(v string) {
+	n.row.SuspensionReason = v
+	n.set |= iSuspensionReason
 }
 
 func (n *Ins) SetDeletedAt(v time.Time) {
@@ -1577,7 +1758,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 4)
+	set := make([]string, 0, 7)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -1590,11 +1771,11 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [1][]uint8{
-	{2, 3, 4, 5},
+	{2, 3, 4, 5, 6, 7, 8},
 }
 
 var assignNames = [1][]string{
-	{"updated_at", "name", "description", "deleted_at"},
+	{"updated_at", "name", "description", "suspended_at", "suspended_by", "suspension_reason", "deleted_at"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -1630,10 +1811,13 @@ func joinAssign(set []string) string {
 }
 
 var assignFor = map[string]string{
-	"updated_at":  "\"updated_at\" = EXCLUDED.\"updated_at\"",
-	"name":        "\"name\" = EXCLUDED.\"name\"",
-	"description": "\"description\" = EXCLUDED.\"description\"",
-	"deleted_at":  "\"deleted_at\" = EXCLUDED.\"deleted_at\"",
+	"updated_at":        "\"updated_at\" = EXCLUDED.\"updated_at\"",
+	"name":              "\"name\" = EXCLUDED.\"name\"",
+	"description":       "\"description\" = EXCLUDED.\"description\"",
+	"suspended_at":      "\"suspended_at\" = EXCLUDED.\"suspended_at\"",
+	"suspended_by":      "\"suspended_by\" = EXCLUDED.\"suspended_by\"",
+	"suspension_reason": "\"suspension_reason\" = EXCLUDED.\"suspension_reason\"",
+	"deleted_at":        "\"deleted_at\" = EXCLUDED.\"deleted_at\"",
 }
 
 func assignExcluded(c string) string { return assignFor[c] }
@@ -1714,7 +1898,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x3f}
+		n := Ins{row: *r, set: 0x1ff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -1727,12 +1911,15 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 6)
+	args := make([]any, 0, 9)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
 	args = append(args, r.Name)
 	args = append(args, r.Description.Arg())
+	args = append(args, r.SuspendedAt.Arg())
+	args = append(args, r.SuspendedBy)
+	args = append(args, r.SuspensionReason)
 	args = append(args, r.DeletedAt.Arg())
 	rows, err := ex.Query(ctx, insertSQL, args)
 	if err != nil {
@@ -1765,6 +1952,9 @@ var copyCols = []string{
 	"updated_at",
 	"name",
 	"description",
+	"suspended_at",
+	"suspended_by",
+	"suspension_reason",
 	"deleted_at",
 }
 
@@ -1772,7 +1962,7 @@ var copyCols = []string{
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [6]any
+	buf  [9]any
 }
 
 func (s *rowSource) Next() bool {
@@ -1789,7 +1979,10 @@ func (s *rowSource) Values() []any {
 	s.buf[2] = &r.UpdatedAt
 	s.buf[3] = &r.Name
 	s.buf[4] = r.Description.Ptr()
-	s.buf[5] = r.DeletedAt.Ptr()
+	s.buf[5] = r.SuspendedAt.Ptr()
+	s.buf[6] = &r.SuspendedBy
+	s.buf[7] = &r.SuspensionReason
+	s.buf[8] = r.DeletedAt.Ptr()
 	return s.buf[:]
 }
 
@@ -1810,12 +2003,15 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 6)
+	args := make([]any, 0, 9)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
 	args = append(args, r.Name)
 	args = append(args, r.Description.Arg())
+	args = append(args, r.SuspendedAt.Arg())
+	args = append(args, r.SuspendedBy)
+	args = append(args, r.SuspensionReason)
 	args = append(args, r.DeletedAt.Arg())
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
 }
@@ -2122,6 +2318,12 @@ func (m Mut) updateArgs(args []any) []any {
 		case 2:
 			args = append(args, m.row.Description.Arg())
 		case 3:
+			args = append(args, m.row.SuspendedAt.Arg())
+		case 4:
+			args = append(args, m.row.SuspendedBy)
+		case 5:
+			args = append(args, m.row.SuspensionReason)
+		case 6:
 			args = append(args, m.row.DeletedAt.Arg())
 		}
 	}

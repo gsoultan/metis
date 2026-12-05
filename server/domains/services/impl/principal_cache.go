@@ -136,3 +136,9 @@ func (c *principalCache) put(id uuid.UUID, user entities.User, tokensValidFrom *
 func (c *principalCache) forget(id uuid.UUID) {
 	c.entries.Remove(id)
 }
+
+// forgetAll drops every resolved caller: an organization was suspended or
+// reactivated, which changes what every one of its members may reach.
+func (c *principalCache) forgetAll() {
+	c.entries.Clear()
+}

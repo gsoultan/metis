@@ -70,8 +70,19 @@ func (r *startScheduleRepository) Due(ctx context.Context, now time.Time, limit 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := startschedule.New().
-		Where(startschedule.NextRunAt.Lte(now.UTC())).
+	held, err := suspendedScope(ctx, r.conn.conn)
+	if err != nil {
+		return nil, err
+	}
+	q := startschedule.New().Where(startschedule.NextRunAt.Lte(now.UTC()))
+	if len(held.projects) > 0 {
+		// A suspended organization's schedules wait. The times that pass
+		// while it is suspended are looked at when it is reactivated, as a
+		// paused schedule's are not: a schedule's own pause is the place to
+		// skip them.
+		q = q.Where(startschedule.ProjectID.NotIn(held.projects...))
+	}
+	rows, err := q.
 		Order(startschedule.NextRunAt.Asc(), startschedule.ID.Asc()).
 		Limit(int64(limit)).
 		All(ctx, ex, nil)

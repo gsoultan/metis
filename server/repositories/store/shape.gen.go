@@ -520,6 +520,9 @@ func _assertOrganizationShape(m m0.Organization) {
 		m.Name,
 		m.Description,
 		m.Projects,
+		m.SuspendedAt,
+		m.SuspendedBy,
+		m.SuspensionReason,
 		m.DeletedAt,
 	}
 }

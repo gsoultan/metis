@@ -120,7 +120,17 @@ func (q *outgoingWebhookQueue) ClaimDue(ctx context.Context, now time.Time, leas
 	claim.SetNextAttemptAt(now.Add(lease).UTC())
 	claim.IncAttempts()
 	claim.SetUpdatedAt(now.UTC())
-	rows, err := store.OutgoingWebhookDeliveryHavingWebhook(due, outgoingwebhook.Enabled.Eq(true)).
+	held, err := suspendedScope(ctx, q.conn.conn)
+	if err != nil {
+		return nil, err
+	}
+	// A suspended organization's deliveries wait, and are sent when it is
+	// reactivated.
+	webhookIs := []outgoingwebhook.Pred{outgoingwebhook.Enabled.Eq(true)}
+	if len(held.projects) > 0 {
+		webhookIs = append(webhookIs, outgoingwebhook.ProjectID.NotIn(held.projects...))
+	}
+	rows, err := store.OutgoingWebhookDeliveryHavingWebhook(due, webhookIs...).
 		Take(ctx, ex, claim, nil)
 	if err != nil {
 		return nil, fmt.Errorf("could not claim the due deliveries: %w", err)

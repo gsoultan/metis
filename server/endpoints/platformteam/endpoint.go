@@ -28,7 +28,25 @@ type Endpoints struct {
 	WithdrawOwnership endpoint.Endpoint
 	// AcceptOwnership is taken up by the account the offer was made to.
 	AcceptOwnership endpoint.Endpoint
+
+	ListPlatformOrganizations endpoint.Endpoint
+	SuspendOrganization       endpoint.Endpoint
+	ReactivateOrganization    endpoint.Endpoint
 }
+
+// OrganizationRequest names one organization and, to suspend it, why.
+type OrganizationRequest struct {
+	OrganizationID string `json:"-"`
+	Reason         string `json:"reason"`
+}
+
+// OrganizationsResponse is every organization, as the platform team sees it.
+type OrganizationsResponse struct {
+	Organizations []entities.PlatformOrganization `json:"organizations"`
+	Err           error                           `json:"err,omitzero"`
+}
+
+func (r OrganizationsResponse) Failed() error { return r.Err }
 
 // AccountRequest names one account by its id.
 type AccountRequest struct {
@@ -98,6 +116,27 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		AcceptOwnership: func(ctx context.Context, _ any) (any, error) {
 			return DoneResponse{Err: s.AcceptPlatformOwnership(ctx)}, nil
 		},
+		ListPlatformOrganizations: func(ctx context.Context, _ any) (any, error) {
+			orgs, err := s.ListPlatformOrganizations(ctx)
+			if err != nil {
+				return OrganizationsResponse{Err: err}, nil
+			}
+			return OrganizationsResponse{Organizations: orgs}, nil
+		},
+		SuspendOrganization: func(ctx context.Context, request any) (any, error) {
+			id, reason, err := organizationOf(request)
+			if err != nil {
+				return DoneResponse{Err: err}, nil
+			}
+			return DoneResponse{Err: s.SuspendOrganization(ctx, id, reason)}, nil
+		},
+		ReactivateOrganization: func(ctx context.Context, request any) (any, error) {
+			id, _, err := organizationOf(request)
+			if err != nil {
+				return DoneResponse{Err: err}, nil
+			}
+			return DoneResponse{Err: s.ReactivateOrganization(ctx, id)}, nil
+		},
 	}
 }
 
@@ -111,4 +150,16 @@ func accountOf(request any) (uuid.UUID, error) {
 		return uuid.Nil, apierr.Invalidf("%q is not an account id", req.AccountID)
 	}
 	return id, nil
+}
+
+func organizationOf(request any) (uuid.UUID, string, error) {
+	req, ok := request.(OrganizationRequest)
+	if !ok {
+		return uuid.Nil, "", fmt.Errorf("platformteam: expected an OrganizationRequest, got %T", request)
+	}
+	id, err := uuid.Parse(req.OrganizationID)
+	if err != nil || id == uuid.Nil {
+		return uuid.Nil, "", apierr.Invalidf("%q is not an organization id", req.OrganizationID)
+	}
+	return id, req.Reason, nil
 }
