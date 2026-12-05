@@ -13,10 +13,9 @@ import (
 
 // An organization's administrators grant and revoke roles in their own
 // organization. A role held in every organization is the platform's: granting
-// one, taking one away, or deleting an account that holds one takes a platform
-// administrator — one the operator names in METIS_PLATFORM_ADMINS where there
-// is more than one organization, and any administrator of every organization
-// where there is one.
+// one, taking one away, or deleting an account that holds one takes an
+// administrator on the platform team — its owner, a super administrator the
+// owner added, or one the operator names in METIS_PLATFORM_ADMINS.
 
 // platformSetting is what the refusals name.
 const platformSetting = "METIS_PLATFORM_ADMINS"
@@ -115,12 +114,15 @@ func TestAnOrganizationsAdministratorGrantsARoleInTheirOwnOrganization(t *testin
 // administrator of Globex as well. It is the platform's to make now.
 func TestAnOrganizationsAdministratorCannotGrantARoleInEveryOrganization(t *testing.T) {
 	w := newOrgRolesWorld(t)
+	// The account that set the installation up, and so its owner: Sue is an
+	// administrator after it, and not on the platform team.
+	w.account("founder", []string{entities.RoleAdmin}, w.acme)
 	w.account("sue", []string{entities.RoleAdmin}, w.acme, w.globex)
 	w.account("kim", nil, w.acme, w.globex)
 
 	status, body := w.grantEverywhere("sue", "kim", w.acme, entities.RoleAdmin)
 	if status != http.StatusForbidden || !strings.Contains(body, platformSetting) || !strings.Contains(body, w.ids["sue"].String()) {
-		t.Errorf("Sue, an administrator of Acme and Globex the operator did not name, granting Kim the role everywhere: "+
+		t.Errorf("Sue, an administrator of Acme and Globex not on the platform team, granting Kim the role everywhere: "+
 			"got %d (%s), want a 403 naming %s and her account id", status, body, platformSetting)
 	}
 	// Whatever the answer, a grant made from Acme does not make Kim an
@@ -170,6 +172,8 @@ func TestARoleHeldInOneOrganizationDoesNotMakeAPlatformAdministrator(t *testing.
 // that holds one, gives or takes that role everywhere too.
 func TestCreatingOrDeletingAnAccountWithAGlobalRoleIsThePlatforms(t *testing.T) {
 	w := newOrgRolesWorld(t)
+	// The installation's owner, so Sue is an administrator not on the team.
+	w.account("founder", []string{entities.RoleAdmin}, w.acme)
 	w.account("sue", []string{entities.RoleAdmin}, w.acme, w.globex)
 	w.account("dee", []string{entities.RoleDesigner}, w.acme)
 

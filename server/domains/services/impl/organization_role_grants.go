@@ -10,7 +10,6 @@ import (
 	pkgauth "github.com/gsoultan/metis/internal/pkg/auth"
 	"github.com/gsoultan/metis/internal/pkg/platformadmins"
 	"github.com/gsoultan/metis/server/domains/entities"
-	"github.com/gsoultan/metis/server/repositories"
 	"github.com/gsoultan/metis/server/repositories/models"
 )
 
@@ -86,8 +85,8 @@ func rolesForNewMember(ctx context.Context, u entities.User) (map[uuid.UUID][]st
 
 // MayChangeGlobalRoles reports whether the caller may change what an account
 // holds in every organization: the administrator role held in every
-// organization, and the platform gate's admission — which on an installation
-// of several organizations is the operator naming them.
+// organization, and the platform gate's admission: a place on the platform
+// team, or the operator naming them.
 func (s *userService) MayChangeGlobalRoles(ctx context.Context) (bool, error) {
 	caller := signedIn(ctx)
 	if caller == nil || !caller.HoldsRoleGlobally(entities.RoleAdmin) {
@@ -128,13 +127,13 @@ func (s *userService) requireGlobalRoleAuthority(ctx context.Context) error {
 func globalRoleRefusal(caller *entities.User) error {
 	if caller == nil || !caller.HoldsRoleGlobally(entities.RoleAdmin) {
 		return apierr.Forbiddenf("a role held in every organization is changed only by a platform administrator: an "+
-			"administrator of every organization whom whoever operates the installation names in %s. That covers "+
-			"granting one, taking one away and deleting an account that holds one; you can grant roles in this "+
-			"organization instead", platformadmins.Env)
+			"administrator of every organization on the platform team, or whom whoever operates the installation "+
+			"names in %s. That covers granting one, taking one away and deleting an account that holds one; you can "+
+			"grant roles in this organization instead", platformadmins.Env)
 	}
-	return apierr.Forbiddenf("a role held in every organization acts in all of them, so where there is more than one "+
-		"organization it is changed only by a platform administrator: granting one, taking one away or deleting an "+
-		"account that holds one. Whoever operates the installation makes you one by adding your account id, %s, to "+
+	return apierr.Forbiddenf("a role held in every organization acts in all of them, so it is changed only by a "+
+		"platform administrator: granting one, taking one away or deleting an account that holds one. The platform "+
+		"owner adds you to the platform team, or whoever operates the installation adds your account id, %s, to "+
 		"%s; you can grant roles in this organization instead", caller.ID, platformadmins.Env)
 }
 
@@ -253,15 +252,4 @@ func withRolesHere(user entities.User, organization uuid.UUID) entities.User {
 		user.OrganizationRoles = user.RolesByOrganization[organization]
 	}
 	return user
-}
-
-// organizationCount counts the installation's organizations for the platform
-// gate, unscoped: whether an installation is shared has one answer whoever
-// asks.
-type organizationCount struct {
-	repo repositories.Repository
-}
-
-func (c organizationCount) CountOrganizations(ctx context.Context) (int64, error) {
-	return c.repo.Organization().Count(ctx)
 }

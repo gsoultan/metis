@@ -239,6 +239,49 @@ Migration 54 adds `releases.imported_by` and `releases.approved_by`. A
 release imported before it has neither, and in a protected environment is
 approved by a second person before it goes live, as a new one is.
 
+## Platform team (migration 66)
+
+Migration 66 creates `platform_team`, empty: the accounts that run the
+installation above every organization — its one **owner**, and the **super
+administrators** the owner adds. The database holds to one owner with a
+partial unique index.
+
+The owner is chosen the first time the server needs one, from the accounts
+that exist then:
+
+1. When `METIS_PLATFORM_ADMINS` names anybody, the first account it lists that
+   exists. Nobody else is chosen while that account does not exist yet.
+2. Otherwise the oldest account holding the Administrator role in every
+   organization: on an installation that never had a team, the account that set
+   it up.
+
+The server's log says who was chosen ("The installation was given its platform
+owner."). Every later change to the team is the owner's, from
+`/api/v1/platform/team`, and each is written to the log with who made it.
+
+**What changes on upgrade.** What every organization shares — connector
+manifests and templates, the server settings, the Servers and Upgrades pages,
+server connections, and granting a role held in every organization — is now
+the platform team's, and the accounts `METIS_PLATFORM_ADMINS` names. It was
+every administrator of every organization on an installation of one
+organization. **On such an installation, after the upgrade only the owner is
+admitted**: the owner adds the other administrators who need it as super
+administrators. On an installation of several organizations nothing is lost:
+the accounts the operator named are admitted as before, and the first of them
+is the owner.
+
+A team member still needs the Administrator role held in every organization to
+reach these pages, as before; the platform pages that need no organization
+come in a later release.
+
+The accounts `METIS_PLATFORM_ADMINS` names keep the owner's authority whatever
+the team says. That is the way back in when the owner's account is lost: name
+an account there, add it as a super administrator, offer it the ownership and
+accept. The owner's own account cannot be deleted while it owns the platform.
+
+**Rolling back** to a release without the table leaves it in place and
+unread; the previous release admits as it did.
+
 ## Machine role change (migration 65)
 
 Migration 65 adds two columns to `machines`: `requested_role`, the role an

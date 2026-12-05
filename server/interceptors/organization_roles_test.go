@@ -21,10 +21,12 @@ import (
 // for, a global role, and a caller with no role at all on the chain that asks
 // for none.
 
-// installation is a fixed number of organizations, for the platform gate.
-type installation int64
+// platformTeam is a fixed platform team, for the platform gate.
+type platformTeam map[uuid.UUID]string
 
-func (n installation) CountOrganizations(context.Context) (int64, error) { return int64(n), nil }
+func (t platformTeam) PlatformRole(_ context.Context, account uuid.UUID) (string, error) {
+	return t[account], nil
+}
 
 // reachedIn records whether the endpoint ran, and for which organization.
 type reachedIn struct {
@@ -99,7 +101,7 @@ func runChain(t *testing.T, chain func(endpoint.Endpoint) endpoint.Endpoint, cas
 
 func TestProtectedChainWithRolesCountsTheRolesHeldWhereTheRequestIs(t *testing.T) {
 	acme, globex := uuid.New(), uuid.New()
-	chain := interceptors.NewInterceptorFactory(nil, installation(2)).
+	chain := interceptors.NewInterceptorFactory(nil, platformTeam(nil)).
 		ProtectedChainWithRoles("DeleteGroup", entities.RoleAdmin)
 
 	runChain(t, chain, []chainCase{
@@ -118,7 +120,7 @@ func TestProtectedChainWithRolesCountsTheRolesHeldWhereTheRequestIs(t *testing.T
 // organization it is in.
 func TestProtectedChainWithRolesRefusesAnOrganizationTheCallerIsNotIn(t *testing.T) {
 	acme, globex, initech := uuid.New(), uuid.New(), uuid.New()
-	chain := interceptors.NewInterceptorFactory(nil, installation(3)).
+	chain := interceptors.NewInterceptorFactory(nil, platformTeam(nil)).
 		ProtectedChainWithRoles("DeleteGroup", entities.RoleAdmin)
 
 	runChain(t, chain, []chainCase{
@@ -128,7 +130,7 @@ func TestProtectedChainWithRolesRefusesAnOrganizationTheCallerIsNotIn(t *testing
 
 func TestProtectedChainWithGlobalRolesCountsOnlyTheRolesHeldEverywhere(t *testing.T) {
 	acme, globex := uuid.New(), uuid.New()
-	chain := interceptors.NewInterceptorFactory(nil, installation(2)).
+	chain := interceptors.NewInterceptorFactory(nil, platformTeam(nil)).
 		ProtectedChainWithGlobalRoles("CreateOrganization", entities.RoleAdmin)
 
 	runChain(t, chain, []chainCase{
@@ -139,26 +141,31 @@ func TestProtectedChainWithGlobalRolesCountsOnlyTheRolesHeldEverywhere(t *testin
 	})
 }
 
-// On an installation of one organization the platform gate admits every
-// administrator — every administrator of every organization, which there is
-// one of. A role held in that organization alone still does not count.
+// The platform chain admits the platform team, and only with the
+// administrator role held in every organization: a role held in one
+// organization alone does not count. The administrator of the only
+// organization is not admitted for being one: running the platform is a place
+// on the team.
 func TestPlatformChainCountsOnlyTheRolesHeldEverywhere(t *testing.T) {
 	t.Setenv("METIS_PLATFORM_ADMINS", "")
 	acme := uuid.New()
-	only := func(global []string, here ...string) entities.User {
-		user := entities.User{ID: uuid.Must(uuid.NewV7()), Username: "kim", Roles: global,
+	onTeam, offTeam := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	as := func(id uuid.UUID, global []string, here ...string) entities.User {
+		user := entities.User{ID: id, Username: "kim", Roles: global,
 			Organizations: []*entities.Organization{{ID: acme}}}
 		if len(here) > 0 {
 			user.RolesByOrganization = map[uuid.UUID][]string{acme: here}
 		}
 		return user
 	}
-	chain := interceptors.NewInterceptorFactory(nil, installation(1)).PlatformChain("InstallConnectorManifest")
+	team := platformTeam{onTeam: entities.PlatformOwner}
+	chain := interceptors.NewInterceptorFactory(nil, team).PlatformChain("InstallConnectorManifest")
 
 	runChain(t, chain, []chainCase{
-		{"no role at all", only(nil), acme, false, apierr.ErrForbidden},
-		{"the role in the only organization", only(nil, entities.RoleAdmin), acme, false, apierr.ErrForbidden},
-		{"the role in every organization", only([]string{entities.RoleAdmin}), acme, true, nil},
+		{"on the team, no role at all", as(onTeam, nil), acme, false, apierr.ErrForbidden},
+		{"on the team, the role in the only organization", as(onTeam, nil, entities.RoleAdmin), acme, false, apierr.ErrForbidden},
+		{"on the team, the role in every organization", as(onTeam, []string{entities.RoleAdmin}), acme, true, nil},
+		{"the administrator of the only organization, not on the team", as(offTeam, []string{entities.RoleAdmin}), acme, false, apierr.ErrForbidden},
 	})
 }
 
@@ -166,7 +173,7 @@ func TestPlatformChainCountsOnlyTheRolesHeldEverywhere(t *testing.T) {
 // organization, is enough — with or without roles, wherever they are held.
 func TestProtectedChainAsksForNoRole(t *testing.T) {
 	acme, globex := uuid.New(), uuid.New()
-	chain := interceptors.NewInterceptorFactory(nil, installation(2)).ProtectedChain("ListTasks")
+	chain := interceptors.NewInterceptorFactory(nil, platformTeam(nil)).ProtectedChain("ListTasks")
 
 	runChain(t, chain, []chainCase{
 		{"no role at all", memberOfBoth(acme, globex, nil), globex, true, nil},

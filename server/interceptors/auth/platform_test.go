@@ -12,14 +12,15 @@ import (
 	"github.com/gsoultan/metis/server/domains/entities"
 )
 
-// organizationCount is an installation of a fixed number of organizations, or
-// one that cannot say how many it has.
-type organizationCount struct {
-	n   int64
-	err error
+// team is a fixed platform team, or one that cannot be read.
+type team struct {
+	roles map[uuid.UUID]string
+	err   error
 }
 
-func (c organizationCount) CountOrganizations(context.Context) (int64, error) { return c.n, c.err }
+func (t team) PlatformRole(_ context.Context, account uuid.UUID) (string, error) {
+	return t.roles[account], t.err
+}
 
 func signedIn(principal any) context.Context {
 	return context.WithValue(context.Background(), pkgauth.UserContextKey, principal)
@@ -28,64 +29,66 @@ func signedIn(principal any) context.Context {
 func TestThePlatformAdministratorGate(t *testing.T) {
 	named := uuid.New()
 	other := uuid.New()
+	superAdmin := uuid.New()
+	onTeam := team{roles: map[uuid.UUID]string{superAdmin: entities.PlatformSuperAdmin}}
 	errUnreachable := errors.New("database unreachable")
 
 	cases := []struct {
-		name          string
-		organizations organizationCount
-		caller        context.Context
+		name   string
+		team   team
+		caller context.Context
 		// admitted, or else the refusal wanted and what it must say.
 		admitted bool
 		want     error
 		says     []string
 	}{
 		{
-			name:          "a named administrator of a shared installation",
-			organizations: organizationCount{n: 3},
-			caller:        signedIn(entities.User{ID: named}),
-			admitted:      true,
+			name:     "an account the operator names",
+			team:     onTeam,
+			caller:   signedIn(entities.User{ID: named}),
+			admitted: true,
 		},
 		{
-			name:          "named, carried by pointer",
-			organizations: organizationCount{n: 3},
-			caller:        signedIn(&entities.User{ID: named}),
-			admitted:      true,
+			name:     "named, carried by pointer",
+			team:     onTeam,
+			caller:   signedIn(&entities.User{ID: named}),
+			admitted: true,
 		},
 		{
-			name:          "an administrator of a single-organization installation",
-			organizations: organizationCount{n: 1},
-			caller:        signedIn(entities.User{ID: other}),
-			admitted:      true,
+			name:     "a super administrator",
+			team:     onTeam,
+			caller:   signedIn(entities.User{ID: superAdmin}),
+			admitted: true,
 		},
 		{
-			name:          "an administrator the operator did not name, on a shared installation",
-			organizations: organizationCount{n: 2},
-			caller:        signedIn(entities.User{ID: other}),
-			want:          apierr.ErrForbidden,
-			says:          []string{PlatformAdministratorsEnv, other.String()},
+			name:   "an administrator who is not on the team",
+			team:   onTeam,
+			caller: signedIn(entities.User{ID: other}),
+			want:   apierr.ErrForbidden,
+			says:   []string{PlatformAdministratorsEnv, other.String()},
 		},
 		{
 			// An identity provider's sign-in reaches here as the account linked
 			// to it, which the operator can name like any other. Anything that is
 			// still not an account cannot be named, whatever it claims.
-			name:          "a principal that is not an account, on a shared installation",
-			organizations: organizationCount{n: 2},
-			caller:        signedIn(entities.IdentityClaims{Issuer: "https://idp.example", Subject: named.String()}),
-			want:          apierr.ErrForbidden,
-			says:          []string{PlatformAdministratorsEnv, "a local account's id"},
+			name:   "a principal that is not an account",
+			team:   onTeam,
+			caller: signedIn(entities.IdentityClaims{Issuer: "https://idp.example", Subject: named.String()}),
+			want:   apierr.ErrForbidden,
+			says:   []string{PlatformAdministratorsEnv, "a local account's id"},
 		},
 		{
-			name:          "an installation that cannot say whether it is shared",
-			organizations: organizationCount{err: errUnreachable},
-			caller:        signedIn(entities.User{ID: other}),
-			want:          errUnreachable,
+			name:   "a team that cannot be read",
+			team:   team{err: errUnreachable},
+			caller: signedIn(entities.User{ID: other}),
+			want:   errUnreachable,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(PlatformAdministratorsEnv, named.String())
 			reached := false
-			guarded := NewRequirePlatformAdministrator(tc.organizations).Intercept(func(context.Context, any) (any, error) {
+			guarded := NewRequirePlatformAdministrator(tc.team).Intercept(func(context.Context, any) (any, error) {
 				reached = true
 				return "ok", nil
 			})

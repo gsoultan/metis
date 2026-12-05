@@ -58,6 +58,7 @@ type service struct {
 	contracts.InstallationSettingService
 	contracts.ServerConnectionService
 	contracts.MachineService
+	contracts.PlatformTeamService
 	contracts.UpgradeService
 	contracts.BatchOperationService
 	contracts.OperationLogService
@@ -118,6 +119,10 @@ type ServiceParams struct {
 	// Machines is the Servers page: the processes running this installation.
 	// Nil refuses every call.
 	Machines contracts.MachineService
+	// PlatformTeam is the owner and super administrators who run the
+	// installation. Nil refuses every call, and the platform gate then admits
+	// only whom the operator names.
+	PlatformTeam contracts.PlatformTeamService
 	// UpgradeService is the Upgrades page. Nil refuses every call.
 	UpgradeService        contracts.UpgradeService
 	BatchOperationService contracts.BatchOperationService
@@ -152,6 +157,9 @@ func NewService(p ServiceParams) ServiceFacade {
 	}
 	if p.Machines == nil {
 		p.Machines = serviceimpl.NewUnavailableMachineService()
+	}
+	if p.PlatformTeam == nil {
+		p.PlatformTeam = serviceimpl.NewUnavailablePlatformTeamService()
 	}
 	if p.BatchOperationService == nil {
 		p.BatchOperationService = serviceimpl.NewUnavailableBatchOperationService()
@@ -236,6 +244,7 @@ func NewService(p ServiceParams) ServiceFacade {
 		InstallationSettingService: p.InstallationSettingService,
 		ServerConnectionService:    p.ServerConnections,
 		MachineService:             p.Machines,
+		PlatformTeamService:        p.PlatformTeam,
 		UpgradeService:             p.UpgradeService,
 		BatchOperationService:      p.BatchOperationService,
 		OperationLogService:        p.OperationLogService,
@@ -425,7 +434,9 @@ func NewServiceFacade(
 	for _, option := range options {
 		option(&settings)
 	}
-	userOptions := []serviceimpl.UserServiceOption{serviceimpl.WithSecondFactorPolicy(settings.secondFactor)}
+	platformTeam := serviceimpl.NewPlatformTeamService(repo.PlatformTeam(), repo.UnitOfWork())
+	userOptions := []serviceimpl.UserServiceOption{serviceimpl.WithSecondFactorPolicy(settings.secondFactor),
+		serviceimpl.WithPlatformTeam(platformTeam)}
 	var setupOptions []serviceimpl.SetupOption
 	if settings.credentials != nil {
 		userOptions = append(userOptions, serviceimpl.WithCredentials(settings.credentials))
@@ -552,6 +563,7 @@ func NewServiceFacade(
 		ServerConnections: serviceimpl.NewServerConnectionService(repo.ServerConnection(), releaseKeys, settings.serverIdentity,
 			serviceimpl.ReleaseDeliveryParts{Releases: releaseSvc, Projects: repo.Project(), Organizations: repo.Organization()}),
 		Machines:       serviceimpl.NewMachineService(repo.Machine(), settings.machineSettings),
+		PlatformTeam:   platformTeam,
 		UpgradeService: settings.upgrades,
 		BatchOperationService: serviceimpl.NewBatchOperationService(repo, instanceDeviator, jobSvc,
 			serviceimpl.AccountLoader(userSvc), serviceimpl.DefaultBatchOperationSettings()),

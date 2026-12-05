@@ -137,9 +137,9 @@ func change(value any, reason string) map[string]any {
 	return map[string]any{"value": value, "reason": reason}
 }
 
-// Only a platform administrator reads or changes the server's settings.
-// Everybody else is refused, and on an installation of several organizations
-// an administrator of one is refused too.
+// Only the platform team reads or changes the server's settings. Everybody
+// else is refused, an administrator who is not on the team too, however many
+// organizations there are.
 func TestOnlyAPlatformAdministratorReachesTheServerSettings(t *testing.T) {
 	h := newSettingsHarness(t)
 	host := settingsRoute + "/NOTIFICATION_SMTP_HOST"
@@ -158,21 +158,27 @@ func TestOnlyAPlatformAdministratorReachesTheServerSettings(t *testing.T) {
 		}
 	}
 
-	admin := h.signIn(t, "admin", entities.RoleAdmin)
-	if status, answer := h.do(t, http.MethodPut, admin, host, body); status != http.StatusOK {
-		t.Fatalf("the only organization's administrator changing a setting answered %d (%s), want 200", status, answer)
+	// The first administrator set the installation up, and is its owner.
+	owner := h.signIn(t, "owner", entities.RoleAdmin)
+	if status, answer := h.do(t, http.MethodPut, owner, host, body); status != http.StatusOK {
+		t.Fatalf("the platform owner changing a setting answered %d (%s), want 200", status, answer)
 	}
 
-	// A second organization: now the installation is shared, and an
-	// administrator of one is not named in METIS_PLATFORM_ADMINS.
+	// Another administrator of the same organization is not on the team.
+	admin := h.signIn(t, "admin", entities.RoleAdmin)
+	if status, answer := h.do(t, http.MethodGet, admin, settingsRoute, nil); status != http.StatusForbidden {
+		t.Errorf("an administrator not on the platform team reading the settings answered %d (%s), want 403", status, answer)
+	}
+	if status, answer := h.do(t, http.MethodPut, admin, host, body); status != http.StatusForbidden {
+		t.Errorf("an administrator not on the platform team changing a setting answered %d (%s), want 403", status, answer)
+	}
+
+	// Nor does a second organization change who is.
 	if _, err := h.svc.CreateOrganization(context.Background(), "Second Org", ""); err != nil {
 		t.Fatalf("create the second organization: %v", err)
 	}
-	if status, answer := h.do(t, http.MethodGet, admin, settingsRoute, nil); status != http.StatusForbidden {
-		t.Errorf("an unnamed administrator of a shared installation reading the settings answered %d (%s), want 403", status, answer)
-	}
-	if status, answer := h.do(t, http.MethodPut, admin, host, body); status != http.StatusForbidden {
-		t.Errorf("an unnamed administrator of a shared installation changing a setting answered %d (%s), want 403", status, answer)
+	if status, answer := h.do(t, http.MethodGet, owner, settingsRoute, nil); status != http.StatusOK {
+		t.Errorf("the platform owner of a shared installation reading the settings answered %d (%s), want 200", status, answer)
 	}
 }
 

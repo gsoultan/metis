@@ -124,6 +124,9 @@ type ServiceFacade interface {
 	// MachineService is the Servers page: the processes running this
 	// installation.
 	serviceContracts.MachineService
+	// PlatformTeamService is the owner and super administrators who run the
+	// installation above every organization.
+	serviceContracts.PlatformTeamService
 
 	// UpgradeService finds newer releases of Metis for the Upgrades page: a
 	// platform administrator's, read-only.

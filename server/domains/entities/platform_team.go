@@ -1,0 +1,64 @@
+package entities
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// The places on the platform team, which runs the installation above every
+// organization. Not roles in User.Roles: those are granted through the API by
+// an organization's administrators, and these must not be grantable by any one
+// organization.
+const (
+	// PlatformOwner is the one account that runs the installation and decides
+	// who else does: it adds and removes super administrators, and hands the
+	// ownership to one of them.
+	PlatformOwner = "OWNER"
+
+	// PlatformSuperAdmin runs the platform — organizations and their
+	// administrators, servers, upgrades and every platform setting — and
+	// belongs to no organization.
+	PlatformSuperAdmin = "SUPER_ADMIN"
+)
+
+// PlatformTeamMember is an account's place on the platform team.
+type PlatformTeamMember struct {
+	AccountID   uuid.UUID `json:"account_id"`
+	Username    string    `json:"username"`
+	DisplayName string    `json:"display_name,omitempty"`
+	Email       string    `json:"email,omitempty"`
+	// Role is PlatformOwner or PlatformSuperAdmin.
+	Role      string    `json:"role"`
+	GrantedBy string    `json:"granted_by,omitempty"`
+	AddedAt   time.Time `json:"added_at"`
+	// OwnershipOfferedAt is set while the owner's offer of the ownership to
+	// this super administrator stands.
+	OwnershipOfferedAt *time.Time `json:"ownership_offered_at,omitempty"`
+}
+
+// PlatformStanding is what the signed-in account is on the platform, for the
+// web app to decide what to show: the Global entry and the platform pages are
+// for the team only.
+type PlatformStanding struct {
+	// Role is PlatformOwner, PlatformSuperAdmin, or empty for an account that
+	// is not on the team.
+	Role string `json:"role,omitempty"`
+	// NamedByOperator is an account the operator names in
+	// METIS_PLATFORM_ADMINS. It has the owner's authority whatever Role says:
+	// that list is the way back in when the owner's account is lost.
+	NamedByOperator bool `json:"named_by_operator,omitempty"`
+	// OwnershipOffered is an offer of the ownership waiting for this account
+	// to accept it.
+	OwnershipOffered bool `json:"ownership_offered,omitempty"`
+}
+
+// OnTeam reports whether the account may reach the platform at all.
+func (s PlatformStanding) OnTeam() bool {
+	return s.Role != "" || s.NamedByOperator
+}
+
+// ActsAsOwner reports whether the account has the owner's authority.
+func (s PlatformStanding) ActsAsOwner() bool {
+	return s.Role == PlatformOwner || s.NamedByOperator
+}

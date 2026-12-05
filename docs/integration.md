@@ -110,10 +110,10 @@ for. The Roles tab on Users and the account dialog do the same.
 
 **Granting one in every organization.** `roles` on `PUT /api/v1/users/{id}` or
 `POST /api/v1/users` — and deleting an account that holds one — takes a
-**platform administrator**: an administrator of every organization whose
-account id the operator lists in `METIS_PLATFORM_ADMINS` where there is more
-than one organization, and any administrator of every organization where there
-is one. Anybody else is refused with a 403 that names the setting.
+**platform administrator**: an administrator of every organization who is on
+the platform team (see *The platform team*), or whose account id the operator
+lists in `METIS_PLATFORM_ADMINS`. Anybody else is refused with a 403 that names
+the setting.
 
 **Reading them.** An organization's list of accounts, `GET /api/v1/users/{id}`
 and `GET /api/v1/users/me` give `roles`, held in every organization, and
@@ -140,6 +140,30 @@ before the change carries nothing that outlives it.
 holds roles in its organizations the same way. They live on its memberships, so
 an organization the provider stops naming is left with the roles held there,
 and joining it again starts with none.
+
+
+### The platform team
+
+The installation is run, above every organization, by its **platform team**:
+one **owner**, and the **super administrators** the owner adds. A place on the
+team is not a role: no organization's administrator can grant it.
+
+The owner is the account that set the installation up, or the first account
+`METIS_PLATFORM_ADMINS` lists. The accounts that setting lists have the
+owner's authority whatever the team says.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/v1/platform/me` | any signed-in account | `role` (`OWNER`, `SUPER_ADMIN`, or absent), `named_by_operator`, `ownership_offered` |
+| `GET /api/v1/platform/team` | the team | `members`, the owner first: `account_id`, `username`, `display_name`, `email`, `role`, `granted_by`, `added_at`, `ownership_offered_at` |
+| `POST /api/v1/platform/team` `{"account_id"}` | the owner | adds a super administrator; 400 if already on the team, 404 for no such account |
+| `DELETE /api/v1/platform/team/{account_id}` | the owner | removes a super administrator; the owner is removed only by handing on the ownership |
+| `POST /api/v1/platform/ownership/offer` `{"account_id"}` | the owner | offers the ownership to a super administrator, withdrawing any offer standing |
+| `DELETE /api/v1/platform/ownership/offer` | the owner | withdraws the offer |
+| `POST /api/v1/platform/ownership/accept` | the account offered it | makes it the owner; the owner becomes a super administrator |
+
+None of these takes an organization. The owner's account cannot be deleted
+while it owns the platform.
 
 ### Signing in with OIDC
 
@@ -2232,15 +2256,13 @@ specification. Both are in the UI, on the Connectors page.
 **Who may.** A manifest is installation-wide: a step in any organization that
 names its key runs it, with that organization's connection attached. So
 installing, importing, switching and removing one changes what every
-organization runs, and on an installation with more than one organization it
-takes a **platform administrator** — an administrator of every organization
-whose account id whoever operates the installation has listed in
-`METIS_PLATFORM_ADMINS`. Anybody else is refused with a 403 that names the
-setting and gives them their account id to pass on. An installation with one
-organization needs nothing configured: its administrators of every
-organization may, as they always could. The Administrator role granted in one
-organization does not admit to this on any installation (see *Roles: in one
-organization, or in every one*).
+organization runs, and it takes a **platform administrator** — an
+administrator of every organization who is on the platform team, or whose
+account id whoever operates the installation has listed in
+`METIS_PLATFORM_ADMINS` (see *The platform team*). Anybody else is refused with
+a 403 that names the setting and gives them their account id to pass on. The
+Administrator role granted in one organization does not admit to this on any
+installation (see *Roles: in one organization, or in every one*).
 
 The same goes for **connector templates** (`/api/v1/connectors`), for the same
 reason. A template has no organization: its key is unique across the

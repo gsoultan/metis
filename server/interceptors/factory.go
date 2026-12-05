@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-kit/kit/endpoint"
 	"github.com/gsoultan/metis/internal/pkg/auth"
+	"github.com/gsoultan/metis/internal/pkg/platformadmins"
 	"github.com/gsoultan/metis/server/domains/entities"
 	servicecontracts "github.com/gsoultan/metis/server/domains/services/contracts"
 	authinterceptor "github.com/gsoultan/metis/server/interceptors/auth"
@@ -38,11 +39,11 @@ func (f *InterceptorFactory) UseRuntimeProtection(protection authinterceptor.Run
 	f.protection = protection
 }
 
-func NewInterceptorFactory(users servicecontracts.UserService, organizations servicecontracts.OrganizationCounter) *InterceptorFactory {
+func NewInterceptorFactory(users servicecontracts.UserService, team platformadmins.Team) *InterceptorFactory {
 	return &InterceptorFactory{
 		users: users,
 		platform: sync.OnceValue(func() contracts.EndpointInterceptor {
-			return authinterceptor.NewRequirePlatformAdministrator(organizations)
+			return authinterceptor.NewRequirePlatformAdministrator(team)
 		}),
 		roles: newRoleRegistry(),
 	}
@@ -251,7 +252,8 @@ func (f *InterceptorFactory) RoleAccess() []entities.RoleAccess {
 // change every other organization then runs. A role held in one organization
 // does not count at all. The role it requires is recorded like any other
 // gate's, so the legend lists these methods under the administrator; the
-// platform gate after it is the operator's list, which no role grants.
+// platform gate after it is the platform team and the operator's list, which
+// no role grants.
 func (f *InterceptorFactory) PlatformChain(method string) func(endpoint.Endpoint) endpoint.Endpoint {
 	f.roles.record(method, []string{entities.RoleAdmin}, true)
 	logging := f.NewLogging(method)
@@ -263,6 +265,29 @@ func (f *InterceptorFactory) PlatformChain(method string) func(endpoint.Endpoint
 		// The role first: a caller without it is told to ask for the role,
 		// not about platform administrators.
 		return auth.Intercept(rbac.Intercept(platform.Intercept(tenantResolver.Intercept(logging.Intercept(e)))))
+	}
+}
+
+// TeamChain is for the platform team's own routes: who is on it and the
+// handing over of the ownership. A signed-in account on the team, or one the
+// operator names — and no organization, because the team belongs to none.
+// What only the owner may do the service decides, from the same team.
+func (f *InterceptorFactory) TeamChain(method string) func(endpoint.Endpoint) endpoint.Endpoint {
+	logging := f.NewLogging(method)
+	auth := f.NewEndpointAuth()
+	platform := f.platform()
+	return func(e endpoint.Endpoint) endpoint.Endpoint {
+		return auth.Intercept(platform.Intercept(logging.Intercept(e)))
+	}
+}
+
+// SignedInChain is for what any signed-in account may ask about itself and
+// nobody else: no organization is resolved, and no role is read.
+func (f *InterceptorFactory) SignedInChain(method string) func(endpoint.Endpoint) endpoint.Endpoint {
+	logging := f.NewLogging(method)
+	auth := f.NewEndpointAuth()
+	return func(e endpoint.Endpoint) endpoint.Endpoint {
+		return auth.Intercept(logging.Intercept(e))
 	}
 }
 

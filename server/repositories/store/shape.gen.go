@@ -637,6 +637,19 @@ func _assertPlatformRoleAssignmentShape(m m0.PlatformRoleAssignment) {
 	}
 }
 
+// _assertPlatformTeamMemberShape fails to compile if m0.PlatformTeamMember gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertPlatformTeamMemberShape(m m0.PlatformTeamMember) {
+	type shape m0.PlatformTeamMember
+	_ = shape{
+		m.Model,
+		m.User,
+		m.Role,
+		m.GrantedBy,
+		m.OwnershipOfferedAt,
+	}
+}
+
 // _assertPlatformUserShape fails to compile if m0.PlatformUser gains, loses, renames or
 // reorders a field. Regenerate: `storm generate`.
 func _assertPlatformUserShape(m m0.PlatformUser) {
