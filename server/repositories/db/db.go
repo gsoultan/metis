@@ -259,8 +259,7 @@ func (c *Conn) Transact(ctx context.Context, fn func(context.Context) error) (er
 	if !ok {
 		// The pool is storm's caduceus pool, whose transactions are always
 		// this type; anything else would have no savepoints for Attempt.
-		_ = begun.Rollback(ctx)
-		return fmt.Errorf("could not begin: the pool returned a %T", begun)
+		return errors.Join(fmt.Errorf("could not begin: the pool returned a %T", begun), begun.Rollback(ctx))
 	}
 
 	// The rollback reads the named result, which every return below assigns

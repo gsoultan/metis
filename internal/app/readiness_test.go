@@ -64,7 +64,7 @@ func newCuttableRelay(t *testing.T, dsn string) *cuttableRelay {
 		t.Fatalf("STORM_DSN is not a URL: %v", err)
 	}
 	target := u.Host
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
@@ -76,7 +76,7 @@ func newCuttableRelay(t *testing.T, dsn string) *cuttableRelay {
 			if err != nil {
 				return
 			}
-			server, err := net.Dial("tcp", target)
+			server, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", target) //nolint:gosec // the test database STORM_DSN names
 			if err != nil {
 				_ = client.Close()
 				continue

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gsoultan/caduceus"
 	"github.com/gsoultan/metis/server/domains/logic/userimport"
 	"github.com/gsoultan/metis/server/domains/services/impl/sqlconnector"
-	"github.com/gsoultan/caduceus"
 	"github.com/rs/zerolog/log"
 )
 

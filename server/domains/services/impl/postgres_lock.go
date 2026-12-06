@@ -85,18 +85,24 @@ func (l *PostgresLocker) TryAcquire(ctx context.Context, key string, _ time.Dura
 	id := hashKey(key)
 
 	go func() {
+		reported := false
 		err := l.pool.Acquire(ctx, func(conn *caduceus.Conn) error {
 			acquired, err := pglock.TryLock(ctx, caduceusdrv.Conn{C: conn}, id)
-			if err != nil || !acquired {
-				// Nothing to keep the session for: it goes back to the pool,
-				// which closes it if the failure left it broken.
-				result <- outcome{acquired: false, err: err}
+			if err != nil {
+				// The pool closes the session if the failure left it broken.
+				return err
+			}
+			reported = true
+			result <- outcome{acquired: acquired}
+			if !acquired {
+				// Nothing to keep the session for: it goes back to the pool.
 				return nil
 			}
-			result <- outcome{acquired: true}
 
+			// Release hands over the context to unlock with; the one that
+			// took the lock may be long gone by then.
 			unlockCtx := <-session.release
-			released, err := pglock.Unlock(unlockCtx, caduceusdrv.Conn{C: conn}, id)
+			released, err := pglock.Unlock(unlockCtx, caduceusdrv.Conn{C: conn}, id) //nolint:contextcheck // Release's context, not TryAcquire's
 			if err == nil && !released {
 				err = errNotHeld
 			}
@@ -105,8 +111,8 @@ func (l *PostgresLocker) TryAcquire(ctx context.Context, key string, _ time.Dura
 				// pool holding the lock. Closing it ends the session, and
 				// PostgreSQL frees its locks with it; the pool discards a
 				// closed connection rather than lending it out again.
-				closeCtx, cancel := context.WithTimeout(context.WithoutCancel(unlockCtx), time.Second)
-				if closeErr := conn.Close(closeCtx); closeErr != nil {
+				closeCtx, cancel := context.WithTimeout(context.WithoutCancel(unlockCtx), time.Second) //nolint:contextcheck // Release's context, kept past its cancel so the close runs
+				if closeErr := conn.Close(closeCtx); closeErr != nil {                                 //nolint:contextcheck // see closeCtx above
 					log.Warn().Err(closeErr).Str("key", key).Msg("Could not close an advisory lock session that would not unlock")
 				}
 				cancel()
@@ -114,9 +120,9 @@ func (l *PostgresLocker) TryAcquire(ctx context.Context, key string, _ time.Dura
 			session.done <- err
 			return nil
 		})
-		if err != nil {
-			// No connection was lent, so the callback never ran.
-			result <- outcome{err: fmt.Errorf("reserve a connection: %w", err)}
+		if !reported {
+			// No connection was lent, or the try failed on it.
+			result <- outcome{err: err}
 		}
 	}()
 
