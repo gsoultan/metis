@@ -12,6 +12,7 @@ import (
 
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/internal/pkg/envvar"
+	"github.com/gsoultan/metis/internal/pkg/platformadmins"
 	"github.com/gsoultan/metis/internal/pkg/settings"
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/services/contracts"
@@ -157,8 +158,8 @@ func changeableSetting(name string) (settings.Definition, error) {
 // is recorded against an account, so a caller without one cannot make one.
 func settingsCaller(ctx context.Context) (*entities.User, error) {
 	caller := signedIn(ctx)
-	if caller == nil || caller.Username == "" || !slices.Contains(caller.Roles, entities.RoleAdmin) {
-		return nil, apierr.Forbiddenf("only an administrator of every organization can read or change the server's settings")
+	if caller == nil || caller.Username == "" || !platformadmins.Admitted(ctx) {
+		return nil, apierr.Forbiddenf("only the platform team can read or change the server's settings")
 	}
 	if caller.ID == uuid.Nil {
 		return nil, apierr.Forbiddenf("a settings change records the account that made it, and this request carries none")

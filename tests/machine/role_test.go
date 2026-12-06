@@ -44,7 +44,7 @@ func asked(t *testing.T, repo contracts.MachineRepository, id uuid.UUID) string 
 func TestTheLastWorkerCannotBeSwitchedToWeb(t *testing.T) {
 	repo := repositories.NewRepository(testutils.SetupTestDB(t)).Machine()
 	svc := serviceimpl.NewMachineService(repo, nil)
-	admin := as("ana", entities.RoleAdmin)
+	admin := onTheTeam("ana")
 	m := running(t, repo,
 		entities.Machine{Name: "web-1", Role: "web"},
 		entities.Machine{Name: "worker-1", Role: "worker"})
@@ -90,7 +90,7 @@ func TestTheLastWorkerCannotBeSwitchedToWeb(t *testing.T) {
 func TestAMachineItsOperatorFixedOrThatStoppedIsNotSwitched(t *testing.T) {
 	repo := repositories.NewRepository(testutils.SetupTestDB(t)).Machine()
 	svc := serviceimpl.NewMachineService(repo, nil)
-	admin := as("ana", entities.RoleAdmin)
+	admin := onTheTeam("ana")
 	m := running(t, repo,
 		entities.Machine{Name: "fixed", Role: "all", RoleFixed: true},
 		entities.Machine{Name: "worker-1", Role: "worker"})
@@ -114,7 +114,7 @@ func TestAMachineItsOperatorFixedOrThatStoppedIsNotSwitched(t *testing.T) {
 func TestTwoSwitchesAtOnceCannotBothLeaveNoWorker(t *testing.T) {
 	repo := repositories.NewRepository(testutils.SetupTestDB(t)).Machine()
 	svc := serviceimpl.NewMachineService(repo, nil)
-	admin := as("ana", entities.RoleAdmin)
+	admin := onTheTeam("ana")
 	m := running(t, repo,
 		entities.Machine{Name: "web-1", Role: "web"},
 		entities.Machine{Name: "worker-1", Role: "worker"},
@@ -150,7 +150,7 @@ func TestAMachineHearsTheRoleItWasAskedToTakeOnce(t *testing.T) {
 	m := running(t, repo,
 		entities.Machine{Name: "this-host", Role: "all"},
 		entities.Machine{Name: "worker-1", Role: "worker"})
-	if err := svc.ChangeMachineRole(as("ana", entities.RoleAdmin), m[0].ID, "web"); err != nil {
+	if err := svc.ChangeMachineRole(onTheTeam("ana"), m[0].ID, "web"); err != nil {
 		t.Fatalf("switch: %v", err)
 	}
 

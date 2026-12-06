@@ -136,13 +136,8 @@ func gatedChains(t *testing.T, file *ast.File) map[string]chainGate {
 		if !isIdent {
 			return true
 		}
-		// platformAdmin := f.PlatformChain: the platform chain requires the
-		// administrator role, then the operator's list of platform
-		// administrators, which no role grants.
-		if chain, isSelector := assign.Rhs[0].(*ast.SelectorExpr); isSelector && chain.Sel.Name == "PlatformChain" {
-			chains[name.Name] = chainGate{roles: []string{entities.RoleAdmin}, global: true}
-			return true
-		}
+		// platformAdmin := f.PlatformChain reads the platform team, which no
+		// role grants, and no role: the legend lists none of its methods.
 		helper, isFunc := assign.Rhs[0].(*ast.FuncLit)
 		if !isFunc {
 			return true

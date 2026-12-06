@@ -299,3 +299,28 @@ func ResolveFromContext(ctx context.Context) (entities.TenantContext, bool) {
 	}
 	return entities.TenantContext{TenantID: active}, true
 }
+
+// NewGlobalTenantResolver is for the routes of what every organization
+// shares, which the platform team reaches from Global: an account that
+// belongs to no organization. A request names no organization there, and gets
+// none: what it reads and changes is the installation's, not one tenant's. A
+// caller that does name one in OrganizationHeader is held to it as anywhere
+// else, so a member still cannot reach an organization they are not in.
+func NewGlobalTenantResolver() contracts.EndpointInterceptor {
+	return &globalTenantResolver{scoped: &endpointTenantResolver{}}
+}
+
+type globalTenantResolver struct{ scoped *endpointTenantResolver }
+
+func (r *globalTenantResolver) Intercept(next endpoint.Endpoint) endpoint.Endpoint {
+	scoped := r.scoped.Intercept(next)
+	return func(ctx context.Context, request any) (any, error) {
+		if _, _, err := organizationsFromContext(ctx); err != nil {
+			return nil, err
+		}
+		if requestedOrganization(ctx) == "" {
+			return next(ctx, request)
+		}
+		return scoped(ctx, request)
+	}
+}

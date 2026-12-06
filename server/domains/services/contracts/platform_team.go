@@ -29,6 +29,10 @@ type PlatformTeamService interface {
 
 	// AddSuperAdmin puts an account on the team. The owner's alone.
 	AddSuperAdmin(ctx context.Context, account uuid.UUID) error
+	// CreateSuperAdmin makes a new account that belongs to no organization
+	// and puts it on the team: a super administrator whose home is Global.
+	// The owner's alone. It returns the new account's id.
+	CreateSuperAdmin(ctx context.Context, account entities.User, password string) (uuid.UUID, error)
 	// RemoveSuperAdmin takes a super administrator off the team. The owner's
 	// alone; the owner is taken off only by handing the ownership on.
 	RemoveSuperAdmin(ctx context.Context, account uuid.UUID) error

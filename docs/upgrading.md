@@ -239,6 +239,25 @@ Migration 54 adds `releases.imported_by` and `releases.approved_by`. A
 release imported before it has neither, and in a protected environment is
 approved by a second person before it goes live, as a new one is.
 
+## Global: the platform team needs no organization
+
+No migration. The platform pages — connector manifests and templates, the
+server settings, servers, upgrades and server connections — admit the
+platform team, and the accounts `METIS_PLATFORM_ADMINS` names, **whatever
+roles they hold and with no organization**. The Administrator role held in
+every organization no longer admits to them, nor is it needed: a role is an
+organization's to grant, and these pages are no organization's.
+
+The owner can create a super administrator who belongs to no organization,
+`POST /api/v1/platform/team/accounts`: their home is Global, and they work in
+an organization only while assigned to it. The connector catalogue
+(`GET /api/v1/connector-manifests`) is read by anybody signed in, as it is
+every organization's alike.
+
+**What to check.** An integration that reached a platform page as an
+administrator of every organization who is not on the team is now refused
+with 403: add the account to the team, or name it in `METIS_PLATFORM_ADMINS`.
+
 ## Platform assignments (migration 68)
 
 Migration 68 creates `platform_assignments`, empty: a platform team member let
@@ -301,9 +320,10 @@ administrators. On an installation of several organizations nothing is lost:
 the accounts the operator named are admitted as before, and the first of them
 is the owner.
 
-A team member still needs the Administrator role held in every organization to
-reach these pages, as before; the platform pages that need no organization
-come in a later release.
+A team member needed the Administrator role held in every organization to
+reach these pages in this release. From the release that adds platform
+assignments (migration 68) the team reaches them with no role and no
+organization: see *Global* below.
 
 The accounts `METIS_PLATFORM_ADMINS` names keep the owner's authority whatever
 the team says. That is the way back in when the owner's account is lost: name

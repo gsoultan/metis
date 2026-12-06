@@ -70,7 +70,7 @@ func TestStartUpgradeRefuses(t *testing.T) {
 		start  contracts.UpgradeStart
 		want   string
 	}{
-		"an organization's member": {ctx: func(*testing.T) context.Context { return member }, start: contracts.UpgradeStart{To: "v0.9.0", Confirm: "v0.9.0"}, want: "only an administrator"},
+		"an organization's member": {ctx: func(*testing.T) context.Context { return member }, start: contracts.UpgradeStart{To: "v0.9.0", Confirm: "v0.9.0"}, want: "only the platform team"},
 		"not confirmed":            {start: contracts.UpgradeStart{To: "v0.9.0", Confirm: "v0.9"}, want: "type v0.9.0"},
 		"another release":          {start: contracts.UpgradeStart{To: "v1.0.0", Confirm: "v1.0.0"}, want: "the release offered is v0.9.0"},
 		"a container":              {change: func(s *UpgradeSettings) { s.Install = contracts.InstallContainer }, start: contracts.UpgradeStart{To: "v0.9.0", Confirm: "v0.9.0"}, want: "container image"},
