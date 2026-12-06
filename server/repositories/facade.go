@@ -37,6 +37,7 @@ type Repository interface {
 	// installation above every organization.
 	PlatformTeam() contracts.PlatformTeamRepository
 	PlatformAssignment() contracts.PlatformAssignmentRepository
+	PlatformOverview() contracts.PlatformOverviewRepository
 	// SimulationCase is the simulation test cases each process keeps.
 	SimulationCase() contracts.SimulationCaseRepository
 	// Release is the releases a runtime holds: cut there, or imported into it.

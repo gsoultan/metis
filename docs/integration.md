@@ -248,6 +248,24 @@ commitments and their history is kept until each project is removed, by its
 administrators while the organization runs. Accounts are kept; one left in no
 organization signs in to nothing until it is given one.
 
+#### The overview
+
+`GET /api/v1/platform/overview`, for the team, is what its landing page shows,
+read as it stands at `at`:
+
+- `servers`: every machine that reported in, as `GET /api/v1/machines` lists them.
+- `databases`: the main database (`name` `main`) and each environment's, with
+  `size_bytes`, `connections` and `max_connections` as PostgreSQL reports them,
+  and this server's own pool (`pool_in_use`, `pool_size`). A database that
+  cannot be read within three seconds says why in `error`, and the others are
+  still read.
+- `jobs`: background work in the main database: `waiting` (due and not taken),
+  `oldest_waiting_since`, `running` and `failed`.
+- `organizations`: each organization's `members`, `administrators`, `projects`,
+  `running_processes` and `waiting_tasks`, and whether it is `suspended`.
+
+CPU, memory, backups and API calls are not read yet.
+
 ### Signing in with OIDC
 
 With `OIDC_ISSUER` and `OIDC_CLIENT_ID` set, the API accepts ID tokens from

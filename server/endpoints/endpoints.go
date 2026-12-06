@@ -513,6 +513,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	teamEndpoints.CreatePlatformOrganization = team("CreatePlatformOrganization")(teamEndpoints.CreatePlatformOrganization)
 	teamEndpoints.AddOrganizationAdministrator = team("AddOrganizationAdministrator")(teamEndpoints.AddOrganizationAdministrator)
 	teamEndpoints.DeletePlatformOrganization = team("DeletePlatformOrganization")(teamEndpoints.DeletePlatformOrganization)
+	teamEndpoints.Overview = team("PlatformOverview")(teamEndpoints.Overview)
 	teamEndpoints.ListMyAssignments = team("ListMyAssignments")(teamEndpoints.ListMyAssignments)
 	teamEndpoints.AssignToOrganization = team("AssignToOrganization")(teamEndpoints.AssignToOrganization)
 	teamEndpoints.EndAssignment = team("EndAssignment")(teamEndpoints.EndAssignment)
