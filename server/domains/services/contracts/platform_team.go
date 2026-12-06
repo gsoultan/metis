@@ -62,6 +62,21 @@ type PlatformOrganizationService interface {
 	// ReactivateOrganization lets a suspended organization run again; what
 	// waited is taken as it falls due.
 	ReactivateOrganization(ctx context.Context, id uuid.UUID) error
+
+	// CreatePlatformOrganization makes an organization with its first
+	// administrator, an account that exists or a new one. The caller does not
+	// join it: the team works in an organization only by assigning itself.
+	// It returns the organization and its administrator's account id.
+	CreatePlatformOrganization(ctx context.Context, name, description string,
+		admin entities.OrganizationAdministrator) (entities.Organization, uuid.UUID, error)
+	// AddOrganizationAdministrator makes an account, existing or new, an
+	// administrator of the organization, without the caller joining it. The
+	// organization's other administrators are told. It returns the account id.
+	AddOrganizationAdministrator(ctx context.Context, organization uuid.UUID,
+		admin entities.OrganizationAdministrator) (uuid.UUID, error)
+	// DeletePlatformOrganization deletes a suspended organization that has no
+	// project left. confirmName is its name, typed by whoever deletes it.
+	DeletePlatformOrganization(ctx context.Context, organization uuid.UUID, confirmName string) error
 }
 
 // PlatformAssignmentService lets a member of the platform team into one

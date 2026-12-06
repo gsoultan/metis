@@ -43,7 +43,10 @@ type platformTeamService struct {
 	// accounts makes and removes the accounts the owner creates straight
 	// onto the team; nil where the facade was built without it.
 	accounts *teamAccounts
-	gate     *platformadmins.Gate
+	// administration gives organizations their administrators from Global;
+	// nil where the facade was built without it.
+	administration *administration
+	gate           *platformadmins.Gate
 	// ownerKnown is set once the installation is known to have an owner, so
 	// the gate stops asking for one at every request.
 	ownerKnown atomic.Bool

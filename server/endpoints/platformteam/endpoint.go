@@ -34,6 +34,13 @@ type Endpoints struct {
 	ListPlatformOrganizations endpoint.Endpoint
 	SuspendOrganization       endpoint.Endpoint
 	ReactivateOrganization    endpoint.Endpoint
+	// CreatePlatformOrganization makes an organization with its first
+	// administrator; the caller does not join it.
+	CreatePlatformOrganization   endpoint.Endpoint
+	AddOrganizationAdministrator endpoint.Endpoint
+	// DeletePlatformOrganization deletes a suspended organization whose
+	// name the caller typed.
+	DeletePlatformOrganization endpoint.Endpoint
 
 	ListMyAssignments           endpoint.Endpoint
 	AssignToOrganization        endpoint.Endpoint
@@ -82,6 +89,45 @@ type OrganizationsResponse struct {
 }
 
 func (r OrganizationsResponse) Failed() error { return r.Err }
+
+// AdministratorRequest is who becomes an organization's administrator: an
+// account that exists, by its id, or a new one.
+type AdministratorRequest struct {
+	AccountID   string `json:"account_id,omitempty"`
+	Username    string `json:"username,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
+	Email       string `json:"email,omitempty"`
+	Password    string `json:"password,omitempty"`
+}
+
+// NewOrganizationRequest is a new organization and its first administrator.
+type NewOrganizationRequest struct {
+	Name          string               `json:"name"`
+	Description   string               `json:"description,omitempty"`
+	Administrator AdministratorRequest `json:"administrator"`
+}
+
+// NewOrganizationResponse names the organization made and its administrator.
+type NewOrganizationResponse struct {
+	Organization    entities.Organization `json:"organization,omitzero"`
+	AdministratorID uuid.UUID             `json:"administrator_id,omitzero"`
+	Err             error                 `json:"err,omitzero"`
+}
+
+func (r NewOrganizationResponse) Failed() error { return r.Err }
+
+// AddAdministratorRequest makes an account an organization's administrator.
+type AddAdministratorRequest struct {
+	OrganizationID string `json:"-"`
+	AdministratorRequest
+}
+
+// DeleteOrganizationRequest names the organization to delete, and its name as
+// the caller typed it.
+type DeleteOrganizationRequest struct {
+	OrganizationID string `json:"-"`
+	ConfirmName    string `json:"confirm_name"`
+}
 
 // AccountRequest names one account by its id.
 type AccountRequest struct {
@@ -198,6 +244,48 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 			}
 			return DoneResponse{Err: s.ReactivateOrganization(ctx, id)}, nil
 		},
+		CreatePlatformOrganization: func(ctx context.Context, request any) (any, error) {
+			req, ok := request.(NewOrganizationRequest)
+			if !ok {
+				return nil, fmt.Errorf("platformteam: expected a NewOrganizationRequest, got %T", request)
+			}
+			admin, err := administratorOf(req.Administrator)
+			if err != nil {
+				return NewOrganizationResponse{Err: err}, nil
+			}
+			org, account, err := s.CreatePlatformOrganization(ctx, req.Name, req.Description, admin)
+			if err != nil {
+				return NewOrganizationResponse{Err: err}, nil
+			}
+			return NewOrganizationResponse{Organization: org, AdministratorID: account}, nil
+		},
+		AddOrganizationAdministrator: func(ctx context.Context, request any) (any, error) {
+			req, ok := request.(AddAdministratorRequest)
+			if !ok {
+				return nil, fmt.Errorf("platformteam: expected an AddAdministratorRequest, got %T", request)
+			}
+			id, err := organizationID(req.OrganizationID)
+			if err != nil {
+				return CreatedResponse{Err: err}, nil
+			}
+			admin, err := administratorOf(req.AdministratorRequest)
+			if err != nil {
+				return CreatedResponse{Err: err}, nil
+			}
+			account, err := s.AddOrganizationAdministrator(ctx, id, admin)
+			return CreatedResponse{AccountID: account, Err: err}, nil
+		},
+		DeletePlatformOrganization: func(ctx context.Context, request any) (any, error) {
+			req, ok := request.(DeleteOrganizationRequest)
+			if !ok {
+				return nil, fmt.Errorf("platformteam: expected a DeleteOrganizationRequest, got %T", request)
+			}
+			id, err := organizationID(req.OrganizationID)
+			if err != nil {
+				return DoneResponse{Err: err}, nil
+			}
+			return DoneResponse{Err: s.DeletePlatformOrganization(ctx, id, req.ConfirmName)}, nil
+		},
 		ListMyAssignments: func(ctx context.Context, _ any) (any, error) {
 			return assignmentsOf(s.ListMyAssignments(ctx))
 		},
@@ -243,6 +331,26 @@ func accountOf(request any) (uuid.UUID, error) {
 		return uuid.Nil, apierr.Invalidf("%q is not an account id", req.AccountID)
 	}
 	return id, nil
+}
+
+// administratorOf reads who is to be an administrator: an existing account
+// by its id, or the new account's details, never both.
+func administratorOf(req AdministratorRequest) (entities.OrganizationAdministrator, error) {
+	admin := entities.OrganizationAdministrator{
+		Username: req.Username, DisplayName: req.DisplayName, Email: req.Email, Password: req.Password,
+	}
+	if req.AccountID == "" {
+		return admin, nil
+	}
+	if req.Username != "" || req.Password != "" || req.DisplayName != "" || req.Email != "" {
+		return admin, apierr.Invalidf("name an account that exists, or describe a new one, not both")
+	}
+	id, err := uuid.Parse(req.AccountID)
+	if err != nil || id == uuid.Nil {
+		return admin, apierr.Invalidf("%q is not an account id", req.AccountID)
+	}
+	admin.AccountID = id
+	return admin, nil
 }
 
 func organizationOf(request any) (uuid.UUID, string, error) {
