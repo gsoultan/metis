@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/gsoultan/caduceus"
+	"github.com/gsoultan/caduceus/stdlib"
+	"github.com/gsoultan/caduceus/wire"
 
 	servicecontracts "github.com/gsoultan/metis/server/domains/services/contracts"
 	"github.com/gsoultan/metis/tests/testutils"
@@ -223,11 +224,11 @@ func TestALookupThatCanSeeAnyOfMetisOwnTablesIsRefused(t *testing.T) {
 
 func assertCustomerCount(t *testing.T, adminDSN string, want int) {
 	t.Helper()
-	config, err := pgx.ParseConfig(adminDSN)
+	config, err := wire.ParseConfig(adminDSN)
 	if err != nil {
 		t.Fatal(err)
 	}
-	db := stdlib.OpenDB(*config)
+	db := stdlib.OpenDB(config, caduceus.Options{})
 	defer func() { _ = db.Close() }()
 	var count int
 	if err := db.QueryRowContext(context.Background(), "SELECT count(*) FROM customers").Scan(&count); err != nil {

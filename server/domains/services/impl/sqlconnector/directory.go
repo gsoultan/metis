@@ -4,29 +4,29 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/gsoultan/caduceus"
+	"github.com/gsoultan/caduceus/wire"
 )
 
 // PreparePostgres readies a connection string a project's administrator wrote
 // for a read of another database, outside a lookup: a People directory sync.
 //
 // The same rules as a lookup's connection. The hosts the string can reach,
-// fallbacks included, must be ones the operator allows under
-// METIS_SQL_LOOKUP_ALLOWED_HOSTS, when that is set; the extended protocol is
-// forced, so one query is one statement; and every transaction is read-only by
-// default. applicationName names the work in pg_stat_activity, when the string
+// fallbacks and hostaddr included, must be ones the operator allows under
+// METIS_SQL_LOOKUP_ALLOWED_HOSTS, when that is set; a query runs over the
+// extended protocol, so one query is one statement; and every transaction is
+// read-only by default. applicationName names the work in pg_stat_activity, when the string
 // does not.
-func PreparePostgres(dsn, applicationName string) (*pgx.ConnConfig, error) {
-	config, err := pgx.ParseConfig(dsn)
+func PreparePostgres(dsn, applicationName string) (*wire.Config, error) {
+	config, err := wire.ParseConfig(dsn)
 	if err != nil {
 		return nil, errUnreadableConnection
 	}
-	reached := []string{config.Host}
-	for _, fallback := range config.Fallbacks {
-		reached = append(reached, fallback.Host)
-	}
-	if err := resolveHostPolicy().permit(reached...); err != nil {
+	if err := permitPostgres(config, resolveHostPolicy()); err != nil {
 		return nil, err
+	}
+	if config.RuntimeParams == nil {
+		config.RuntimeParams = map[string]string{}
 	}
 	if config.RuntimeParams["application_name"] == "" && applicationName != "" {
 		config.RuntimeParams["application_name"] = applicationName
@@ -35,11 +35,17 @@ func PreparePostgres(dsn, applicationName string) (*pgx.ConnConfig, error) {
 	return config, nil
 }
 
+// ConnectPostgres opens one connection with a configuration PreparePostgres
+// returned, keeping no prepared statement on the server.
+func ConnectPostgres(ctx context.Context, config *wire.Config) (*caduceus.Conn, error) {
+	return caduceus.ConnectConfig(ctx, config, postgresOptions)
+}
+
 // RefuseOwnPostgres refuses a connection whose login can see Metis's own
 // tables, the check a lookup's pool makes before its first query. See
 // refuseOwnDatabase for why it asks the database rather than comparing
 // addresses.
-func RefuseOwnPostgres(ctx context.Context, conn *pgx.Conn) error {
+func RefuseOwnPostgres(ctx context.Context, conn *caduceus.Conn) error {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	var visible int

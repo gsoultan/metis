@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/go-sql-driver/mysql"
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/gsoultan/caduceus/mysql"
+	"github.com/gsoultan/caduceus/wire"
 )
 
 // Server error codes that mean something a person can act on.
@@ -41,19 +41,19 @@ func isTimeout(err error) bool {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true
 	}
-	var pgErr *pgconn.PgError
+	var pgErr *wire.Error
 	if errors.As(err, &pgErr) && pgErr.Code == postgresQueryCanceled {
 		return true
 	}
-	var mysqlErr *mysql.MySQLError
-	return errors.As(err, &mysqlErr) && (mysqlErr.Number == mysqlQueryTimeout || mysqlErr.Number == mariadbQueryTimeout)
+	var mysqlErr *mysql.Error
+	return errors.As(err, &mysqlErr) && (mysqlErr.Code == mysqlQueryTimeout || mysqlErr.Code == mariadbQueryTimeout)
 }
 
 func isReadOnlyViolation(err error) bool {
-	var pgErr *pgconn.PgError
+	var pgErr *wire.Error
 	if errors.As(err, &pgErr) && pgErr.Code == postgresReadOnlyTx {
 		return true
 	}
-	var mysqlErr *mysql.MySQLError
-	return errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlReadOnlyTx
+	var mysqlErr *mysql.Error
+	return errors.As(err, &mysqlErr) && mysqlErr.Code == mysqlReadOnlyTx
 }

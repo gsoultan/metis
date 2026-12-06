@@ -9,7 +9,7 @@ import (
 
 	"github.com/gsoultan/metis/server/domains/logic/userimport"
 	"github.com/gsoultan/metis/server/domains/services/impl/sqlconnector"
-	"github.com/jackc/pgx/v5"
+	"github.com/gsoultan/caduceus"
 	"github.com/rs/zerolog/log"
 )
 
@@ -93,7 +93,7 @@ func (s *PostgresSource) Fetch(ctx context.Context) (userimport.Result, error) {
 	// A single connection rather than a pool: a directory sync is one query,
 	// occasionally, and a pool would hold connections open against somebody
 	// else's database between runs.
-	conn, err := pgx.ConnectConfig(ctx, config)
+	conn, err := sqlconnector.ConnectPostgres(ctx, config)
 	if err != nil {
 		return userimport.Result{}, fmt.Errorf("the source database could not be reached: %w", err)
 	}
@@ -118,13 +118,13 @@ func (s *PostgresSource) Fetch(ctx context.Context) (userimport.Result, error) {
 	// Begun read-only as well as defaulting to it, and with the time limit set
 	// on the server, so a query that runs away is ended there rather than only
 	// abandoned here.
-	tx, err := conn.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	tx, err := conn.BeginTx(ctx, caduceus.TxOptions{ReadOnly: true})
 	if err != nil {
 		return userimport.Result{}, fmt.Errorf("could not start a read-only transaction: %w", err)
 	}
 	defer func() {
 		// Never committed: a directory read has nothing to keep.
-		if err := tx.Rollback(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+		if err := tx.Rollback(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, caduceus.ErrTxClosed) {
 			log.Warn().Err(err).Msg("Could not end a participant directory read")
 		}
 	}()
@@ -138,8 +138,8 @@ func (s *PostgresSource) Fetch(ctx context.Context) (userimport.Result, error) {
 	}
 	defer rows.Close()
 
-	columns := make([]string, 0, len(rows.FieldDescriptions()))
-	for _, field := range rows.FieldDescriptions() {
+	columns := make([]string, 0, len(rows.Fields()))
+	for _, field := range rows.Fields() {
 		columns = append(columns, strings.ToLower(field.Name))
 	}
 
@@ -156,7 +156,7 @@ func (s *PostgresSource) Fetch(ctx context.Context) (userimport.Result, error) {
 		records = append(records, userimport.Record{Line: line, Fields: fieldsOf(columns, values)})
 	}
 	if err := rows.Err(); err != nil {
-		// pgx defers a statement's error to here, so a query that failed
+		// The driver defers a statement's error to here, so a query that failed
 		// part-way through arrives when the rows are drained rather than when
 		// Query returned.
 		return userimport.Result{}, fmt.Errorf("the query failed while reading: %w", err)

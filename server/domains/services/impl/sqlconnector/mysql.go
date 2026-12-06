@@ -7,7 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/go-sql-driver/mysql"
+	"github.com/gsoultan/caduceus/mysql"
+	mysqlstdlib "github.com/gsoultan/caduceus/mysql/stdlib"
 )
 
 // unknownSystemVariable is MySQL's error for a SET of a variable it does not
@@ -19,38 +20,28 @@ type mysqlDialect struct{}
 
 func (mysqlDialect) label() string { return "MySQL" }
 
-// open forces three settings a connection string could otherwise turn on:
-//
-//   - multiStatements, which would run "SELECT 1; DELETE ..." as two;
-//   - allowAllFiles, which lets the server ask for any file on this machine
-//     through LOAD DATA LOCAL INFILE — the server here is somebody else's;
-//   - interpolateParams, which splices values into the text client-side
-//     rather than sending them as parameters.
-//
-// parseTime is forced on so a DATETIME arrives as a time, not as bytes.
+// open forces multiStatements off, which would run "SELECT 1; DELETE ..." as
+// two, whatever the connection string asks for. The driver needs nothing
+// else forced: it refuses every LOAD DATA LOCAL INFILE request, so the
+// server, which is somebody else's, cannot ask for a file on this machine; it
+// always sends values as parameters of a prepared statement rather than
+// splicing them into the text; and a DATETIME always arrives as a time.
 func (mysqlDialect) open(dsn string, hosts hostPolicy) (*sql.DB, error) {
-	config, err := mysql.ParseDSN(dsn)
+	config, err := mysql.ParseConfig(dsn)
 	if err != nil {
 		return nil, errUnreadableConnection
 	}
-	if err := hosts.permit(hostOf(config.Addr)); err != nil {
+	if err := hosts.permit(hostOf(config.Address)); err != nil {
 		return nil, err
 	}
 	hardenMySQL(config)
-	connector, err := mysql.NewConnector(config)
-	if err != nil {
-		return nil, errUnreadableConnection
-	}
-	return sql.OpenDB(connector), nil
+	return sql.OpenDB(mysqlstdlib.NewConnector(config)), nil
 }
 
 // hardenMySQL forces what open's note describes, whatever the connection
 // string asked for.
 func hardenMySQL(config *mysql.Config) {
 	config.MultiStatements = false
-	config.AllowAllFiles = false
-	config.InterpolateParams = false
-	config.ParseTime = true
 }
 
 // lexModes: backslash escapes are on unless NO_BACKSLASH_ESCAPES is set.
@@ -75,8 +66,8 @@ func (mysqlDialect) begin(ctx context.Context, db *sql.DB, limit time.Duration) 
 		return nil, err
 	}
 	_, err = tx.ExecContext(ctx, fmt.Sprintf(mysqlStatementTimeout, limit.Milliseconds()))
-	var mysqlErr *mysql.MySQLError
-	if errors.As(err, &mysqlErr) && mysqlErr.Number == unknownSystemVariable {
+	var mysqlErr *mysql.Error
+	if errors.As(err, &mysqlErr) && mysqlErr.Code == unknownSystemVariable {
 		_, err = tx.ExecContext(ctx, fmt.Sprintf(mariadbStatementTimeout, limit.Seconds()))
 	}
 	if err != nil {
