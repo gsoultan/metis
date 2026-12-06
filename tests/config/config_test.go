@@ -250,7 +250,7 @@ func TestLoad_AcceptsAnEmptyFile(t *testing.T) {
 // Every case below was silently wrong. The DSN was assembled by interpolating
 // values into libpq's keyword/value grammar, which skips whitespace between
 // `=` and the value — so an empty password emitted `password= dbname=metis`,
-// and pgx read the password as `dbname=metis`, leaving the database unset.
+// and the driver read the password as `dbname=metis`, leaving the database unset.
 // libpq then connects to a database named after the user. Setup migrated and
 // seeded that database, reported success, and encrypted the same DSN into
 // config.yaml, so every boot afterwards went there too. Nothing errors at any
@@ -259,7 +259,7 @@ func TestLoad_AcceptsAnEmptyFile(t *testing.T) {
 // The wizard does not require a database password (Setup.tsx validates host,
 // port, username and database name), so a blank field was enough.
 //
-// Asserting through pgx rather than on the string: what matters is not how the
+// Asserting through the driver's parser rather than on the string: what matters is not how the
 // DSN looks, it is which database the driver resolves out of it.
 func TestBuildConnectionStringReachesTheNamedDatabase(t *testing.T) {
 	for _, password := range []string{

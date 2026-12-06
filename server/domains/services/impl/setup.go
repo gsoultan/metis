@@ -290,8 +290,9 @@ func (s *setupService) TestConnection(ctx context.Context, req contracts.TestCon
 	pingCtx, cancel := context.WithTimeout(ctx, testConnectionTimeout)
 	defer cancel()
 
-	// Opening does not contact the server, so the pool is asked: that is the
-	// only way to learn the database answers. Closed after, because a
+	// Opening connects once and the pool is asked again, so both a database
+	// that is not there and one that stops answering are found here. Closed
+	// after, because a
 	// connection test that leaks its own pool exhausts the server it checked.
 	pool, err := stormdb.NewPool(pingCtx, config.PostgresURL(dsn))
 	if err != nil {

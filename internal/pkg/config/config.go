@@ -322,8 +322,8 @@ func parseKeywordValueDSN(dsn string) (map[string]string, bool) {
 	}
 }
 
-// PostgresURL converts a key/value connection string into the URL form pgx
-// takes.
+// PostgresURL converts a key/value connection string into the URL form the
+// storm pool takes.
 //
 // Two formats for one database is not a choice anybody made; it is what the two
 // drivers accept. Converting in one place means an environment is configured

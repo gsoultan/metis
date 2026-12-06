@@ -145,6 +145,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Upgrading
 
+- **The platform database runs on storm v2 and caduceus, not pgx.** storm
+  v2 replaced pgx with caduceus, a PostgreSQL driver with no dependencies, and
+  Metis moves with it: the main and environment pools, transactions, the
+  migration runner, the advisory locks, `--reseal`, the drift report and the
+  self-upgrade checks. Connection strings are read as before, pgxpool's
+  `pool_max_conns` included, and one written for a pooler in transaction mode
+  (`default_query_exec_mode=describe_exec`, `statement_cache_capacity=0`)
+  still keeps no statement on the server. A `default_query_exec_mode` that
+  asks for text results is no longer refused at start: the pool reads every
+  column storm decodes in binary whatever the string says. Two differences:
+  the pool connects once when it opens, so a database that is not there stops
+  the start (the migrations stopped it a step later before); and a
+  connection string naming several hosts is refused. The
+  `metis_db_pool_*` metrics keep their names and meaning.
+
 - **An instance's variables may not grow past 1 MiB.** Nothing bounded them,
   and every step wrote all of them again, to the instance and to a snapshot.
   A step that would take them past `METIS_MAX_INSTANCE_VARIABLES_BYTES`

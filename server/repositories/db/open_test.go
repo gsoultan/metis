@@ -36,6 +36,32 @@ func TestTheMainPoolIsSizedByTheDocumentedSetting(t *testing.T) {
 	}
 }
 
+// A connection string written for a pooler in transaction mode keeps no
+// statement on the server, as it did under pgx: one kept there is lost when
+// the pooler hands the next statement to another server connection.
+func TestAStringWrittenForAPoolerKeepsNoStatementOnTheServer(t *testing.T) {
+	const dsn = "postgres://metis@127.0.0.1:1/metis?sslmode=disable"
+	for _, tc := range []struct {
+		name, dsn string
+		keeps     bool
+	}{
+		{name: "the default", dsn: dsn, keeps: true},
+		{name: "describe_exec", dsn: dsn + "&default_query_exec_mode=describe_exec"},
+		{name: "a statement cache of none", dsn: dsn + "&statement_cache_capacity=0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config, err := poolConfig(tc.dsn)
+			if err != nil {
+				t.Fatalf("read the connection string: %v", err)
+			}
+			if keeps := config.StatementCacheCapacity >= 0; keeps != tc.keeps {
+				t.Fatalf("StatementCacheCapacity = %d; keeps statements = %v, want %v",
+					config.StatementCacheCapacity, keeps, tc.keeps)
+			}
+		})
+	}
+}
+
 // storm's scanners read binary. Under pgx a text query mode — a common
 // setting behind PgBouncer — made a boolean decode inverted with no error,
 // and such a pool was refused at start. caduceus has one protocol, and the

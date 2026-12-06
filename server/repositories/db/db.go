@@ -73,6 +73,16 @@ func poolConfig(dsn string) (caduceusdrv.PoolConfig, error) {
 	if err != nil {
 		return caduceusdrv.PoolConfig{}, fmt.Errorf("could not read the connection string: %w", err)
 	}
+	// A string written for a pooler in transaction mode says so with pgx's
+	// statement_cache_capacity=0 or a default_query_exec_mode other than
+	// cache_statement. caduceusdrv.ParseConfig reads neither, and a statement
+	// kept on the server behind such a pooler is lost the moment the pooler
+	// hands the next one to another server connection.
+	options, err := caduceus.ParseOptions(dsn)
+	if err != nil {
+		return caduceusdrv.PoolConfig{}, fmt.Errorf("could not read the connection string: %w", err)
+	}
+	config.StatementCacheCapacity = options.StatementCacheCapacity
 
 	// A pooled connection whose TCP has died looks alive until something is
 	// sent on it, so the first request after a network blip fails on a

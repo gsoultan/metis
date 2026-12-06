@@ -139,7 +139,7 @@ type killDrill struct {
 func newKillDrill(t *testing.T) *killDrill {
 	t.Helper()
 	appName := "metis-outage-" + uuid.NewString()[:8]
-	// Read by pgx when a connection is configured, so every pool the harness
+	// Read by caduceus when a connection is configured, so every pool the harness
 	// opens below carries it.
 	t.Setenv("PGAPPNAME", appName)
 	// The partner listens on loopback, which the outbound client refuses

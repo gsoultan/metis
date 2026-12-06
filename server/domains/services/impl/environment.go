@@ -219,8 +219,9 @@ func (s *environmentService) TestEnvironmentConnection(ctx context.Context, env 
 		return entities.EnvironmentHealth{EnvironmentID: env.ID,
 			Detail: fmt.Sprintf("this runs on PostgreSQL; %q is not a database engine it supports", env.Driver)}
 	}
-	// Opening does not contact the server, so the pool is asked: that is the
-	// only way to learn the database answers. Closed after, because a
+	// Opening connects once and the pool is asked again, so both a database
+	// that is not there and one that stops answering are found here. Closed
+	// after, because a
 	// connection test that leaks its own pool exhausts the server it checked.
 	pool, err := stormdb.NewPool(ctx, config.PostgresURL(dsn))
 	if err != nil {

@@ -52,8 +52,15 @@ Until 2026-09-25 the storm pool ignored the setting and took pgx's default:
 the larger of 4 and the machine's CPU count, however large the node.
 A connection string that sets `pool_max_conns` sizes the storm pool itself.
 The idle and lifetime settings above apply to the migration pool; the storm
-pool checks its connections every 5 seconds, drops idle ones after 30 seconds
-and replaces each after 30 minutes.
+pool checks an idle connection for a server that hung up on it as it hands it
+out, closes one left idle for 30 seconds and replaces each after 30 minutes.
+It opens one connection at start, so a database that is not there stops the
+start rather than the first request.
+
+Behind PgBouncer or another pooler in transaction mode, add
+`default_query_exec_mode=describe_exec` (or `statement_cache_capacity=0`) to
+the connection string, as for pgx: the pool then keeps no prepared statement
+on the server.
 
 `metis_db_pool_connections{pool="storm",state="acquired"}` against
 `metis_db_pool_max_connections` shows how close the storm pool is to its
