@@ -62,3 +62,19 @@ func (s PlatformStanding) OnTeam() bool {
 func (s PlatformStanding) ActsAsOwner() bool {
 	return s.Role == PlatformOwner || s.NamedByOperator
 }
+
+// PlatformOrganization is an organization as the platform team sees it, in
+// the list of every organization on the installation.
+type PlatformOrganization struct {
+	ID          uuid.UUID `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+	// SuspendedAt is set while the organization is suspended.
+	SuspendedAt      *time.Time `json:"suspended_at,omitempty"`
+	SuspendedBy      string     `json:"suspended_by,omitempty"`
+	SuspensionReason string     `json:"suspension_reason,omitempty"`
+}
+
+// Suspended reports whether the platform team suspended the organization.
+func (o PlatformOrganization) Suspended() bool { return o.SuspendedAt != nil }

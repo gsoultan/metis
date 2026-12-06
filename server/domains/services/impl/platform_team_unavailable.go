@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/gsoultan/metis/server/domains/entities"
-	"github.com/gsoultan/metis/server/domains/services/contracts"
 )
 
 var errNoPlatformTeam = errors.New("the platform team is not available in this process")
@@ -17,7 +16,7 @@ type unavailablePlatformTeam struct{}
 // NewUnavailablePlatformTeamService refuses every call, for a facade built
 // without a database. The gate it answers refuses everybody the operator does
 // not name.
-func NewUnavailablePlatformTeamService() contracts.PlatformTeamService {
+func NewUnavailablePlatformTeamService() PlatformTeam {
 	return unavailablePlatformTeam{}
 }
 
@@ -50,5 +49,17 @@ func (unavailablePlatformTeam) WithdrawPlatformOwnershipOffer(context.Context) e
 }
 
 func (unavailablePlatformTeam) AcceptPlatformOwnership(context.Context) error {
+	return errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) ListPlatformOrganizations(context.Context) ([]entities.PlatformOrganization, error) {
+	return nil, errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) SuspendOrganization(context.Context, uuid.UUID, string) error {
+	return errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) ReactivateOrganization(context.Context, uuid.UUID) error {
 	return errNoPlatformTeam
 }

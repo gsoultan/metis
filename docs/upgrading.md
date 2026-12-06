@@ -239,6 +239,23 @@ Migration 54 adds `releases.imported_by` and `releases.approved_by`. A
 release imported before it has neither, and in a protected environment is
 approved by a second person before it goes live, as a new one is.
 
+## Suspending organizations (migration 67)
+
+Migration 67 adds `suspended_at`, `suspended_by` and `suspension_reason` to
+`organizations`, and a partial index holding only the suspended ones. Each
+column is nullable or has a default, so no row is rewritten and every
+organization comes out of the upgrade open. Altering the table waits at most
+two seconds for its lock: a long transaction holding `organizations` fails the
+upgrade with a clear error rather than queueing every sign-in behind it.
+
+The platform team suspends and reactivates an organization from
+`/api/v1/platform/organizations` (see *Suspending an organization* in
+`docs/integration.md`).
+
+**Rolling back** to a release without the columns leaves them in place and
+unread. An organization suspended then is open again under that release, and
+suspended once more on upgrading back.
+
 ## Platform team (migration 66)
 
 Migration 66 creates `platform_team`, empty: the accounts that run the

@@ -145,9 +145,13 @@ func (r *jobRepository) GetPending(ctx context.Context, limit int) ([]models.Job
 	}
 	now := time.Now().UTC()
 	from := uuid.New()
+	held, err := suspendedScope(ctx, r.conn.conn)
+	if err != nil {
+		return nil, err
+	}
 	var offered []turnOf
 	for _, status := range []models.JobStatus{models.JobPending, models.JobRunning} {
-		fair, err := claimable(ctx, ex, status, now, limit, from)
+		fair, err := claimable(ctx, ex, status, now, limit, from, held)
 		if err != nil {
 			return nil, fmt.Errorf("could not read the %s jobs that are due: %w", status, err)
 		}
@@ -168,7 +172,7 @@ func (r *jobRepository) GetPending(ctx context.Context, limit int) ([]models.Job
 		taken[o.row.ID] = true
 	}
 	if len(rows) < limit {
-		rest, err := oldestDue(ctx, ex, now, limit+len(taken))
+		rest, err := oldestDue(ctx, ex, now, limit+len(taken), held)
 		if err != nil {
 			return nil, err
 		}
@@ -191,12 +195,12 @@ func (r *jobRepository) GetPending(ctx context.Context, limit int) ([]models.Job
 // index in order and stops at the limit; one query over two statuses has to
 // gather every due row and sort it — measured with 100,000 jobs due, 18.8ms a
 // call against 0.04ms for each range.
-func oldestDue(ctx context.Context, ex runtime.Executor, now time.Time, limit int) ([]job.Row, error) {
+func oldestDue(ctx context.Context, ex runtime.Executor, now time.Time, limit int, held suspended) ([]job.Row, error) {
 	var rows []job.Row
 	for _, status := range []models.JobStatus{models.JobPending, models.JobRunning} {
-		due, err := job.New().
+		due, err := notSuspended(job.New().
 			Where(job.Status.Eq(string(status)), job.NextRunAt.Lte(now)).
-			Any(job.LockExpires.Lt(now), job.LockExpires.IsNull()).
+			Any(job.LockExpires.Lt(now), job.LockExpires.IsNull()), held).
 			Order(job.NextRunAt.Asc()).
 			Limit(int64(limit)).
 			All(ctx, ex, nil)
@@ -323,13 +327,13 @@ const claimOwnersPerRound = 1000
 // owed. At most claimOwnersPerRound of them, from the first at or after from,
 // wrapping round to the start. Jobs with no organization, made before
 // migration 44, are one more queue.
-func claimable(ctx context.Context, ex runtime.Executor, status models.JobStatus, now time.Time, limit int, from uuid.UUID) ([]turnOf, error) {
-	due := job.New().
+func claimable(ctx context.Context, ex runtime.Executor, status models.JobStatus, now time.Time, limit int, from uuid.UUID, held suspended) ([]turnOf, error) {
+	due := notSuspended(job.New().
 		Where(job.Status.Eq(string(status)), job.NextRunAt.Lte(now)).
-		Any(job.LockExpires.IsNull(), job.LockExpires.Lt(now)).
+		Any(job.LockExpires.IsNull(), job.LockExpires.Lt(now)), held).
 		Order(job.NextRunAt.Asc(), job.ID.Asc()).
 		Limit(int64(limit))
-	owners := job.New().Where(job.Status.Eq(string(status)))
+	owners := notSuspended(job.New().Where(job.Status.Eq(string(status))), held)
 	found, err := due.AllTurns(ctx, ex, owners, from, claimOwnersPerRound, nil)
 	if err != nil || len(found) == 0 {
 		return nil, err
@@ -339,6 +343,16 @@ func claimable(ctx context.Context, ex runtime.Executor, status models.JobStatus
 		offered = append(offered, turnOf{row: row.Row, turn: row.Turn})
 	}
 	return offered, nil
+}
+
+// notSuspended leaves out the jobs of a suspended organization: its timers,
+// retries and service calls wait, due, until it is reactivated, and are taken
+// then. A job made before migration 44 names no organization and is not held.
+func notSuspended(q job.Query, held suspended) job.Query {
+	if held.none() {
+		return q
+	}
+	return q.Any(job.OrganizationID.IsNull(), job.OrganizationID.NotIn(held.organizations...))
 }
 
 // organizationOf is whose work a job is: the one the caller named, or the

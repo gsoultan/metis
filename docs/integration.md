@@ -165,6 +165,37 @@ owner's authority whatever the team says.
 None of these takes an organization. The owner's account cannot be deleted
 while it owns the platform.
 
+#### Suspending an organization
+
+The team suspends an organization to stop it without losing anything, and
+reactivates it to carry on where it stopped.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `GET /api/v1/platform/organizations` | the team | `organizations`: `id`, `name`, `description`, `created_at`, and while suspended `suspended_at`, `suspended_by`, `suspension_reason` |
+| `POST /api/v1/platform/organizations/{id}/suspend` `{"reason"}` | the team | suspends it; the reason is required, at most 1024 characters; 400 if already suspended, 404 for no such organization |
+| `POST /api/v1/platform/organizations/{id}/reactivate` | the team | reactivates it; 400 if it is not suspended |
+
+While an organization is suspended:
+
+- **Nobody works in it.** A request for it is refused with 403, whatever the
+  token. An account in no other organization cannot sign in (403, said only
+  after its password matched). An account in another organization too signs in
+  and works there; it reaches the suspended one only by naming it in
+  `X-Organization-ID`, and is refused. The platform team signs in as before.
+- **Its processes pause.** Its due jobs and timers, start schedules, webhook
+  deliveries and batch operations stay where they are, and its external tasks
+  are not offered to workers. Nothing is failed or lost: on reactivation they
+  run, oldest first, and a start schedule that came due meanwhile starts once.
+- **Workers finish what they hold.** A worker that fetched a task before the
+  suspension can still complete it, report its failure or extend its lock,
+  within its lock as always. It fetches nothing new there.
+
+A suspension reaches the replica that made it at once, and every other replica
+within a few seconds: each reads the suspended organizations at most every two
+seconds, and a signed-in account's memberships at most every five. A job
+queued before migration 44 names no organization, and runs.
+
 ### Signing in with OIDC
 
 With `OIDC_ISSUER` and `OIDC_CLIENT_ID` set, the API accepts ID tokens from

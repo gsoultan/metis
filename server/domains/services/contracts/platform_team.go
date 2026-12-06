@@ -43,3 +43,19 @@ type PlatformTeamService interface {
 	// made to, the owner; the owner becomes a super administrator.
 	AcceptPlatformOwnership(ctx context.Context) error
 }
+
+// PlatformOrganizationService is every organization on the installation, as
+// the platform team runs them. The transport admits only the team.
+type PlatformOrganizationService interface {
+	// ListPlatformOrganizations is every organization, by name, with whether
+	// it is suspended.
+	ListPlatformOrganizations(ctx context.Context) ([]entities.PlatformOrganization, error)
+	// SuspendOrganization stops an organization: nobody signs in to it,
+	// nothing new starts, and its running processes wait — timers, jobs,
+	// scheduled starts, webhook deliveries and external tasks are not handed
+	// out — until it is reactivated. A reason is required.
+	SuspendOrganization(ctx context.Context, id uuid.UUID, reason string) error
+	// ReactivateOrganization lets a suspended organization run again; what
+	// waited is taken as it falls due.
+	ReactivateOrganization(ctx context.Context, id uuid.UUID) error
+}

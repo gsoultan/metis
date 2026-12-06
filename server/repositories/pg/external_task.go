@@ -137,6 +137,14 @@ func (r *externalTaskRepository) FetchAndLock(ctx context.Context, topic, worker
 		return nil, nil
 	}
 
+	// A suspended organization's tasks are not handed out: a worker polling
+	// for them is answered with none until it is reactivated. A task a worker
+	// already holds can still be completed or failed.
+	held, err := suspendedScope(ctx, r.conn.conn)
+	if err != nil {
+		return nil, err
+	}
+
 	var claimed []*models.ExternalTaskModel
 	err = r.conn.conn.Transact(ctx, func(txCtx context.Context) error {
 		ex, err := r.conn.conn.Executor(txCtx)
@@ -156,6 +164,9 @@ func (r *externalTaskRepository) FetchAndLock(ctx context.Context, topic, worker
 			ForUpdateSkipLocked()
 		if !scope.unrestricted() {
 			q = q.Where(externaltask.ProjectID.In(uuidsToRaw(scope.projects)...))
+		}
+		if len(held.projects) > 0 {
+			q = q.Where(externaltask.ProjectID.NotIn(held.projects...))
 		}
 		rows, err := q.All(txCtx, ex, nil)
 		if err != nil {

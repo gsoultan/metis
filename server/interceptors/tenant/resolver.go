@@ -55,6 +55,26 @@ var ErrNotAMember = fmt.Errorf("tenant: %w", apierr.ErrForbidden)
 var ErrUnresolvedTenant = fmt.Errorf("tenant: %w: the authenticated principal could not be resolved to an organization",
 	pkgauth.ErrUnauthorized)
 
+// ErrOrganizationSuspended is a request for an organization the platform team
+// suspended. Forbidden, as ErrNotAMember is: signing in again changes nothing.
+var ErrOrganizationSuspended = fmt.Errorf("tenant: %w: this organization is suspended by the platform team; "+
+	"nobody works in it until it is reactivated", apierr.ErrForbidden)
+
+type whileSuspendedKey struct{}
+
+// AllowWhileSuspended marks a request that may reach a suspended organization:
+// a worker completing, failing or keeping a task it already holds, which would
+// otherwise be lost when the organization is reactivated. What the request
+// may do there is still what the endpoint allows.
+func AllowWhileSuspended(ctx context.Context) context.Context {
+	return context.WithValue(ctx, whileSuspendedKey{}, true)
+}
+
+func allowedWhileSuspended(ctx context.Context) bool {
+	allowed, ok := ctx.Value(whileSuspendedKey{}).(bool)
+	return ok && allowed
+}
+
 // NewEndpointTenantResolver derives the active tenant from the *authenticated
 // principal* and injects it into the context for repository scoping.
 //
@@ -95,9 +115,18 @@ func (r *endpointTenantResolver) Intercept(next endpoint.Endpoint) endpoint.Endp
 		}
 
 		requested := requestedOrganization(ctx)
+		suspended := suspendedFromContext(ctx)
+		if requested == "" && len(suspended) > 0 {
+			// Nobody named one: the first that is not suspended, so an
+			// account in two organizations keeps working in the other.
+			orgs = runningFirst(orgs, suspended)
+		}
 		active, err := selectOrganization(orgs, requested)
 		if err != nil {
 			return nil, err
+		}
+		if _, held := suspended[active]; held && !allowedWhileSuspended(ctx) {
+			return nil, ErrOrganizationSuspended
 		}
 
 		// The tenant's scope is read once for the request and ended with it:
@@ -163,6 +192,42 @@ func organizationsFromContext(ctx context.Context) ([]string, bool, error) {
 	return ids, true, nil
 }
 
+// suspendedFromContext is the caller's suspended organizations, by id.
+func suspendedFromContext(ctx context.Context) map[string]struct{} {
+	var user *entities.User
+	switch u := ctx.Value(pkgauth.UserContextKey).(type) {
+	case entities.User:
+		user = &u
+	case *entities.User:
+		user = u
+	}
+	if user == nil || len(user.SuspendedOrganizations) == 0 {
+		return nil
+	}
+	out := make(map[string]struct{}, len(user.SuspendedOrganizations))
+	for _, id := range user.SuspendedOrganizations {
+		out[id.String()] = struct{}{}
+	}
+	return out
+}
+
+// runningFirst puts the organizations that are not suspended before the ones
+// that are, each in its order.
+func runningFirst(orgs []string, suspended map[string]struct{}) []string {
+	out := make([]string, 0, len(orgs))
+	for _, id := range orgs {
+		if _, held := suspended[id]; !held {
+			out = append(out, id)
+		}
+	}
+	for _, id := range orgs {
+		if _, held := suspended[id]; held {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 type organizationRequestKey struct{}
 
 // WithRequestedOrganization records the organization the caller selected via
@@ -220,8 +285,16 @@ func ResolveFromContext(ctx context.Context) (entities.TenantContext, bool) {
 	if err != nil || !hasPrincipal || len(orgs) == 0 {
 		return entities.TenantContext{}, false
 	}
-	active, err := selectOrganization(orgs, requestedOrganization(ctx))
+	suspended := suspendedFromContext(ctx)
+	requested := requestedOrganization(ctx)
+	if requested == "" && len(suspended) > 0 {
+		orgs = runningFirst(orgs, suspended)
+	}
+	active, err := selectOrganization(orgs, requested)
 	if err != nil {
+		return entities.TenantContext{}, false
+	}
+	if _, held := suspended[active]; held {
 		return entities.TenantContext{}, false
 	}
 	return entities.TenantContext{TenantID: active}, true

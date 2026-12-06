@@ -127,6 +127,9 @@ type ServiceFacade interface {
 	// PlatformTeamService is the owner and super administrators who run the
 	// installation above every organization.
 	serviceContracts.PlatformTeamService
+	// PlatformOrganizationService is every organization as the platform team
+	// runs them: listing, suspending, reactivating.
+	serviceContracts.PlatformOrganizationService
 
 	// UpgradeService finds newer releases of Metis for the Upgrades page: a
 	// platform administrator's, read-only.

@@ -152,6 +152,22 @@ func (f *InterceptorFactory) ProtectedChain(method string) func(endpoint.Endpoin
 	}
 }
 
+// WorkerChain is ProtectedChain for a worker working a task it holds:
+// completing, failing or keeping it. It is let into a suspended organization,
+// where ProtectedChain is refused, so a task fetched before the suspension is
+// not lost; fetching new work there finds none.
+func (f *InterceptorFactory) WorkerChain(method string) func(endpoint.Endpoint) endpoint.Endpoint {
+	logging := f.NewLogging(method)
+	auth := f.NewEndpointAuth()
+	tenantResolver := f.NewTenantResolver()
+	return func(e endpoint.Endpoint) endpoint.Endpoint {
+		resolved := tenantResolver.Intercept(logging.Intercept(e))
+		return auth.Intercept(func(ctx context.Context, request any) (any, error) {
+			return resolved(tenant.AllowWhileSuspended(ctx), request)
+		})
+	}
+}
+
 // ProtectedChainWithRoles applies logging, authentication, tenant resolution
 // and role-based authorization to an endpoint.
 //

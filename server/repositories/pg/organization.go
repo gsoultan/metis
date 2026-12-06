@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
+	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/repositories/contracts"
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/models"
@@ -206,4 +208,113 @@ func organizationFrom(row organization.Row) models.OrganizationModel {
 		Name:        row.Name,
 		Description: valueOr(row.Description),
 	}
+}
+
+// maxPlatformOrganizations bounds the platform's list of organizations. The
+// page lists them all and filters in the browser; an installation past this
+// is one the list would page, which it does not yet.
+const maxPlatformOrganizations = 10_000
+
+func (r *organizationRepository) ListForPlatform(ctx context.Context) ([]entities.PlatformOrganization, error) {
+	ex, err := r.conn.conn.MainExecutor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := organization.New().Order(organization.Name.Asc(), organization.ID.Asc()).
+		Limit(maxPlatformOrganizations).All(ctx, ex, nil)
+	if err != nil {
+		return nil, fmt.Errorf("could not list the organizations: %w", err)
+	}
+	out := make([]entities.PlatformOrganization, 0, len(rows))
+	for _, row := range rows {
+		o := entities.PlatformOrganization{
+			ID:               uuid.UUID(row.ID),
+			Name:             row.Name,
+			Description:      valueOr(row.Description),
+			CreatedAt:        row.CreatedAt.UTC(),
+			SuspendedBy:      row.SuspendedBy,
+			SuspensionReason: row.SuspensionReason,
+		}
+		if at, ok := row.SuspendedAt.Get(); ok {
+			at = at.UTC()
+			o.SuspendedAt = &at
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+func (r *organizationRepository) Suspend(ctx context.Context, id uuid.UUID, by, reason string, at time.Time) error {
+	ex, err := r.conn.conn.MainExecutor(ctx)
+	if err != nil {
+		return err
+	}
+	var suspend organization.Mut
+	suspend.SetSuspendedAt(at.UTC())
+	suspend.SetSuspendedBy(by)
+	suspend.SetSuspensionReason(reason)
+	suspend.SetUpdatedAt(at.UTC())
+	n, err := organization.New().Where(organization.ID.Eq(id), organization.SuspendedAt.IsNull()).
+		UpdateAll(ctx, ex, suspend)
+	if err != nil {
+		return fmt.Errorf("could not suspend the organization: %w", err)
+	}
+	if n == 0 {
+		return r.whyNot(ctx, ex, id, "already suspended")
+	}
+	forgetSuspensions(r.conn.conn)
+	return nil
+}
+
+func (r *organizationRepository) Reactivate(ctx context.Context, id uuid.UUID) (time.Time, error) {
+	ex, err := r.conn.conn.MainExecutor(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	row, found, err := organization.New().Where(organization.ID.Eq(id)).ForUpdate().One(ctx, ex)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("could not read the organization: %w", err)
+	}
+	if !found {
+		return time.Time{}, fmt.Errorf("%w: no such organization", apierr.ErrNotFound)
+	}
+	since, suspended := row.SuspendedAt.Get()
+	if !suspended {
+		return time.Time{}, apierr.Invalidf("that organization is not suspended")
+	}
+	var reactivate organization.Mut
+	reactivate.SetSuspendedAtNull()
+	reactivate.SetSuspendedBy("")
+	reactivate.SetSuspensionReason("")
+	reactivate.SetUpdatedAtNow()
+	if _, err := organization.New().Where(organization.ID.Eq(id)).UpdateAll(ctx, ex, reactivate); err != nil {
+		return time.Time{}, fmt.Errorf("could not reactivate the organization: %w", err)
+	}
+	forgetSuspensions(r.conn.conn)
+	return since.UTC(), nil
+}
+
+func (r *organizationRepository) SuspendedIDs(ctx context.Context) ([]uuid.UUID, error) {
+	held, err := suspendedScope(ctx, r.conn.conn)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uuid.UUID, 0, len(held.organizations))
+	for _, id := range held.organizations {
+		out = append(out, uuid.UUID(id))
+	}
+	return out, nil
+}
+
+// whyNot says why a change matched no row: no such organization, or the one
+// state it could not be changed from.
+func (r *organizationRepository) whyNot(ctx context.Context, ex runtime.Executor, id uuid.UUID, state string) error {
+	exists, err := organization.New().Where(organization.ID.Eq(id)).Exists(ctx, ex)
+	if err != nil {
+		return fmt.Errorf("could not read the organization: %w", err)
+	}
+	if !exists {
+		return fmt.Errorf("%w: no such organization", apierr.ErrNotFound)
+	}
+	return apierr.Invalidf("that organization is %s", state)
 }

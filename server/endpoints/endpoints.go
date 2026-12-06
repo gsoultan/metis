@@ -368,14 +368,18 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// instances will run.
 	definitionEndpoints.MigrateInstances = adminOnly("MigrateInstances")(definitionEndpoints.MigrateInstances)
 
+	// A worker of a suspended organization finishes what it holds — complete,
+	// fail, keep — and fetches nothing new: the claim leaves the
+	// organization's tasks where they are.
+	worker := f.WorkerChain
 	externalTaskEndpoints := external_task.MakeEndpoints(s)
-	externalTaskEndpoints.FetchAndLockExternal = protected("FetchAndLockExternal")(externalTaskEndpoints.FetchAndLockExternal)
-	externalTaskEndpoints.CompleteExternal = protected("CompleteExternal")(externalTaskEndpoints.CompleteExternal)
-	externalTaskEndpoints.HandleExternalFailure = protected("HandleExternalFailure")(externalTaskEndpoints.HandleExternalFailure)
+	externalTaskEndpoints.FetchAndLockExternal = worker("FetchAndLockExternal")(externalTaskEndpoints.FetchAndLockExternal)
+	externalTaskEndpoints.CompleteExternal = worker("CompleteExternal")(externalTaskEndpoints.CompleteExternal)
+	externalTaskEndpoints.HandleExternalFailure = worker("HandleExternalFailure")(externalTaskEndpoints.HandleExternalFailure)
 	// Keeping a task is part of working it, so it takes what completing it
 	// takes: a signed-in account of the task's organization, and the worker id
 	// that holds the lock.
-	externalTaskEndpoints.ExtendExternalLock = protected("ExtendExternalLock")(externalTaskEndpoints.ExtendExternalLock)
+	externalTaskEndpoints.ExtendExternalLock = worker("ExtendExternalLock")(externalTaskEndpoints.ExtendExternalLock)
 	externalTaskEndpoints.ListExternalTaskWorkers = protected("ListExternalTaskWorkers")(externalTaskEndpoints.ListExternalTaskWorkers)
 
 	incidentEndpoints := incident.MakeEndpoints(s)
@@ -500,6 +504,9 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	teamEndpoints.RemoveSuperAdmin = team("RemoveSuperAdmin")(teamEndpoints.RemoveSuperAdmin)
 	teamEndpoints.OfferOwnership = team("OfferPlatformOwnership")(teamEndpoints.OfferOwnership)
 	teamEndpoints.WithdrawOwnership = team("WithdrawPlatformOwnershipOffer")(teamEndpoints.WithdrawOwnership)
+	teamEndpoints.ListPlatformOrganizations = team("ListPlatformOrganizations")(teamEndpoints.ListPlatformOrganizations)
+	teamEndpoints.SuspendOrganization = team("SuspendOrganization")(teamEndpoints.SuspendOrganization)
+	teamEndpoints.ReactivateOrganization = team("ReactivateOrganization")(teamEndpoints.ReactivateOrganization)
 
 	// Retrying or cancelling many instances at once runs the organization
 	// day to day, as resolving one incident does. The service asks again who

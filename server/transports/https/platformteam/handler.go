@@ -16,8 +16,9 @@ import (
 	"github.com/gsoultan/metis/server/transports/https/common"
 )
 
-// maxRequestBytes bounds every request here: an account id at most.
-const maxRequestBytes = 4 << 10
+// maxRequestBytes bounds every request here: an account id, or a reason of
+// 1024 characters of up to four bytes each.
+const maxRequestBytes = 8 << 10
 
 func RegisterHandlers(m *http.ServeMux, eps platformteam.Endpoints, options []httptransport.ServerOption) {
 	m.Handle("GET /api/v1/platform/me", httptransport.NewServer(
@@ -34,6 +35,27 @@ func RegisterHandlers(m *http.ServeMux, eps platformteam.Endpoints, options []ht
 		eps.WithdrawOwnership, noRequest, common.EncodeResponse, options...))
 	m.Handle("POST /api/v1/platform/ownership/accept", httptransport.NewServer(
 		eps.AcceptOwnership, noRequest, common.EncodeResponse, options...))
+	m.Handle("GET /api/v1/platform/organizations", httptransport.NewServer(
+		eps.ListPlatformOrganizations, noRequest, common.EncodeResponse, options...))
+	m.Handle("POST /api/v1/platform/organizations/{id}/suspend", httptransport.NewServer(
+		eps.SuspendOrganization, decodeSuspension, common.EncodeResponse, options...))
+	m.Handle("POST /api/v1/platform/organizations/{id}/reactivate", httptransport.NewServer(
+		eps.ReactivateOrganization, decodePathOrganization, common.EncodeResponse, options...))
+}
+
+func decodePathOrganization(_ context.Context, r *http.Request) (any, error) {
+	return platformteam.OrganizationRequest{OrganizationID: r.PathValue("id")}, nil
+}
+
+// decodeSuspension reads the reason from the body and the organization from
+// the path.
+func decodeSuspension(_ context.Context, r *http.Request) (any, error) {
+	var req platformteam.OrganizationRequest
+	if err := decodeStrict(r, &req); err != nil {
+		return nil, err
+	}
+	req.OrganizationID = r.PathValue("id")
+	return req, nil
 }
 
 func noRequest(context.Context, *http.Request) (any, error) { return nil, nil }
@@ -45,13 +67,20 @@ func decodePathAccount(_ context.Context, r *http.Request) (any, error) {
 // decodeAccount reads one JSON object and refuses fields nobody declared.
 func decodeAccount(_ context.Context, r *http.Request) (any, error) {
 	var req platformteam.AccountRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxRequestBytes))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
-		return nil, apierr.Invalidf("this request could not be read: %v", err)
-	}
-	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		return nil, apierr.Invalidf("this request could not be read: something follows the JSON object")
+	if err := decodeStrict(r, &req); err != nil {
+		return nil, err
 	}
 	return req, nil
+}
+
+func decodeStrict(r *http.Request, into any) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxRequestBytes))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(into); err != nil {
+		return apierr.Invalidf("this request could not be read: %v", err)
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return apierr.Invalidf("this request could not be read: something follows the JSON object")
+	}
+	return nil
 }

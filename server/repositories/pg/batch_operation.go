@@ -264,11 +264,21 @@ func (r *batchOperationRepository) ClaimRunning(ctx context.Context, now time.Ti
 		return entities.BatchOperation{}, false, err
 	}
 	now = now.UTC()
+	held, err := suspendedScope(ctx, r.conn.conn)
+	if err != nil {
+		return entities.BatchOperation{}, false, err
+	}
 	var leased batchoperation.Mut
 	leased.SetLeaseExpires(now.Add(lease))
-	rows, err := batchoperation.New().
+	q := batchoperation.New().
 		Where(batchoperation.Status.Eq(string(entities.BatchRunning))).
-		Any(batchoperation.LeaseExpires.IsNull(), batchoperation.LeaseExpires.Lt(now)).
+		Any(batchoperation.LeaseExpires.IsNull(), batchoperation.LeaseExpires.Lt(now))
+	if !held.none() {
+		// A suspended organization's operation waits, part done, until it is
+		// reactivated.
+		q = q.Where(batchoperation.OrganizationID.NotIn(held.organizations...))
+	}
+	rows, err := q.
 		Order(batchoperation.CreatedAt.Asc()).
 		Limit(1).
 		ForUpdateSkipLocked().

@@ -102,5 +102,6 @@ func Steps() []Migration {
 		{Version: participantExternalIDVersion, Name: "participant external id", Run: addParticipantExternalID},
 		{Version: machineRoleChangeVersion, Name: "machine role change", Run: addMachineRoleChange},
 		{Version: platformTeamVersion, Name: "platform team", Run: addPlatformTeam},
+		{Version: organizationSuspensionVersion, Name: "organization suspension", Run: addOrganizationSuspension},
 	}
 }

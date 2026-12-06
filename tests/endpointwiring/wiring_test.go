@@ -152,6 +152,9 @@ func wrappedEndpoints(t *testing.T, path string) map[string]struct{} {
 		// The platform team, which belongs to no organization: the team, or
 		// any signed-in account asking about itself.
 		"team": true, "signedIn": true,
+		// ProtectedChain for a worker finishing a task it holds, let into a
+		// suspended organization.
+		"worker": true,
 	}
 
 	wrapped := map[string]struct{}{}
