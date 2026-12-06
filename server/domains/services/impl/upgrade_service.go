@@ -82,7 +82,7 @@ func (s *upgradeService) CheckForUpgrade(ctx context.Context) (contracts.Upgrade
 func (s *upgradeService) StartUpgrade(ctx context.Context, start contracts.UpgradeStart) (contracts.UpgradeStatus, error) {
 	caller, err := settingsCaller(ctx)
 	if err != nil {
-		return contracts.UpgradeStatus{}, apierr.Forbiddenf("only an administrator of every organization can see or start an upgrade")
+		return contracts.UpgradeStatus{}, apierr.Forbiddenf("only the platform team can see or start an upgrade")
 	}
 	view := s.view()
 	if !view.CanStart {
@@ -184,7 +184,7 @@ func (s *upgradeService) cannotStart(view contracts.UpgradeStatus) string {
 func upgradeCaller(ctx context.Context) error {
 	_, err := settingsCaller(ctx)
 	if err != nil {
-		return apierr.Forbiddenf("only an administrator of every organization can see or start an upgrade")
+		return apierr.Forbiddenf("only the platform team can see or start an upgrade")
 	}
 	return nil
 }

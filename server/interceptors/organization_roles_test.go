@@ -141,12 +141,11 @@ func TestProtectedChainWithGlobalRolesCountsOnlyTheRolesHeldEverywhere(t *testin
 	})
 }
 
-// The platform chain admits the platform team, and only with the
-// administrator role held in every organization: a role held in one
-// organization alone does not count. The administrator of the only
-// organization is not admitted for being one: running the platform is a place
-// on the team.
-func TestPlatformChainCountsOnlyTheRolesHeldEverywhere(t *testing.T) {
+// The platform chain reads the platform team and no role: a role is an
+// organization's to grant, and what every organization shares is no one
+// organization's. The team reaches it from Global, belonging to no
+// organization, and a member who names one is held to it.
+func TestPlatformChainAdmitsTheTeamWhateverItsRoles(t *testing.T) {
 	t.Setenv("METIS_PLATFORM_ADMINS", "")
 	acme := uuid.New()
 	onTeam, offTeam := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
@@ -162,10 +161,23 @@ func TestPlatformChainCountsOnlyTheRolesHeldEverywhere(t *testing.T) {
 	chain := interceptors.NewInterceptorFactory(nil, team).PlatformChain("InstallConnectorManifest")
 
 	runChain(t, chain, []chainCase{
-		{"on the team, no role at all", as(onTeam, nil), acme, false, apierr.ErrForbidden},
-		{"on the team, the role in the only organization", as(onTeam, nil, entities.RoleAdmin), acme, false, apierr.ErrForbidden},
+		{"on the team, no role at all", as(onTeam, nil), acme, true, nil},
+		{"on the team, the role in the only organization", as(onTeam, nil, entities.RoleAdmin), acme, true, nil},
 		{"on the team, the role in every organization", as(onTeam, []string{entities.RoleAdmin}), acme, true, nil},
-		{"the administrator of the only organization, not on the team", as(offTeam, []string{entities.RoleAdmin}), acme, false, apierr.ErrForbidden},
+		{"the administrator of every organization, not on the team", as(offTeam, []string{entities.RoleAdmin}), acme, false, apierr.ErrForbidden},
+		{"on the team, naming an organization it is not in", as(onTeam, nil), uuid.New(), false, tenant.ErrNotAMember},
+	})
+
+	t.Run("on the team, in no organization", func(t *testing.T) {
+		var got reachedIn
+		caller := entities.User{ID: onTeam, Username: "rina"}
+		ctx := context.WithValue(context.Background(), pkgauth.UserContextKey, caller)
+		if _, err := chain(got.endpoint())(ctx, nil); err != nil || !got.ran {
+			t.Fatalf("refused (%v), want admitted from Global", err)
+		}
+		if got.tenant != "" {
+			t.Fatalf("the endpoint ran for organization %q, want none", got.tenant)
+		}
 	})
 }
 

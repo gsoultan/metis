@@ -48,7 +48,7 @@ func (g *platformAdministratorGate) Intercept(next endpoint.Endpoint) endpoint.E
 			return nil, err
 		}
 		if admitted {
-			return next(ctx, request)
+			return next(platformadmins.WithAdmitted(ctx), request)
 		}
 		return nil, notAPlatformAdministrator(caller, local)
 	}

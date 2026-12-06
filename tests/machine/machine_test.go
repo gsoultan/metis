@@ -13,11 +13,18 @@ import (
 
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	pkgauth "github.com/gsoultan/metis/internal/pkg/auth"
+	"github.com/gsoultan/metis/internal/pkg/platformadmins"
 	"github.com/gsoultan/metis/server/domains/entities"
 	serviceimpl "github.com/gsoultan/metis/server/domains/services/impl"
 	"github.com/gsoultan/metis/server/repositories"
 	"github.com/gsoultan/metis/tests/testutils"
 )
+
+// onTheTeam is a platform team member, as the platform gate leaves them: the
+// route admits nobody else, and the service asks again.
+func onTheTeam(username string) context.Context {
+	return platformadmins.WithAdmitted(as(username))
+}
 
 func as(username string, roles ...string) context.Context {
 	return context.WithValue(context.Background(), pkgauth.UserContextKey,
@@ -27,7 +34,7 @@ func as(username string, roles ...string) context.Context {
 func TestEveryProcessIsListedAndOnlyAQuietOneIsForgotten(t *testing.T) {
 	repo := repositories.NewRepository(testutils.SetupTestDB(t)).Machine()
 	svc := serviceimpl.NewMachineService(repo, nil)
-	admin := as("ana", entities.RoleAdmin)
+	admin := onTheTeam("ana")
 	now := time.Now().UTC()
 
 	web := entities.Machine{ID: uuid.New(), Name: "web-1", Address: ":8080", Role: "web", Version: "v1",
@@ -87,7 +94,7 @@ func TestAProcessSaysItIsRunningUntilItStops(t *testing.T) {
 
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		got, err := svc.ListMachines(as("ana", entities.RoleAdmin))
+		got, err := svc.ListMachines(onTheTeam("ana"))
 		if err == nil && len(got) == 1 && got[0].ID == self.ID && !got[0].StartedAt.IsZero() {
 			return
 		}

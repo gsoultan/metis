@@ -14,6 +14,7 @@ import (
 
 	pkgauth "github.com/gsoultan/metis/internal/pkg/auth"
 	"github.com/gsoultan/metis/internal/pkg/distribution"
+	"github.com/gsoultan/metis/internal/pkg/platformadmins"
 	"github.com/gsoultan/metis/internal/pkg/releasecheck"
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/services/contracts"
@@ -23,8 +24,10 @@ func platformAdminContext(t *testing.T) context.Context {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
-	return context.WithValue(ctx, pkgauth.UserContextKey,
-		entities.User{ID: uuid.New(), Username: "root", Roles: []string{entities.RoleAdmin}})
+	// As the platform gate leaves a team member: the route admits nobody
+	// else, and the service asks again.
+	return platformadmins.WithAdmitted(context.WithValue(ctx, pkgauth.UserContextKey,
+		entities.User{ID: uuid.New(), Username: "root"}))
 }
 
 // fakeReleases answers the release list with v0.9.0 and its manifest, which
@@ -68,6 +71,8 @@ func TestUpgradeStatusIsAPlatformAdministrators(t *testing.T) {
 		{"nobody signed in", t.Context()},
 		{"an organization's member", context.WithValue(t.Context(), pkgauth.UserContextKey,
 			entities.User{ID: uuid.New(), Username: "ana", Roles: []string{"DESIGNER"}})},
+		{"the administrator of every organization, off the team", context.WithValue(t.Context(), pkgauth.UserContextKey,
+			entities.User{ID: uuid.New(), Username: "ana", Roles: []string{entities.RoleAdmin}})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

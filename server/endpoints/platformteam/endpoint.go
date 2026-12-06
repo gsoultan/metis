@@ -20,8 +20,10 @@ type Endpoints struct {
 	// signed-in account may ask.
 	Standing endpoint.Endpoint
 
-	ListTeam         endpoint.Endpoint
-	AddSuperAdmin    endpoint.Endpoint
+	ListTeam      endpoint.Endpoint
+	AddSuperAdmin endpoint.Endpoint
+	// CreateSuperAdmin makes a new Global account on the team.
+	CreateSuperAdmin endpoint.Endpoint
 	RemoveSuperAdmin endpoint.Endpoint
 
 	OfferOwnership    endpoint.Endpoint
@@ -86,6 +88,22 @@ type AccountRequest struct {
 	AccountID string `json:"account_id"`
 }
 
+// NewAccountRequest is a new account for the team, in no organization.
+type NewAccountRequest struct {
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name,omitempty"`
+	Email       string `json:"email,omitempty"`
+	Password    string `json:"password"`
+}
+
+// CreatedResponse names the account made.
+type CreatedResponse struct {
+	AccountID uuid.UUID `json:"account_id,omitzero"`
+	Err       error     `json:"err,omitzero"`
+}
+
+func (r CreatedResponse) Failed() error { return r.Err }
+
 // StandingResponse is the signed-in account's place on the platform.
 type StandingResponse struct {
 	entities.PlatformStanding
@@ -128,6 +146,16 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 				return DoneResponse{Err: err}, nil
 			}
 			return DoneResponse{Err: s.AddSuperAdmin(ctx, id)}, nil
+		},
+		CreateSuperAdmin: func(ctx context.Context, request any) (any, error) {
+			req, ok := request.(NewAccountRequest)
+			if !ok {
+				return nil, fmt.Errorf("platformteam: expected a NewAccountRequest, got %T", request)
+			}
+			id, err := s.CreateSuperAdmin(ctx, entities.User{
+				Username: req.Username, DisplayName: req.DisplayName, Email: req.Email,
+			}, req.Password)
+			return CreatedResponse{AccountID: id, Err: err}, nil
 		},
 		RemoveSuperAdmin: func(ctx context.Context, request any) (any, error) {
 			id, err := accountOf(request)

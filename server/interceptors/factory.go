@@ -259,28 +259,22 @@ func (f *InterceptorFactory) RoleAccess() []entities.RoleAccess {
 	return f.roles.access()
 }
 
-// PlatformChain is for what every organization on the installation shares, where
-// administering one of them is not enough: the administrator role held in
-// every organization, then the platform administrator gate.
+// PlatformChain is for what every organization on the installation shares:
+// the platform team, and the accounts the operator names, and nobody else.
 //
-// A global role is held in every organization an account belongs to, so the
-// administrator role alone admits the administrator of any organization — to a
-// change every other organization then runs. A role held in one organization
-// does not count at all. The role it requires is recorded like any other
-// gate's, so the legend lists these methods under the administrator; the
-// platform gate after it is the platform team and the operator's list, which
-// no role grants.
+// No role is read. A role is granted by an organization's administrators, and
+// what every organization shares is not any one organization's to grant: the
+// administrator of every organization used to be admitted, and is not. The
+// team reaches these routes from Global, belonging to no organization, so no
+// organization is resolved unless the caller names one (see
+// tenant.NewGlobalTenantResolver).
 func (f *InterceptorFactory) PlatformChain(method string) func(endpoint.Endpoint) endpoint.Endpoint {
-	f.roles.record(method, []string{entities.RoleAdmin}, true)
 	logging := f.NewLogging(method)
 	auth := f.NewEndpointAuth()
-	rbac := authinterceptor.NewRequireGlobalRoles(entities.RoleAdmin)
 	platform := f.platform()
-	tenantResolver := f.NewTenantResolver()
+	global := tenant.NewGlobalTenantResolver()
 	return func(e endpoint.Endpoint) endpoint.Endpoint {
-		// The role first: a caller without it is told to ask for the role,
-		// not about platform administrators.
-		return auth.Intercept(rbac.Intercept(platform.Intercept(tenantResolver.Intercept(logging.Intercept(e)))))
+		return auth.Intercept(platform.Intercept(global.Intercept(logging.Intercept(e))))
 	}
 }
 

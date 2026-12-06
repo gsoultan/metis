@@ -26,6 +26,7 @@ import (
 	"github.com/gsoultan/metis/internal/pkg/config"
 	"github.com/gsoultan/metis/internal/pkg/envvar"
 	"github.com/gsoultan/metis/internal/pkg/httpclient"
+	"github.com/gsoultan/metis/internal/pkg/platformadmins"
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/services/contracts"
 	repocontracts "github.com/gsoultan/metis/server/repositories/contracts"
@@ -352,12 +353,12 @@ func (s *serverConnectionService) RemoveServerConnection(ctx context.Context, id
 	return s.repo.Delete(ctx, id)
 }
 
-// connectionAdmin is the administrator of every organization asking, by name.
+// connectionAdmin is the platform team member asking, by name.
 // The route admits only one; this is the second lock.
 func connectionAdmin(ctx context.Context) (string, error) {
 	caller := signedIn(ctx)
-	if caller == nil || caller.Username == "" || !slices.Contains(caller.Roles, entities.RoleAdmin) {
-		return "", apierr.Forbiddenf("only an administrator of every organization can connect this server to others")
+	if caller == nil || caller.Username == "" || !platformadmins.Admitted(ctx) {
+		return "", apierr.Forbiddenf("only the platform team can connect this server to others")
 	}
 	return caller.Username, nil
 }

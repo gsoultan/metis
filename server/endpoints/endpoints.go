@@ -131,12 +131,13 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		return f.ProtectedChainWithGlobalRoles(method, entities.RoleAdmin)
 	}
 	// platformAdmin is for what every organization on the installation shares.
-	// adminOnly admits the administrator of any one organization, and a global
-	// role is held in every organization its holder belongs to; this counts
-	// only global roles and admits only the platform team — the owner and the
-	// super administrators — and the accounts the operator names in
-	// METIS_PLATFORM_ADMINS.
+	// It admits the platform team — the owner and the super administrators —
+	// and the accounts the operator names in METIS_PLATFORM_ADMINS, whatever
+	// roles they hold, from Global: no organization is needed or resolved.
 	platformAdmin := f.PlatformChain
+	// signedIn is for what anybody signed in may read or ask about
+	// themselves: no organization is resolved, and no role is read.
+	signedIn := f.SignedInChain
 	public := f.PublicChain
 	// person is for People routes: a signed-in person, and nobody else.
 	person := f.PersonChain
@@ -181,12 +182,13 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// installation-wide, and a step in any organization that names its key runs
 	// it. So installing, switching and removing one is the platform's decision
 	// rather than one organization's administrator's. Reading the catalogue is
-	// neither.
+	// neither: it is every organization's alike, so anybody signed in reads
+	// it, the platform team from Global, in no organization, too.
 	connectorEndpoints.InstallManifest = platformAdmin("InstallConnectorManifest")(connectorEndpoints.InstallManifest)
 	connectorEndpoints.SetManifestEnabled = platformAdmin("SetConnectorManifestEnabled")(connectorEndpoints.SetManifestEnabled)
 	connectorEndpoints.DeleteManifest = platformAdmin("DeleteConnectorManifest")(connectorEndpoints.DeleteManifest)
-	connectorEndpoints.ListManifests = protected("ListConnectorManifests")(connectorEndpoints.ListManifests)
-	connectorEndpoints.GetManifest = protected("GetConnectorManifest")(connectorEndpoints.GetManifest)
+	connectorEndpoints.ListManifests = signedIn("ListConnectorManifests")(connectorEndpoints.ListManifests)
+	connectorEndpoints.GetManifest = signedIn("GetConnectorManifest")(connectorEndpoints.GetManifest)
 
 	decisionEndpoints := decision.MakeEndpoints(s)
 	decisionEndpoints.ListDecisions = protected("ListDecisions")(decisionEndpoints.ListDecisions)
@@ -495,12 +497,13 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// ask what it is on the platform, and take up an offer of the ownership
 	// made to it; the rest is the team's, and what only the owner may do the
 	// service decides.
-	team, signedIn := f.TeamChain, f.SignedInChain
+	team := f.TeamChain
 	teamEndpoints := platformteam.MakeEndpoints(s)
 	teamEndpoints.Standing = signedIn("PlatformStanding")(teamEndpoints.Standing)
 	teamEndpoints.AcceptOwnership = signedIn("AcceptPlatformOwnership")(teamEndpoints.AcceptOwnership)
 	teamEndpoints.ListTeam = team("ListPlatformTeam")(teamEndpoints.ListTeam)
 	teamEndpoints.AddSuperAdmin = team("AddSuperAdmin")(teamEndpoints.AddSuperAdmin)
+	teamEndpoints.CreateSuperAdmin = team("CreateSuperAdmin")(teamEndpoints.CreateSuperAdmin)
 	teamEndpoints.RemoveSuperAdmin = team("RemoveSuperAdmin")(teamEndpoints.RemoveSuperAdmin)
 	teamEndpoints.OfferOwnership = team("OfferPlatformOwnership")(teamEndpoints.OfferOwnership)
 	teamEndpoints.WithdrawOwnership = team("WithdrawPlatformOwnershipOffer")(teamEndpoints.WithdrawOwnership)

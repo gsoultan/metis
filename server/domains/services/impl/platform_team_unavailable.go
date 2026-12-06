@@ -83,3 +83,7 @@ func (unavailablePlatformTeam) ListOrganizationAssignments(context.Context, uuid
 func (unavailablePlatformTeam) ListPlatformAccess(context.Context) ([]entities.PlatformAssignment, error) {
 	return nil, errNoPlatformTeam
 }
+
+func (unavailablePlatformTeam) CreateSuperAdmin(context.Context, entities.User, string) (uuid.UUID, error) {
+	return uuid.Nil, errNoPlatformTeam
+}

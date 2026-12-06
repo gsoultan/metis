@@ -125,3 +125,19 @@ func ParseOrdered(list string) []uuid.UUID {
 	}
 	return order
 }
+
+type admittedKey struct{}
+
+// WithAdmitted marks a request the platform gate admitted. A context value,
+// so nothing a request carries can set it: only the gate, after it asked.
+func WithAdmitted(ctx context.Context) context.Context {
+	return context.WithValue(ctx, admittedKey{}, true)
+}
+
+// Admitted reports whether the platform gate admitted this request: the
+// second lock of what every organization shares, so that a route wired
+// without the gate refuses rather than opens.
+func Admitted(ctx context.Context) bool {
+	admitted, ok := ctx.Value(admittedKey{}).(bool)
+	return ok && admitted
+}

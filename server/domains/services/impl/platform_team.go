@@ -2,6 +2,9 @@ package impl
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -37,7 +40,10 @@ type platformTeamService struct {
 	// assignments lets the team into organizations; nil where the facade
 	// was built without it.
 	assignments *assignments
-	gate        *platformadmins.Gate
+	// accounts makes and removes the accounts the owner creates straight
+	// onto the team; nil where the facade was built without it.
+	accounts *teamAccounts
+	gate     *platformadmins.Gate
 	// ownerKnown is set once the installation is known to have an owner, so
 	// the gate stops asking for one at every request.
 	ownerKnown atomic.Bool
@@ -60,6 +66,19 @@ type PlatformTeamOption func(*platformTeamService)
 // whatever changes who may work where.
 func WhenAccessChanges(fn func()) PlatformTeamOption {
 	return func(s *platformTeamService) { s.accessChanged = fn }
+}
+
+// teamAccounts is what the team service creates its Global accounts with.
+type teamAccounts struct {
+	create func(ctx context.Context, account entities.User, password string) error
+	remove func(ctx context.Context, id uuid.UUID) error
+}
+
+// WithAccounts lets the owner create an account straight onto the team, with
+// what creates and removes accounts everywhere else.
+func WithAccounts(create func(ctx context.Context, account entities.User, password string) error,
+	remove func(ctx context.Context, id uuid.UUID) error) PlatformTeamOption {
+	return func(s *platformTeamService) { s.accounts = &teamAccounts{create: create, remove: remove} }
 }
 
 // NewPlatformTeamService returns the platform team over its repositories. It
@@ -146,6 +165,35 @@ func (s *platformTeamService) AddSuperAdmin(ctx context.Context, account uuid.UU
 	}
 	tracePlatformTeam(caller, platformSuperAdminAdded, account)
 	return nil
+}
+
+func (s *platformTeamService) CreateSuperAdmin(ctx context.Context, account entities.User, password string) (uuid.UUID, error) {
+	caller, err := s.requireOwner(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if s.accounts == nil {
+		return uuid.Nil, errNoPlatformTeam
+	}
+	if strings.TrimSpace(account.Username) == "" {
+		return uuid.Nil, apierr.Invalidf("a new super administrator needs a username")
+	}
+	// Global is no organization: the account belongs to none, and holds no
+	// role, until it is assigned to one.
+	account.ID = uuid.Must(uuid.NewV7())
+	account.Organizations, account.Roles, account.RolesByOrganization, account.OrganizationRoles = nil, nil, nil, nil
+	if err := s.accounts.create(ctx, account, password); err != nil {
+		return uuid.Nil, err
+	}
+	if err := s.team.AddSuperAdmin(ctx, account.ID, caller.Username); err != nil {
+		// The account is no use off the team, and nobody else could reach it.
+		if derr := s.accounts.remove(entities.WithSystemContext(ctx), account.ID); derr != nil {
+			return uuid.Nil, errors.Join(err, fmt.Errorf("and could not remove the account again: %w", derr))
+		}
+		return uuid.Nil, err
+	}
+	tracePlatformTeam(caller, platformSuperAdminAdded, account.ID)
+	return account.ID, nil
 }
 
 func (s *platformTeamService) RemoveSuperAdmin(ctx context.Context, account uuid.UUID) error {
