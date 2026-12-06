@@ -62,7 +62,7 @@ func timeText(databaseType string, v time.Time) string {
 	return v.Format(time.RFC3339Nano)
 }
 
-// textValue reads a column the driver handed over as a string. pgx hands over
+// textValue reads a column the driver handed over as a string. database/sql drivers hand over
 // NUMERIC this way, and a decision comparing credit_limit > 1000 has to be
 // comparing numbers.
 func textValue(databaseType, text string) any {

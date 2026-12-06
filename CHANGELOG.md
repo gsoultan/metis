@@ -160,6 +160,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   connection string naming several hosts is refused. The
   `metis_db_pool_*` metrics keep their names and meaning.
 
+- **Data sources run on caduceus drivers too.** The DB lookup connector
+  (PostgreSQL, MySQL, SQL Server) and the People directory's PostgreSQL source
+  open through caduceus, so pgx, go-sql-driver/mysql and go-mssqldb leave the
+  build. Connection strings keep their form, MySQL's go-sql-driver DSN
+  included. The guards stay: the host policy (PostgreSQL's `hostaddr` and
+  fallback hosts included), read-only PostgreSQL sessions, one statement per
+  MySQL call, and the refusal of LOCAL INFILE. A PostgreSQL lookup keeps no
+  statement on the server, so it works behind a pooler in transaction mode.
+  A SQL Server `uniqueidentifier` still reads as its usual text form.
+
 - **An instance's variables may not grow past 1 MiB.** Nothing bounded them,
   and every step wrote all of them again, to the instance and to a snapshot.
   A step that would take them past `METIS_MAX_INSTANCE_VARIABLES_BYTES`
