@@ -19,7 +19,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/incident"
 	"github.com/gsoultan/metis/server/repositories/store/job"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // The engine's backlog gauges read the main database only. A job worker that

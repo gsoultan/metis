@@ -3,7 +3,7 @@ package model
 import (
 	"time"
 
-	"github.com/gsoultan/storm"
+	"github.com/gsoultan/storm/v2"
 )
 
 // BatchOperation is one act asked for on every instance a filter matched in a

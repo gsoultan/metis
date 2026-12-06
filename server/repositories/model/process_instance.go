@@ -3,7 +3,7 @@ package model
 import (
 	"time"
 
-	"github.com/gsoultan/storm"
+	"github.com/gsoultan/storm/v2"
 )
 
 // ProcessInstance is one running execution of a process definition.

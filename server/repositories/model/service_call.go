@@ -3,7 +3,7 @@ package model
 import (
 	"time"
 
-	"github.com/gsoultan/storm"
+	"github.com/gsoultan/storm/v2"
 )
 
 // ServiceCall records an outbound call the engine made on a process's behalf.

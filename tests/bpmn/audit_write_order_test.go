@@ -186,7 +186,7 @@ func (e auditedEngine) reachedInIDOrder(t *testing.T, instanceID uuid.UUID) []st
 func (e auditedEngine) storeTheTrailInIDOrder(t *testing.T) {
 	t.Helper()
 	// Maintenance, not a query: kept as the statement an operator runs.
-	if _, err := e.db.Main().Exec(e.ctx, `CLUSTER audit_logs USING audit_logs_pkey`); err != nil {
+	if _, err := e.db.Main().Exec(e.ctx, `CLUSTER audit_logs USING audit_logs_pkey`, nil); err != nil {
 		t.Fatalf("cluster the audit table on its primary key: %v", err)
 	}
 }

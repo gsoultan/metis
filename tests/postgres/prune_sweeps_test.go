@@ -10,7 +10,7 @@ import (
 	jobstore "github.com/gsoultan/metis/server/repositories/store/job"
 	"github.com/gsoultan/metis/server/repositories/store/variablesnapshot"
 	"github.com/gsoultan/metis/server/repositories/store/webhookdelivery"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/server/domains/entities"

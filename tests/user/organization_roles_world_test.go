@@ -11,7 +11,7 @@ import (
 
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/store/userorganization"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/app"

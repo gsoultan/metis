@@ -12,7 +12,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/processdefinition"
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
 	"github.com/gsoultan/metis/server/repositories/store/task"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/server/repositories"

@@ -21,7 +21,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/servicecall"
 	"github.com/gsoultan/metis/server/repositories/store/task"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // Finished instances are archived once past their period, and only the ones

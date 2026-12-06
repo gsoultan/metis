@@ -22,7 +22,7 @@ func seedPeople(t *testing.T, ctx context.Context, projectID uuid.UUID, n int, l
 	if _, err := connOf(t).Main().Exec(ctx, `
 		INSERT INTO workflow_users (project_id, username, active)
 		SELECT $1::uuid, format('person-%s', lpad(n::text, 5, '0')), true FROM generate_series(1, $2) AS n
-		UNION ALL SELECT $1::uuid, $3::text, true`, projectID, n, last); err != nil {
+		UNION ALL SELECT $1::uuid, $3::text, true`, []any{projectID, n, last}); err != nil {
 		t.Fatalf("seed %d participants: %v", n+1, err)
 	}
 }

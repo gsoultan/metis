@@ -16,9 +16,9 @@ import (
 	"sync"
 
 	"github.com/gsoultan/metis/server/repositories/model"
-	"github.com/gsoultan/storm"
-	"github.com/gsoultan/storm/runtime"
-	"github.com/gsoultan/storm/schema"
+	"github.com/gsoultan/storm/v2"
+	"github.com/gsoultan/storm/v2/runtime"
+	"github.com/gsoultan/storm/v2/schema"
 )
 
 // GORMVersion is the last version the GORM releases recorded.

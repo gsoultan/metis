@@ -21,7 +21,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/servicecall"
 	"github.com/gsoultan/metis/server/repositories/store/task"
 	"github.com/gsoultan/metis/server/repositories/store/variablesnapshot"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // maxArchiveRecordBytes bounds how far an archived record is inflated when it

@@ -217,10 +217,12 @@ github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.4 h1:9ZJYjPEJpcleIKcqysXOo1
 github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.4/go.mod h1:0xydIeg2omQ9DH6zYMP24Kk57793rnLUvP8fwdbFvz8=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.33.0 h1:5T5Ns3kMpWr+z3s5ZA0e7ljVyWNVNxK76sHPAxi5D1k=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.33.0/go.mod h1:oWNYw09cH8wl8fFgC5hKlBLxR4XfKy2KQpP8MJjeCcc=
+github.com/gsoultan/caduceus v0.2.5 h1:Lu37IPX1wurFTcMNFsV77LpEFKH3DbzQ5YnE1pMwUHU=
+github.com/gsoultan/caduceus v0.2.5/go.mod h1:joA4Xx9UohbKpWFMLg6f8+diy4r7vQj4SJTCVuFDJTw=
 github.com/gsoultan/panmail-sdk v0.1.2 h1:LxGjqvKoXwcFrf0PFRLUs0AO+npj3R3soQR+4ndZRKU=
 github.com/gsoultan/panmail-sdk v0.1.2/go.mod h1:nyPtNdRsP3kg4Vlk+3LJ2r3fBzwj1cahRpHGlcNMEaQ=
-github.com/gsoultan/storm v1.12.2 h1:7FPuJIRgaQWTHFSY6mx5UUNc1U0Y+Rr8wV26j9VU5As=
-github.com/gsoultan/storm v1.12.2/go.mod h1:3A1+XJrTQVQQyB3S8k0eGtt0liskql9EMcsXgTzpmLU=
+github.com/gsoultan/storm/v2 v2.1.5-0.20261206181932-e012ae240b2b h1:Dn1QrsHrRSh0Xnqi2W61qn81azvQd4n3NkqVcgYYAYQ=
+github.com/gsoultan/storm/v2 v2.1.5-0.20261206181932-e012ae240b2b/go.mod h1:bu0U50s+NbY1GKhsQFX8V6rwgB/4l0Cq+Q/zvaWIkMw=
 github.com/hashicorp/errwrap v1.1.0 h1:OxrOeh75EUXMY8TBjag2fzXGZ40LB6IKw45YeGUDY2I=
 github.com/hashicorp/errwrap v1.1.0/go.mod h1:YH+1FKiLXxHSkmPseP+kNlulaMuP3n2brvKWEqk/Jc4=
 github.com/hashicorp/go-cleanhttp v0.5.2 h1:035FKYIWjmULyFRBKPs8TBQoi0x6d9G4xc9neXJWAZQ=

@@ -13,7 +13,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/organization"
 	"github.com/gsoultan/metis/server/repositories/store/user"
 	"github.com/gsoultan/metis/server/repositories/store/userorganization"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // GetByIdentity resolves the account an identity provider's sign-in is linked

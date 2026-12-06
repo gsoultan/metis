@@ -13,7 +13,7 @@ import (
 
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/pgstat"
+	"github.com/gsoultan/storm/v2/pgstat"
 
 	"github.com/gsoultan/metis/server/domains/entities"
 	repocontracts "github.com/gsoultan/metis/server/repositories/contracts"

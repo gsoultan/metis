@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	stormruntime "github.com/gsoultan/storm/runtime"
+	stormruntime "github.com/gsoultan/storm/v2/runtime"
 	"github.com/rs/zerolog/log"
 
 	"github.com/gsoultan/metis/server/domains/entities"

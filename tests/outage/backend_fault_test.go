@@ -11,8 +11,8 @@ import (
 
 	"github.com/gsoultan/metis/internal/pkg/idempotency"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/pgstat"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/pgstat"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // The fault behind TestAWorkerWhoseConnectionIsKilledMidJobFinishesTheJobOnce:

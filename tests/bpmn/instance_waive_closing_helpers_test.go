@@ -12,7 +12,7 @@ import (
 	serviceimpl "github.com/gsoultan/metis/server/domains/services/impl"
 	"github.com/gsoultan/metis/server/repositories/store/deviationrequest"
 	"github.com/gsoultan/metis/server/repositories/store/instancedeviation"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // saidOn is how a sentence writes a moment: the layout the service uses.

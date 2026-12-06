@@ -14,7 +14,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/deviationrequest"
 	"github.com/gsoultan/metis/server/repositories/store/instancedeviation"
 	"github.com/gsoultan/metis/tests/testutils"
-	stormruntime "github.com/gsoultan/storm/runtime"
+	stormruntime "github.com/gsoultan/storm/v2/runtime"
 )
 
 // sweepRead is one of the sweep's reads, as the repository has it.

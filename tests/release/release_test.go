@@ -265,7 +265,7 @@ func TestAReleaseChangedAfterItWasCutIsNotImported(t *testing.T) {
 		t.Fatalf("cut: %v", err)
 	}
 	if _, err := w.conn.Main().Exec(t.Context(),
-		`UPDATE releases SET bundle = jsonb_set(bundle, '{decisions,0,rules,0,outputs,0}', '"unlimited"')`); err != nil {
+		`UPDATE releases SET bundle = jsonb_set(bundle, '{decisions,0,rules,0,outputs,0}', '"unlimited"')`, nil); err != nil {
 		t.Fatalf("change the release: %v", err)
 	}
 	_, err := w.svc.ImportReleaseFrom(w.prod, w.projectID, uuid.Nil, "r1")

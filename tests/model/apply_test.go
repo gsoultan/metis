@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/gsoultan/metis/server/repositories/model"
-	"github.com/gsoultan/storm"
-	"github.com/gsoultan/storm/compile/pgddl"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2"
+	"github.com/gsoultan/storm/v2/compile/pgddl"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 )
 
 // The model layer's DDL applies to a real PostgreSQL.
@@ -23,7 +23,7 @@ func TestTheModelLayerApplies(t *testing.T) {
 		t.Skip("STORM_DSN unset")
 	}
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := caduceusdrv.NewPool(ctx, dsn)
 	if err != nil {
 		t.Fatalf("pool: %v", err)
 	}
@@ -35,10 +35,10 @@ func TestTheModelLayerApplies(t *testing.T) {
 	}
 	ddl := pgddl.Create(s)
 
-	if _, err := pool.Exec(ctx, "DROP SCHEMA IF EXISTS metis_storm CASCADE; CREATE SCHEMA metis_storm"); err != nil {
+	if _, err := pool.Exec(ctx, "DROP SCHEMA IF EXISTS metis_storm CASCADE; CREATE SCHEMA metis_storm", nil); err != nil {
 		t.Fatalf("create schema: %v", err)
 	}
-	if _, err := pool.Exec(ctx, "SET search_path TO metis_storm; "+ddl); err != nil {
+	if _, err := pool.Exec(ctx, "SET search_path TO metis_storm; "+ddl, nil); err != nil {
 		t.Fatalf("the model layer's DDL was refused by PostgreSQL: %v", err)
 	}
 

@@ -1,6 +1,6 @@
 package model
 
-import "github.com/gsoultan/storm"
+import "github.com/gsoultan/storm/v2"
 
 // RetentionHold keeps one instance, and the whole case of calls it is part
 // of, out of the finished-instance sweep for as long as it stands:

@@ -16,7 +16,7 @@ import (
 	repocontracts "github.com/gsoultan/metis/server/repositories/contracts"
 	taskstore "github.com/gsoultan/metis/server/repositories/store/task"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // A task nobody was named for — no assignee, no candidate users, no candidate

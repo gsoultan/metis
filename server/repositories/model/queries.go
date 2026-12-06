@@ -1,7 +1,7 @@
 package model
 
 import (
-	"github.com/gsoultan/storm"
+	"github.com/gsoultan/storm/v2"
 )
 
 // Queries is every statement written in SQL rather than built from the model,

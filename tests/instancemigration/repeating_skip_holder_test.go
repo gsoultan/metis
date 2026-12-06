@@ -12,7 +12,7 @@ import (
 	servicecontracts "github.com/gsoultan/metis/server/domains/services/contracts"
 	taskstore "github.com/gsoultan/metis/server/repositories/store/task"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/pgstat"
+	"github.com/gsoultan/storm/v2/pgstat"
 )
 
 // Who held the work a skip took away.

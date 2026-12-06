@@ -14,7 +14,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/archivestore"
 	"github.com/gsoultan/metis/server/repositories/models"
 	"github.com/gsoultan/metis/server/repositories/store/archivedinstance"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // moveBatch is how many records one pass of the move reads at a time.

@@ -13,7 +13,7 @@ import (
 	"github.com/gsoultan/metis/server/domains/entities"
 	serviceimpl "github.com/gsoultan/metis/server/domains/services/impl"
 	"github.com/gsoultan/metis/server/repositories/store/userorganization"
-	stormruntime "github.com/gsoultan/storm/runtime"
+	stormruntime "github.com/gsoultan/storm/v2/runtime"
 )
 
 // candidate is an account that may or may not be "another administrator" of

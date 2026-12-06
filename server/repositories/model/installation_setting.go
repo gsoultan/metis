@@ -1,6 +1,6 @@
 package model
 
-import "github.com/gsoultan/storm"
+import "github.com/gsoultan/storm/v2"
 
 // InstallationSetting is one change to a server setting made from the
 // Settings page: the value an administrator gave a setting that is otherwise

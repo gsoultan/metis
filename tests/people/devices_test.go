@@ -20,7 +20,7 @@ func (w world) signInAs(t *testing.T, username string) string {
 		t.Fatal(err)
 	}
 	if _, err := w.conn.Main().Exec(t.Context(),
-		"UPDATE workflow_users SET password_hash = $1 WHERE project_id = $2 AND username = $3", string(hash), w.project, username); err != nil {
+		"UPDATE workflow_users SET password_hash = $1 WHERE project_id = $2 AND username = $3", []any{string(hash), w.project, username}); err != nil {
 		t.Fatal(err)
 	}
 	code, body := w.do(t, http.MethodPost, "/api/v1/people/login", "", map[string]string{

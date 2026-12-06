@@ -11,8 +11,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/models"
 	organizationstore "github.com/gsoultan/metis/server/repositories/store/organization"
 	projectstore "github.com/gsoultan/metis/server/repositories/store/project"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 )
 
 // SeedEnvironmentIdentity copies the organization and project an environment
@@ -36,8 +35,8 @@ import (
 // created, enabled again or pointed at another database — because it has to be
 // true of a database that was just pointed at, not only of one that existed
 // when the feature was first switched on.
-func SeedEnvironmentIdentity(ctx context.Context, environmentDB *pgxpool.Pool, project models.ProjectModel, organization models.OrganizationModel) error {
-	ex := pgxdrv.Pool{P: environmentDB}
+func SeedEnvironmentIdentity(ctx context.Context, environmentDB *caduceusdrv.Pool, project models.ProjectModel, organization models.OrganizationModel) error {
+	ex := environmentDB
 	// Upserts on the key that assign only what an environment is allowed to
 	// learn about a tenant. A row already there keeps every column these do
 	// not assign — when it was first copied, above all — and has the rest

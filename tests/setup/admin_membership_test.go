@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/gsoultan/caduceus"
 	"github.com/gsoultan/metis/internal/pkg/envvar"
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/services/contracts"
@@ -17,7 +18,6 @@ import (
 	"github.com/gsoultan/metis/server/repositories"
 	stormdb "github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -161,9 +161,9 @@ func postgresCredentials(t *testing.T) (host string, port int, user, password st
 	return fields["host"], port, fields["user"], fields["password"]
 }
 
-func createDatabase(t *testing.T, host string, port int, user, password, database string) *pgx.Conn {
+func createDatabase(t *testing.T, host string, port int, user, password, database string) *caduceus.Conn {
 	t.Helper()
-	admin, err := pgx.Connect(context.Background(), postgresURL(host, port, user, password, "postgres"))
+	admin, err := caduceus.Connect(context.Background(), postgresURL(host, port, user, password, "postgres"), caduceus.Options{})
 	if err != nil {
 		t.Fatalf("open the maintenance connection: %v", err)
 	}
@@ -173,7 +173,7 @@ func createDatabase(t *testing.T, host string, port int, user, password, databas
 	return admin
 }
 
-func dropDatabase(t *testing.T, admin *pgx.Conn, database string) {
+func dropDatabase(t *testing.T, admin *caduceus.Conn, database string) {
 	t.Helper()
 	ctx := context.Background()
 	defer func() { _ = admin.Close(ctx) }()

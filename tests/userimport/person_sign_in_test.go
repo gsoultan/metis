@@ -28,7 +28,7 @@ func TestAPersonSignsInAgainstTheDirectoryAsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := conn.Main().Exec(ctx,
-		"UPDATE workflow_users SET password_hash = $1 WHERE project_id = $2 AND username = 'ada'", string(hash), projectID); err != nil {
+		"UPDATE workflow_users SET password_hash = $1 WHERE project_id = $2 AND username = 'ada'", []any{string(hash), projectID}); err != nil {
 		t.Fatalf("set the password: %v", err)
 	}
 
@@ -55,7 +55,7 @@ func TestAPersonSignsInAgainstTheDirectoryAsStored(t *testing.T) {
 	// A password change a minute from now: every token issued before it stops
 	// signing her in.
 	if _, err := conn.Main().Exec(ctx,
-		"UPDATE workflow_users SET tokens_valid_from = now() + interval '1 minute' WHERE id = $1", person.ID); err != nil {
+		"UPDATE workflow_users SET tokens_valid_from = now() + interval '1 minute' WHERE id = $1", []any{person.ID}); err != nil {
 		t.Fatalf("change the credentials: %v", err)
 	}
 	if _, err := signIn.AuthenticatePerson(ctx, token); !errors.Is(err, auth.ErrUnauthorized) {
@@ -63,7 +63,7 @@ func TestAPersonSignsInAgainstTheDirectoryAsStored(t *testing.T) {
 	}
 
 	if _, err := conn.Main().Exec(ctx,
-		"UPDATE workflow_users SET tokens_valid_from = NULL, deleted_at = now() WHERE id = $1", person.ID); err != nil {
+		"UPDATE workflow_users SET tokens_valid_from = NULL, deleted_at = now() WHERE id = $1", []any{person.ID}); err != nil {
 		t.Fatalf("remove ada: %v", err)
 	}
 	if _, err := signIn.AuthenticatePerson(ctx, token); !errors.Is(err, auth.ErrUnauthorized) {

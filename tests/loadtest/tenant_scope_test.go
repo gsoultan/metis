@@ -151,7 +151,7 @@ func newScopeHarness(t *testing.T) *scopeHarness {
 	// them. Straight after a bulk load autovacuum has not caught up, and a
 	// plan chosen on no statistics measures the load rather than the query.
 	// Maintenance, not a query: no model says it.
-	if _, err := h.db.Main().Exec(t.Context(), "ANALYZE projects, process_definitions, process_instances, tasks"); err != nil {
+	if _, err := h.db.Main().Exec(t.Context(), "ANALYZE projects, process_definitions, process_instances, tasks", nil); err != nil {
 		t.Fatalf("analyze: %v", err)
 	}
 	t.Logf("seeding took %v", time.Since(start).Round(time.Second))

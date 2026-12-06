@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/gsoultan/metis/internal/pkg/crypto"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 func TestASealedColumnRoundTripsAndHidesItsValue(t *testing.T) {

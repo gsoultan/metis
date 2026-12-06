@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gsoultan/caduceus/wire"
 	"github.com/gsoultan/metis/internal/pkg/config"
-	"github.com/jackc/pgx/v5"
 )
 
 func TestNewConfig_EncryptsConnectionString(t *testing.T) {
@@ -277,7 +277,7 @@ func TestBuildConnectionStringReachesTheNamedDatabase(t *testing.T) {
 				Password: password, DBName: "metis_prod",
 			})
 
-			cfg, err := pgx.ParseConfig(dsn)
+			cfg, err := wire.ParseConfig(dsn)
 			if err != nil {
 				t.Fatalf("the connection string does not parse: %v", err)
 			}
@@ -296,7 +296,7 @@ func TestBuildConnectionStringReachesTheNamedDatabase(t *testing.T) {
 			// The URL form is the other half: the two drivers take different
 			// formats, and the whole point of one conversion is that both
 			// reach the same database.
-			u, err := pgx.ParseConfig(config.PostgresURL(dsn))
+			u, err := wire.ParseConfig(config.PostgresURL(dsn))
 			if err != nil {
 				t.Fatalf("the URL form does not parse: %v", err)
 			}

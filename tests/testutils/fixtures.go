@@ -12,7 +12,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
 	"github.com/gsoultan/metis/server/repositories/store/project"
 	"github.com/gsoultan/metis/server/repositories/store/webhook"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // SeedDefinition leaves a process definition with no steps in project, as

@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/envvar"
 	"github.com/gsoultan/metis/server/repositories/db"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 )
 
 // EmptySchema gives one test a schema of its own with nothing in it, and a
@@ -16,7 +16,7 @@ import (
 //
 // For the tests about what happens to a database before anything has created
 // its tables: the migration runner, above all.
-func EmptySchema(t *testing.T) *pgxpool.Pool {
+func EmptySchema(t *testing.T) *caduceusdrv.Pool {
 	t.Helper()
 	dsn := envvar.Get(PostgresDSNEnv)
 	if dsn == "" {

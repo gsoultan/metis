@@ -139,8 +139,8 @@ type PlatformDatabase struct {
 	Connections    int64  `json:"connections"`
 	MaxConnections int64  `json:"max_connections"`
 	// PoolInUse and PoolSize are this server's own connections to it.
-	PoolInUse int32 `json:"pool_in_use"`
-	PoolSize  int32 `json:"pool_size"`
+	PoolInUse int `json:"pool_in_use"`
+	PoolSize  int `json:"pool_size"`
 	// Error says why it could not be read; the rest is then zero.
 	Error string `json:"error,omitempty"`
 }

@@ -8,14 +8,14 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gsoultan/caduceus"
 	"github.com/gsoultan/metis/internal/pkg/config"
 	"github.com/gsoultan/metis/internal/pkg/crypto"
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/payloads"
-	"github.com/gsoultan/storm/schema"
-	pgschema "github.com/gsoultan/storm/schema/pg"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
+	"github.com/gsoultan/storm/v2/schema"
+	pgschema "github.com/gsoultan/storm/v2/schema/pg"
 	"github.com/rs/zerolog/log"
 )
 
@@ -68,7 +68,7 @@ func (a *App) handleReseal(ctx context.Context, check bool) error {
 		log.Warn().Msg("ENCRYPTION_KEY_PREVIOUS is not set, so only values already under the current key can be read; nothing will move")
 	}
 
-	databases := map[string]*pgxpool.Pool{"main": a.storm.Main()}
+	databases := map[string]*caduceusdrv.Pool{"main": a.storm.Main()}
 	for id, pool := range a.storm.EnvironmentPools() {
 		databases["environment "+id.String()] = pool
 	}
@@ -134,7 +134,7 @@ func (a *App) handleReseal(ctx context.Context, check bool) error {
 }
 
 // resealDatabase runs the pass over one database, keyed "table.column".
-func resealDatabase(ctx context.Context, pool *pgxpool.Pool, check bool) (map[string]resealCount, error) {
+func resealDatabase(ctx context.Context, pool *caduceusdrv.Pool, check bool) (map[string]resealCount, error) {
 	columns, err := candidateColumns(ctx, pool)
 	if err != nil {
 		return nil, err
@@ -154,13 +154,13 @@ func resealDatabase(ctx context.Context, pool *pgxpool.Pool, check bool) (map[st
 
 // candidateColumns lists every column of the pool's schema that can hold a
 // sealed value, read from the catalog through storm's introspection.
-func candidateColumns(ctx context.Context, pool *pgxpool.Pool) ([]candidateColumn, error) {
-	one, err := pool.Acquire(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list the columns: %w", err)
-	}
-	defer one.Release()
-	held, err := pgschema.Introspect(ctx, one.Conn(), db.Namespace(pool))
+func candidateColumns(ctx context.Context, pool *caduceusdrv.Pool) ([]candidateColumn, error) {
+	var held *schema.Schema
+	err := pool.Acquire(ctx, func(one *caduceus.Conn) error {
+		var err error
+		held, err = pgschema.Introspect(ctx, one, db.Namespace(pool))
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list the columns: %w", err)
 	}
@@ -188,9 +188,20 @@ func candidateColumns(ctx context.Context, pool *pgxpool.Pool) ([]candidateColum
 // resealColumn moves one column's sealed values, a batch at a time, in ctid
 // order. Each update is conditional on the value it read, so a row the server
 // changed in the meantime is left for the next run rather than overwritten.
-func resealColumn(ctx context.Context, pool *pgxpool.Pool, column candidateColumn, check bool) (resealCount, error) {
-	table := pgx.Identifier{column.table}.Sanitize()
-	name := pgx.Identifier{column.column}.Sanitize()
+func resealColumn(ctx context.Context, pool *caduceusdrv.Pool, column candidateColumn, check bool) (count resealCount, err error) {
+	// One connection for the whole column: this is a maintenance command, run
+	// with the server stopped, and the batches follow one another.
+	err = pool.Acquire(ctx, func(conn *caduceus.Conn) error {
+		var err error
+		count, err = resealColumnOn(ctx, conn, column, check)
+		return err
+	})
+	return count, err
+}
+
+func resealColumnOn(ctx context.Context, conn *caduceus.Conn, column candidateColumn, check bool) (resealCount, error) {
+	table := caduceus.Identifier{column.table}.Sanitize()
+	name := caduceus.Identifier{column.column}.Sanitize()
 
 	// How to find a sealed value in each kind of column, read it as text, and
 	// write text back in the column's own form.
@@ -212,7 +223,7 @@ func resealColumn(ctx context.Context, pool *pgxpool.Pool, column candidateColum
 		match = fmt.Sprintf(`(%[1]s LIKE 'gcm1:%%' OR %[1]s LIKE '"gcm1:%%')`, name)
 		read, write = name, "$2::text"
 	}
-	// Identifiers are from the catalogue and quoted by pgx; values are bound.
+	// Identifiers are from the catalogue and quoted by the driver; values are bound.
 	selectBatch := fmt.Sprintf( //nolint:gosec // quoted catalogue identifiers, no input
 		"SELECT ctid::text, %s FROM %s WHERE %s AND ctid > $1::tid ORDER BY ctid LIMIT %d",
 		read, table, match, resealBatch)
@@ -222,12 +233,12 @@ func resealColumn(ctx context.Context, pool *pgxpool.Pool, column candidateColum
 	var count resealCount
 	after := "(0,0)"
 	for {
-		rows, err := pool.Query(ctx, selectBatch, after)
+		rows, err := conn.Query(ctx, selectBatch, after)
 		if err != nil {
 			return count, err
 		}
 		type sealedRow struct{ ctid, value string }
-		batch, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (sealedRow, error) {
+		batch, err := caduceus.CollectRows(rows, func(row caduceus.CollectableRow) (sealedRow, error) {
 			var r sealedRow
 			err := row.Scan(&r.ctid, &r.value)
 			return r, err
@@ -247,7 +258,7 @@ func resealColumn(ctx context.Context, pool *pgxpool.Pool, column candidateColum
 			case check:
 				count.Moved++
 			default:
-				tag, err := pool.Exec(ctx, update, row.ctid, resealed, row.value)
+				tag, err := conn.Exec(ctx, update, row.ctid, resealed, row.value)
 				if err != nil {
 					return count, err
 				}

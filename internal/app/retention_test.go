@@ -14,7 +14,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/sharedcounter"
 	"github.com/gsoultan/metis/server/repositories/store/webhookdelivery"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // Three tables keep a row only for as long as it can answer something: has

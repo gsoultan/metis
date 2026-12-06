@@ -19,11 +19,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/gsoultan/caduceus"
 	"github.com/gsoultan/metis/internal/pkg/dbpool"
-	"github.com/gsoultan/storm/runtime"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2/runtime"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 	"github.com/rs/zerolog/log"
 )
 
@@ -38,10 +37,10 @@ var ErrEnvironmentUnavailable = errors.New("this environment's database is not a
 
 // Conn holds the open pools: the main database, and one per environment.
 type Conn struct {
-	main *pgxpool.Pool
+	main *caduceusdrv.Pool
 
 	mu   sync.RWMutex
-	envs map[uuid.UUID]*pgxpool.Pool
+	envs map[uuid.UUID]*caduceusdrv.Pool
 }
 
 // Open connects to the main database.
@@ -50,34 +49,40 @@ func Open(ctx context.Context, dsn string) (*Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("could not open the main database: %w", err)
 	}
-	return &Conn{main: pool, envs: map[uuid.UUID]*pgxpool.Pool{}}, nil
+	return &Conn{main: pool, envs: map[uuid.UUID]*caduceusdrv.Pool{}}, nil
 }
 
 // NewPool opens a pool the way every pool the storm repositories read through
 // has to be opened. The main database's and each environment's come from here,
 // so the two cannot drift apart.
 //
-// Through storm's constructor, which installs the parameter encoders the
-// generated code assumes and refuses the text query modes its scanners cannot
-// read — under those, a boolean decodes inverted without an error. The comment
-// here always said the pool came from storm's constructor; the code called
-// pgxpool directly, so neither held.
-func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
-	config, err := pgxpool.ParseConfig(dsn)
+// Through storm's constructor, which opens every connection asking for the
+// result formats the generated scanners decode. A pool opened any other way
+// would hand them text where they read binary.
+func NewPool(ctx context.Context, dsn string) (*caduceusdrv.Pool, error) {
+	config, err := poolConfig(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("could not read the connection string: %w", err)
+		return nil, err
+	}
+	return caduceusdrv.NewPoolConfig(ctx, config)
+}
+
+// poolConfig is the configuration NewPool opens a pool with.
+func poolConfig(dsn string) (caduceusdrv.PoolConfig, error) {
+	config, err := caduceusdrv.ParseConfig(dsn)
+	if err != nil {
+		return caduceusdrv.PoolConfig{}, fmt.Errorf("could not read the connection string: %w", err)
 	}
 
 	// A pooled connection whose TCP has died looks alive until something is
 	// sent on it, so the first request after a network blip fails on a
-	// connection that was already gone. database/sql hid this by retrying once
-	// on driver.ErrBadConn; pgx has no equivalent, and adding one here would
-	// mean retrying statements that may already have run.
+	// connection that was already gone. Retrying would mean retrying
+	// statements that may already have run.
 	//
-	// So the pool checks instead. Idle connections are reaped and every one is
-	// health-checked, which turns "the first caller after an outage gets an
+	// So the pool checks instead: an idle connection is checked for a server
+	// that hung up on it as it is handed out, and one idle past the limit
+	// below is closed, which turns "the first caller after an outage gets an
 	// error" into "the pool noticed before anybody asked".
-	config.HealthCheckPeriod = 5 * time.Second
 	config.MaxConnIdleTime = 30 * time.Second
 	// Bounded lifetime as well, because a connection can also be quietly broken
 	// by something between here and the server that keeps the socket open — a
@@ -85,26 +90,26 @@ func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	// will notice until it is used.
 	config.MaxConnLifetime = 30 * time.Minute
 
-	// Sized by METIS_DB_MAX_OPEN_CONNS. It was left to pgx's default
+	// Sized by METIS_DB_MAX_OPEN_CONNS. It was left to the driver's default
 	// — the larger of 4 and the machine's CPU count — so the pool carrying most
 	// of the engine's queries ignored METIS_DB_MAX_OPEN_CONNS, and on a large
 	// node each replica could open far more connections than anyone had
 	// planned for. A connection string that names pool_max_conns still wins:
 	// that is somebody saying so on purpose.
 	if !strings.Contains(dsn, "pool_max_conns") {
-		config.MaxConns = int32(dbpool.Resolve("postgres").MaxOpenConns) //nolint:gosec // dbpool bounds it to 1,000,000
+		config.MaxConns = dbpool.Resolve("postgres").MaxOpenConns
 	}
 
-	return pgxdrv.NewPoolConfig(ctx, config)
+	return config, nil
 }
 
 // EnvironmentPools returns every open environment's pool, for maintenance that
 // has to reach each database — resealing after a key rotation is one: the
 // sealed data of a runtime lives in that runtime's database.
-func (c *Conn) EnvironmentPools() map[uuid.UUID]*pgxpool.Pool {
+func (c *Conn) EnvironmentPools() map[uuid.UUID]*caduceusdrv.Pool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	pools := make(map[uuid.UUID]*pgxpool.Pool, len(c.envs))
+	pools := make(map[uuid.UUID]*caduceusdrv.Pool, len(c.envs))
 	for id, pool := range c.envs {
 		pools[id] = pool
 	}
@@ -113,12 +118,12 @@ func (c *Conn) EnvironmentPools() map[uuid.UUID]*pgxpool.Pool {
 
 // Main is the pool for the main database, for the migration runner and for
 // anything that legitimately works across environments.
-func (c *Conn) Main() *pgxpool.Pool { return c.main }
+func (c *Conn) Main() *caduceusdrv.Pool { return c.main }
 
 // RegisterEnvironment records the open pool for one environment, returning any
 // it displaced so the caller can close it once nothing is using it. Closing it
 // here would break requests still in flight on it.
-func (c *Conn) RegisterEnvironment(id uuid.UUID, pool *pgxpool.Pool) (replaced *pgxpool.Pool) {
+func (c *Conn) RegisterEnvironment(id uuid.UUID, pool *caduceusdrv.Pool) (replaced *caduceusdrv.Pool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	replaced = c.envs[id]
@@ -127,7 +132,7 @@ func (c *Conn) RegisterEnvironment(id uuid.UUID, pool *pgxpool.Pool) (replaced *
 }
 
 // ForgetEnvironment drops an environment's pool and hands it back to be closed.
-func (c *Conn) ForgetEnvironment(id uuid.UUID) (*pgxpool.Pool, bool) {
+func (c *Conn) ForgetEnvironment(id uuid.UUID) (*caduceusdrv.Pool, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	pool, ok := c.envs[id]
@@ -142,7 +147,7 @@ func (c *Conn) Close() {
 	for _, pool := range c.envs {
 		pool.Close()
 	}
-	c.envs = map[uuid.UUID]*pgxpool.Pool{}
+	c.envs = map[uuid.UUID]*caduceusdrv.Pool{}
 	c.main.Close()
 }
 
@@ -159,7 +164,7 @@ func (c *Conn) Executor(ctx context.Context) (runtime.Executor, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgxdrv.Pool{P: pool}, nil
+	return pool, nil
 }
 
 // MainExecutor resolves an executor onto the main database, whatever port the
@@ -181,7 +186,7 @@ func (c *Conn) MainExecutor(ctx context.Context) (runtime.Executor, error) {
 	if _, bound := EnvironmentFrom(ctx); !bound {
 		return c.Executor(ctx)
 	}
-	return pgxdrv.Pool{P: c.main}, nil
+	return c.main, nil
 }
 
 // Outside resolves an executor that deliberately ignores an enclosing
@@ -200,11 +205,11 @@ func (c *Conn) Outside(ctx context.Context) (runtime.Executor, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgxdrv.Pool{P: pool}, nil
+	return pool, nil
 }
 
 // poolFor picks the pool for this work, without regard to transactions.
-func (c *Conn) poolFor(ctx context.Context) (*pgxpool.Pool, error) {
+func (c *Conn) poolFor(ctx context.Context) (*caduceusdrv.Pool, error) {
 	environmentID, bound := EnvironmentFrom(ctx)
 	if !bound {
 		return c.main, nil
@@ -236,9 +241,16 @@ func (c *Conn) Transact(ctx context.Context, fn func(context.Context) error) (er
 	if err != nil {
 		return err
 	}
-	tx, err := pool.Begin(ctx)
+	begun, err := pool.StartTx(ctx)
 	if err != nil {
 		return fmt.Errorf("could not begin: %w", err)
+	}
+	tx, ok := begun.(caduceusdrv.Tx)
+	if !ok {
+		// The pool is storm's caduceus pool, whose transactions are always
+		// this type; anything else would have no savepoints for Attempt.
+		_ = begun.Rollback(ctx)
+		return fmt.Errorf("could not begin: the pool returned a %T", begun)
 	}
 
 	// The rollback reads the named result, which every return below assigns
@@ -246,7 +258,7 @@ func (c *Conn) Transact(ctx context.Context, fn func(context.Context) error) (er
 	// hoisted into it by hand.
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			if rollbackErr := tx.Rollback(ctx); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+			if rollbackErr := tx.Rollback(ctx); rollbackErr != nil {
 				// Logged rather than discarded: the panic is on its way up and
 				// cannot carry this, but a transaction that would not roll back
 				// is holding locks until the connection is reaped.
@@ -255,14 +267,16 @@ func (c *Conn) Transact(ctx context.Context, fn func(context.Context) error) (er
 			panic(recovered)
 		}
 		if err != nil {
-			if rollbackErr := tx.Rollback(ctx); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+			// Nil for a transaction already settled, as a failed Commit
+			// leaves it.
+			if rollbackErr := tx.Rollback(ctx); rollbackErr != nil {
 				err = errors.Join(err, rollbackErr)
 			}
 		}
 	}()
 
 	hooks := &commitHooks{}
-	if err := fn(withCommitHooks(withTx(ctx, pgxdrv.Tx{T: tx}), hooks)); err != nil {
+	if err := fn(withCommitHooks(withTx(ctx, tx), hooks)); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -311,9 +325,9 @@ func (c *Conn) Attempt(ctx context.Context, fn func(context.Context) error) (err
 	if !inTx {
 		return c.Transact(ctx, fn)
 	}
-	tx, ok := executor.(pgxdrv.Tx)
+	tx, ok := executor.(caduceusdrv.Tx)
 	if !ok {
-		// Not a pgx transaction, so there is no savepoint to take. Running fn
+		// Not a caduceus transaction, so there is no savepoint to take. Running fn
 		// directly is what Transact would do; the caller loses the ability to
 		// retry, which is better than opening a second connection alongside the
 		// transaction it is supposed to be inside.
@@ -334,19 +348,19 @@ func (c *Conn) Attempt(ctx context.Context, fn func(context.Context) error) (err
 	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			if rollbackErr := saved.Rollback(ctx); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+			if rollbackErr := saved.Rollback(ctx); rollbackErr != nil && !errors.Is(rollbackErr, caduceus.ErrTxClosed) {
 				log.Warn().Err(rollbackErr).Msg("Could not release a savepoint while panicking")
 			}
 			panic(recovered)
 		}
 		if err != nil {
-			if rollbackErr := saved.Rollback(ctx); rollbackErr != nil && !errors.Is(rollbackErr, pgx.ErrTxClosed) {
+			if rollbackErr := saved.Rollback(ctx); rollbackErr != nil && !errors.Is(rollbackErr, caduceus.ErrTxClosed) {
 				err = errors.Join(err, rollbackErr)
 			}
 		}
 	}()
 
-	err = fn(withTx(ctx, pgxdrv.Tx{T: saved}))
+	err = fn(withTx(ctx, caduceusdrv.Tx{T: saved}))
 	if err != nil {
 		return err
 	}

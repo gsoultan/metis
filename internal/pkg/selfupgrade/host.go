@@ -14,7 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/gsoultan/caduceus"
+	"github.com/gsoultan/caduceus/wire"
 
 	"github.com/gsoultan/metis/internal/pkg/releasecheck"
 )
@@ -182,7 +183,7 @@ type Postgres struct {
 
 func (p Postgres) SchemaVersion(ctx context.Context) (int64, error) {
 	var v int64
-	err := p.query(ctx, func(c *pgx.Conn) error {
+	err := p.query(ctx, func(c *caduceus.Conn) error {
 		return c.QueryRow(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&v)
 	})
 	return v, err
@@ -192,14 +193,14 @@ func (p Postgres) SchemaVersion(ctx context.Context) (int64, error) {
 // across the restart show.
 func (p Postgres) Instances(ctx context.Context) (int64, error) {
 	var n int64
-	err := p.query(ctx, func(c *pgx.Conn) error {
+	err := p.query(ctx, func(c *caduceus.Conn) error {
 		return c.QueryRow(ctx, `SELECT (SELECT COUNT(*) FROM process_instances) + (SELECT COUNT(*) FROM archived_instances)`).Scan(&n)
 	})
 	return n, err
 }
 
-func (p Postgres) query(ctx context.Context, fn func(*pgx.Conn) error) error {
-	conn, err := pgx.Connect(ctx, p.DSN)
+func (p Postgres) query(ctx context.Context, fn func(*caduceus.Conn) error) error {
+	conn, err := caduceus.Connect(ctx, p.DSN, caduceus.Options{})
 	if err != nil {
 		return fmt.Errorf("connect to the database: %w", err)
 	}
@@ -240,7 +241,7 @@ func (p Postgres) Backup(ctx context.Context, path string) (int64, error) {
 
 // libpqEnvironment is a connection string as libpq's PG* variables.
 func libpqEnvironment(dsn string) ([]string, error) {
-	cfg, err := pgx.ParseConfig(dsn)
+	cfg, err := wire.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("the database connection string does not parse: %w", err)
 	}

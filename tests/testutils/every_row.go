@@ -5,10 +5,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/gsoultan/storm/schema"
+	"github.com/gsoultan/caduceus"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
+	"github.com/gsoultan/storm/v2/schema"
 
 	"github.com/gsoultan/metis/server/repositories/db"
-	pgschema "github.com/gsoultan/storm/schema/pg"
+	pgschema "github.com/gsoultan/storm/v2/schema/pg"
 )
 
 // EveryRow is what a test's database holds: for each table of its schema, how
@@ -52,21 +54,26 @@ func TablesThatDiffer(before, after map[string]string) []string {
 	return changed
 }
 
-// Held is the schema conn's main database holds, read from the catalog: what a
-// test asks when the point is the table itself, not a row in it.
-func Held(t *testing.T, conn *db.Conn) *schema.Schema {
+// SchemaOf is the schema pool works in, read from the catalog.
+func SchemaOf(t *testing.T, pool *caduceusdrv.Pool) *schema.Schema {
 	t.Helper()
-	pool := conn.Main()
-	one, err := pool.Acquire(t.Context())
-	if err != nil {
-		t.Fatalf("borrow a connection: %v", err)
-	}
-	defer one.Release()
-	held, err := pgschema.Introspect(t.Context(), one.Conn(), db.Namespace(pool))
+	var held *schema.Schema
+	err := pool.Acquire(t.Context(), func(one *caduceus.Conn) error {
+		var err error
+		held, err = pgschema.Introspect(t.Context(), one, db.Namespace(pool))
+		return err
+	})
 	if err != nil {
 		t.Fatalf("read the schema: %v", err)
 	}
 	return held
+}
+
+// Held is the schema conn's main database holds, read from the catalog: what a
+// test asks when the point is the table itself, not a row in it.
+func Held(t *testing.T, conn *db.Conn) *schema.Schema {
+	t.Helper()
+	return SchemaOf(t, conn.Main())
 }
 
 // RowsIn counts every row of table, marked deleted or not: what a test of a

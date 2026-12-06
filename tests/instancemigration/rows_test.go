@@ -18,9 +18,8 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/subscription"
 	taskstore "github.com/gsoultan/metis/server/repositories/store/task"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/pgstat"
-	"github.com/gsoultan/storm/runtime"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
+	"github.com/gsoultan/storm/v2/pgstat"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // The rows as the tables hold them, read and written past the code under
@@ -73,7 +72,7 @@ type heldTask struct {
 // test otherwise.
 func (f *fixture) holdTask(t *testing.T, id uuid.UUID, change func(*taskstore.Mut)) heldTask {
 	t.Helper()
-	tx, err := pgxdrv.Pool{P: f.db.Main()}.StartTx(t.Context())
+	tx, err := f.db.Main().StartTx(t.Context())
 	if err != nil {
 		t.Fatalf("open the transaction that holds the task: %v", err)
 	}
