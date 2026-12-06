@@ -40,6 +40,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/participantsource"
 	"github.com/gsoultan/metis/server/repositories/store/personapikey"
 	"github.com/gsoultan/metis/server/repositories/store/persondevice"
+	"github.com/gsoultan/metis/server/repositories/store/platformassignment"
 	"github.com/gsoultan/metis/server/repositories/store/platformrole"
 	"github.com/gsoultan/metis/server/repositories/store/platformroleassignment"
 	"github.com/gsoultan/metis/server/repositories/store/platformteammember"
@@ -118,31 +119,32 @@ var FlushOrder = map[string]int{
 	"participant_sources":         39,
 	"person_api_keys":             40,
 	"person_devices":              41,
-	"platform_role_assignments":   42,
-	"platform_team":               43,
-	"process_definition_releases": 44,
-	"process_definitions":         45,
-	"process_instances":           46,
-	"service_calls":               47,
-	"tasks":                       48,
-	"user_organizations":          49,
-	"user_projects":               50,
-	"user_second_factors":         51,
-	"variable_snapshots":          52,
-	"webhook_deliveries":          53,
-	"workflow_group_memberships":  54,
-	"batch_operation_items":       55,
-	"broadcast_events":            56,
-	"compensatable_activities":    57,
-	"deployment_resources":        58,
-	"deviation_requests":          59,
-	"event_subscriptions":         60,
-	"external_tasks":              61,
-	"instance_deviations":         62,
-	"jobs":                        63,
-	"notifications":               64,
-	"outgoing_webhook_deliveries": 65,
-	"incidents":                   66,
+	"platform_assignments":        42,
+	"platform_role_assignments":   43,
+	"platform_team":               44,
+	"process_definition_releases": 45,
+	"process_definitions":         46,
+	"process_instances":           47,
+	"service_calls":               48,
+	"tasks":                       49,
+	"user_organizations":          50,
+	"user_projects":               51,
+	"user_second_factors":         52,
+	"variable_snapshots":          53,
+	"webhook_deliveries":          54,
+	"workflow_group_memberships":  55,
+	"batch_operation_items":       56,
+	"broadcast_events":            57,
+	"compensatable_activities":    58,
+	"deployment_resources":        59,
+	"deviation_requests":          60,
+	"event_subscriptions":         61,
+	"external_tasks":              62,
+	"instance_deviations":         63,
+	"jobs":                        64,
+	"notifications":               65,
+	"outgoing_webhook_deliveries": 66,
+	"incidents":                   67,
 }
 
 // NewUnit stages writes across this context and flushes them in foreign-key
@@ -7566,6 +7568,240 @@ func (p PersonDeviceWithProjectQuery) All(ctx context.Context, ex runtime.Execut
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "person_devices", "projects")
 		}
 		out[i].Project = targets[j]
+	}
+	return out, nil
+}
+
+// PlatformAssignmentWithOrganizationRow is platform_assignments with its Organization loaded.
+type PlatformAssignmentWithOrganizationRow struct {
+	platformassignment.Row
+	Organization organization.Row
+}
+
+type PlatformAssignmentWithOrganizationQuery struct {
+	q platformassignment.Query
+}
+
+// PlatformAssignmentWithOrganization starts the plan.
+func PlatformAssignmentWithOrganization() PlatformAssignmentWithOrganizationQuery {
+	return PlatformAssignmentWithOrganizationQuery{q: platformassignment.New()}
+}
+
+func (p PlatformAssignmentWithOrganizationQuery) Where(ps ...platformassignment.Pred) PlatformAssignmentWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p PlatformAssignmentWithOrganizationQuery) WhereIf(cond bool, pr platformassignment.Pred) PlatformAssignmentWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p PlatformAssignmentWithOrganizationQuery) Any(ps ...platformassignment.Pred) PlatformAssignmentWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p PlatformAssignmentWithOrganizationQuery) Not(pr platformassignment.Pred) PlatformAssignmentWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p PlatformAssignmentWithOrganizationQuery) NotAny(ps ...platformassignment.Pred) PlatformAssignmentWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p PlatformAssignmentWithOrganizationQuery) Order(ts ...platformassignment.Sort) PlatformAssignmentWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p PlatformAssignmentWithOrganizationQuery) Limit(n int64) PlatformAssignmentWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p PlatformAssignmentWithOrganizationQuery) Offset(n int64) PlatformAssignmentWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p PlatformAssignmentWithOrganizationQuery) After(r PlatformAssignmentWithOrganizationRow) PlatformAssignmentWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p PlatformAssignmentWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p PlatformAssignmentWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]PlatformAssignmentWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]PlatformAssignmentWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = PlatformAssignmentWithOrganizationRow{Row: r}
+		key := r.OrganizationID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.OrganizationID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "platform_assignments", "organizations")
+		}
+		out[i].Organization = targets[j]
+	}
+	return out, nil
+}
+
+// PlatformAssignmentWithUserRow is platform_assignments with its User loaded.
+type PlatformAssignmentWithUserRow struct {
+	platformassignment.Row
+	User user.Row
+}
+
+type PlatformAssignmentWithUserQuery struct {
+	q platformassignment.Query
+}
+
+// PlatformAssignmentWithUser starts the plan.
+func PlatformAssignmentWithUser() PlatformAssignmentWithUserQuery {
+	return PlatformAssignmentWithUserQuery{q: platformassignment.New()}
+}
+
+func (p PlatformAssignmentWithUserQuery) Where(ps ...platformassignment.Pred) PlatformAssignmentWithUserQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p PlatformAssignmentWithUserQuery) WhereIf(cond bool, pr platformassignment.Pred) PlatformAssignmentWithUserQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p PlatformAssignmentWithUserQuery) Any(ps ...platformassignment.Pred) PlatformAssignmentWithUserQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p PlatformAssignmentWithUserQuery) Not(pr platformassignment.Pred) PlatformAssignmentWithUserQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p PlatformAssignmentWithUserQuery) NotAny(ps ...platformassignment.Pred) PlatformAssignmentWithUserQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p PlatformAssignmentWithUserQuery) Order(ts ...platformassignment.Sort) PlatformAssignmentWithUserQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p PlatformAssignmentWithUserQuery) Limit(n int64) PlatformAssignmentWithUserQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p PlatformAssignmentWithUserQuery) Offset(n int64) PlatformAssignmentWithUserQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p PlatformAssignmentWithUserQuery) After(r PlatformAssignmentWithUserRow) PlatformAssignmentWithUserQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p PlatformAssignmentWithUserQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p PlatformAssignmentWithUserQuery) All(ctx context.Context, ex runtime.Executor) ([]PlatformAssignmentWithUserRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]PlatformAssignmentWithUserRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = PlatformAssignmentWithUserRow{Row: r}
+		key := r.UserID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := user.New().Unordered().
+		Where(user.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.UserID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "platform_assignments", "users")
+		}
+		out[i].User = targets[j]
 	}
 	return out, nil
 }

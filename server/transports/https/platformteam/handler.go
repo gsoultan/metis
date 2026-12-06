@@ -41,6 +41,27 @@ func RegisterHandlers(m *http.ServeMux, eps platformteam.Endpoints, options []ht
 		eps.SuspendOrganization, decodeSuspension, common.EncodeResponse, options...))
 	m.Handle("POST /api/v1/platform/organizations/{id}/reactivate", httptransport.NewServer(
 		eps.ReactivateOrganization, decodePathOrganization, common.EncodeResponse, options...))
+	m.Handle("GET /api/v1/platform/assignments", httptransport.NewServer(
+		eps.ListMyAssignments, noRequest, common.EncodeResponse, options...))
+	m.Handle("POST /api/v1/platform/organizations/{id}/assignment", httptransport.NewServer(
+		eps.AssignToOrganization, decodeAssignment, common.EncodeResponse, options...))
+	m.Handle("DELETE /api/v1/platform/organizations/{id}/assignment", httptransport.NewServer(
+		eps.EndAssignment, decodePathOrganization, common.EncodeResponse, options...))
+	m.Handle("GET /api/v1/platform/organizations/{id}/assignments", httptransport.NewServer(
+		eps.ListOrganizationAssignments, decodePathOrganization, common.EncodeResponse, options...))
+	m.Handle("GET /api/v1/organizations/platform-access", httptransport.NewServer(
+		eps.ListPlatformAccess, noRequest, common.EncodeResponse, options...))
+}
+
+// decodeAssignment reads the role, reason and days from the body and the
+// organization from the path.
+func decodeAssignment(_ context.Context, r *http.Request) (any, error) {
+	var req platformteam.AssignmentRequest
+	if err := decodeStrict(r, &req); err != nil {
+		return nil, err
+	}
+	req.OrganizationID = r.PathValue("id")
+	return req, nil
 }
 
 func decodePathOrganization(_ context.Context, r *http.Request) (any, error) {

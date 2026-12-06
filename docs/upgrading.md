@@ -239,6 +239,20 @@ Migration 54 adds `releases.imported_by` and `releases.approved_by`. A
 release imported before it has neither, and in a protected environment is
 approved by a second person before it goes live, as a new one is.
 
+## Platform assignments (migration 68)
+
+Migration 68 creates `platform_assignments`, empty: a platform team member let
+into one organization, with one role, until a time. Its foreign keys wait at
+most two seconds for their locks on `users` and `organizations`. Rows are ended,
+never deleted, so they are each organization's record of who of the team was
+let in (see *Working in an organization* in `docs/integration.md`).
+
+Nothing changes for an account on upgrade: what it was a member of, it still
+is.
+
+**Rolling back** to a release without the table leaves it in place and unread,
+and open assignments stop letting anybody in.
+
 ## Suspending organizations (migration 67)
 
 Migration 67 adds `suspended_at`, `suspended_by` and `suspension_reason` to

@@ -37,7 +37,8 @@ func (u User) HoldsRoleGlobally(role string) bool {
 }
 
 // rolesOnlyIn is what the account holds in one organization alone: granted to
-// it there, or through a group of that organization. Nothing for no
+// it there, through a group of that organization, or by a platform team
+// member's assignment to it. Nothing for no
 // organization, whatever a map built by hand might hold under the nil id.
 //
 // A group's roles never count as global, so a gate for what every
@@ -48,13 +49,17 @@ func (u User) rolesOnlyIn(organizationID uuid.UUID) []string {
 	}
 	granted := u.RolesByOrganization[organizationID]
 	fromGroups := u.GroupRolesByOrganization[organizationID]
+	assigned := u.AssignedRolesByOrganization[organizationID]
 	switch {
-	case len(fromGroups) == 0:
+	case len(fromGroups) == 0 && len(assigned) == 0:
 		return granted
-	case len(granted) == 0:
+	case len(granted) == 0 && len(assigned) == 0:
 		return fromGroups
+	case len(granted) == 0 && len(fromGroups) == 0:
+		return assigned
 	}
-	roles := make([]string, 0, len(granted)+len(fromGroups))
+	roles := make([]string, 0, len(granted)+len(fromGroups)+len(assigned))
 	roles = append(roles, granted...)
-	return append(roles, fromGroups...)
+	roles = append(roles, fromGroups...)
+	return append(roles, assigned...)
 }

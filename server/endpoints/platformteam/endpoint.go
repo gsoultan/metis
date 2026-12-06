@@ -32,7 +32,40 @@ type Endpoints struct {
 	ListPlatformOrganizations endpoint.Endpoint
 	SuspendOrganization       endpoint.Endpoint
 	ReactivateOrganization    endpoint.Endpoint
+
+	ListMyAssignments           endpoint.Endpoint
+	AssignToOrganization        endpoint.Endpoint
+	EndAssignment               endpoint.Endpoint
+	ListOrganizationAssignments endpoint.Endpoint
+	// ListPlatformAccess is for the organization's administrators: who of the
+	// team was let into their organization.
+	ListPlatformAccess endpoint.Endpoint
 }
+
+// AssignmentRequest assigns the caller to an organization.
+type AssignmentRequest struct {
+	OrganizationID string `json:"-"`
+	Role           string `json:"role"`
+	Reason         string `json:"reason"`
+	// Days is how long it lasts; 0 is the usual seven.
+	Days int `json:"days,omitempty"`
+}
+
+// AssignmentResponse is the assignment made.
+type AssignmentResponse struct {
+	entities.PlatformAssignment
+	Err error `json:"err,omitzero"`
+}
+
+func (r AssignmentResponse) Failed() error { return r.Err }
+
+// AssignmentsResponse is a list of assignments.
+type AssignmentsResponse struct {
+	Assignments []entities.PlatformAssignment `json:"assignments"`
+	Err         error                         `json:"err,omitzero"`
+}
+
+func (r AssignmentsResponse) Failed() error { return r.Err }
 
 // OrganizationRequest names one organization and, to suspend it, why.
 type OrganizationRequest struct {
@@ -137,6 +170,38 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 			}
 			return DoneResponse{Err: s.ReactivateOrganization(ctx, id)}, nil
 		},
+		ListMyAssignments: func(ctx context.Context, _ any) (any, error) {
+			return assignmentsOf(s.ListMyAssignments(ctx))
+		},
+		AssignToOrganization: func(ctx context.Context, request any) (any, error) {
+			req, ok := request.(AssignmentRequest)
+			if !ok {
+				return nil, fmt.Errorf("platformteam: expected an AssignmentRequest, got %T", request)
+			}
+			id, err := organizationID(req.OrganizationID)
+			if err != nil {
+				return AssignmentResponse{Err: err}, nil
+			}
+			made, err := s.AssignToOrganization(ctx, id, req.Role, req.Reason, req.Days)
+			return AssignmentResponse{PlatformAssignment: made, Err: err}, nil
+		},
+		EndAssignment: func(ctx context.Context, request any) (any, error) {
+			id, _, err := organizationOf(request)
+			if err != nil {
+				return DoneResponse{Err: err}, nil
+			}
+			return DoneResponse{Err: s.EndAssignment(ctx, id)}, nil
+		},
+		ListOrganizationAssignments: func(ctx context.Context, request any) (any, error) {
+			id, _, err := organizationOf(request)
+			if err != nil {
+				return AssignmentsResponse{Err: err}, nil
+			}
+			return assignmentsOf(s.ListOrganizationAssignments(ctx, id))
+		},
+		ListPlatformAccess: func(ctx context.Context, _ any) (any, error) {
+			return assignmentsOf(s.ListPlatformAccess(ctx))
+		},
 	}
 }
 
@@ -157,9 +222,24 @@ func organizationOf(request any) (uuid.UUID, string, error) {
 	if !ok {
 		return uuid.Nil, "", fmt.Errorf("platformteam: expected an OrganizationRequest, got %T", request)
 	}
-	id, err := uuid.Parse(req.OrganizationID)
+	id, err := organizationID(req.OrganizationID)
+	return id, req.Reason, err
+}
+
+func organizationID(raw string) (uuid.UUID, error) {
+	id, err := uuid.Parse(raw)
 	if err != nil || id == uuid.Nil {
-		return uuid.Nil, "", apierr.Invalidf("%q is not an organization id", req.OrganizationID)
+		return uuid.Nil, apierr.Invalidf("%q is not an organization id", raw)
 	}
-	return id, req.Reason, nil
+	return id, nil
+}
+
+func assignmentsOf(list []entities.PlatformAssignment, err error) (any, error) {
+	if err != nil {
+		return AssignmentsResponse{Err: err}, nil
+	}
+	if list == nil {
+		list = []entities.PlatformAssignment{}
+	}
+	return AssignmentsResponse{Assignments: list}, nil
 }

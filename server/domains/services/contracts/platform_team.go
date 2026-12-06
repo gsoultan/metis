@@ -59,3 +59,27 @@ type PlatformOrganizationService interface {
 	// waited is taken as it falls due.
 	ReactivateOrganization(ctx context.Context, id uuid.UUID) error
 }
+
+// PlatformAssignmentService lets a member of the platform team into one
+// organization: they belong to none, and see or change an organization's data
+// only while assigned to it, with the role they chose, for at most
+// entities.PlatformAssignmentMaxDays days. The organization's administrators
+// are told, and read who was let in.
+type PlatformAssignmentService interface {
+	// AssignToOrganization assigns the signed-in team member to the
+	// organization with the role, for days days (0 is the usual
+	// entities.PlatformAssignmentDefaultDays), saying why. It replaces an
+	// assignment to the same organization that is still open.
+	AssignToOrganization(ctx context.Context, organization uuid.UUID, role, reason string, days int) (entities.PlatformAssignment, error)
+	// EndAssignment ends the signed-in account's assignment to the
+	// organization before its time.
+	EndAssignment(ctx context.Context, organization uuid.UUID) error
+	// ListMyAssignments is the signed-in team member's open assignments.
+	ListMyAssignments(ctx context.Context) ([]entities.PlatformAssignment, error)
+	// ListOrganizationAssignments is who of the team was let into the
+	// organization, newest first. For the team.
+	ListOrganizationAssignments(ctx context.Context, organization uuid.UUID) ([]entities.PlatformAssignment, error)
+	// ListPlatformAccess is the same for the organization the request is
+	// for, for its administrators.
+	ListPlatformAccess(ctx context.Context) ([]entities.PlatformAssignment, error)
+}

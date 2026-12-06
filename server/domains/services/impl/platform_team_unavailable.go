@@ -63,3 +63,23 @@ func (unavailablePlatformTeam) SuspendOrganization(context.Context, uuid.UUID, s
 func (unavailablePlatformTeam) ReactivateOrganization(context.Context, uuid.UUID) error {
 	return errNoPlatformTeam
 }
+
+func (unavailablePlatformTeam) AssignToOrganization(context.Context, uuid.UUID, string, string, int) (entities.PlatformAssignment, error) {
+	return entities.PlatformAssignment{}, errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) EndAssignment(context.Context, uuid.UUID) error {
+	return errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) ListMyAssignments(context.Context) ([]entities.PlatformAssignment, error) {
+	return nil, errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) ListOrganizationAssignments(context.Context, uuid.UUID) ([]entities.PlatformAssignment, error) {
+	return nil, errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) ListPlatformAccess(context.Context) ([]entities.PlatformAssignment, error) {
+	return nil, errNoPlatformTeam
+}

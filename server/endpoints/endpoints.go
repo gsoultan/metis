@@ -507,6 +507,13 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	teamEndpoints.ListPlatformOrganizations = team("ListPlatformOrganizations")(teamEndpoints.ListPlatformOrganizations)
 	teamEndpoints.SuspendOrganization = team("SuspendOrganization")(teamEndpoints.SuspendOrganization)
 	teamEndpoints.ReactivateOrganization = team("ReactivateOrganization")(teamEndpoints.ReactivateOrganization)
+	teamEndpoints.ListMyAssignments = team("ListMyAssignments")(teamEndpoints.ListMyAssignments)
+	teamEndpoints.AssignToOrganization = team("AssignToOrganization")(teamEndpoints.AssignToOrganization)
+	teamEndpoints.EndAssignment = team("EndAssignment")(teamEndpoints.EndAssignment)
+	teamEndpoints.ListOrganizationAssignments = team("ListOrganizationAssignments")(teamEndpoints.ListOrganizationAssignments)
+	// Who of the team was let into an organization is its administrators'
+	// to read, in their own organization.
+	teamEndpoints.ListPlatformAccess = adminOnly("ListPlatformAccess")(teamEndpoints.ListPlatformAccess)
 
 	// Retrying or cancelling many instances at once runs the organization
 	// day to day, as resolving one incident does. The service asks again who

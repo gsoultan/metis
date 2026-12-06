@@ -637,6 +637,9 @@ func (s *userService) resolvePrincipal(ctx context.Context, userID uuid.UUID) (c
 		return cachedPrincipal{}, fmt.Errorf("could not read the account's roles: %w", err)
 	}
 	user.GroupRolesByOrganization = fromGroups
+	if err := s.withAssignments(ctx, &user); err != nil {
+		return cachedPrincipal{}, err
+	}
 	suspended, err := s.suspendedMemberships(ctx, user)
 	if err != nil {
 		return cachedPrincipal{}, err
@@ -644,6 +647,30 @@ func (s *userService) resolvePrincipal(ctx context.Context, userID uuid.UUID) (c
 	user.SuspendedOrganizations = suspended
 	s.principals.put(userID, user, mu.TokensValidFrom)
 	return cachedPrincipal{user: user, tokensValidFrom: mu.TokensValidFrom}, nil
+}
+
+// withAssignments lets a platform team member into the organizations they
+// assigned themselves to, with the role each assignment gives, while it is
+// open. One that ends stops letting them in within the few seconds a
+// principal is cached.
+func (s *userService) withAssignments(ctx context.Context, user *entities.User) error {
+	assigned, err := s.repo.PlatformAssignment().Open(ctx, user.ID, time.Now())
+	if err != nil {
+		return fmt.Errorf("could not read the account's assignments: %w", err)
+	}
+	if len(assigned) == 0 {
+		return nil
+	}
+	user.AssignedRolesByOrganization = make(map[uuid.UUID][]string, len(assigned))
+	for _, a := range assigned {
+		user.AssignedRolesByOrganization[a.OrganizationID] = []string{a.Role}
+		if !slices.ContainsFunc(user.Organizations, func(o *entities.Organization) bool {
+			return o != nil && o.ID == a.OrganizationID
+		}) {
+			user.Organizations = append(user.Organizations, &entities.Organization{ID: a.OrganizationID})
+		}
+	}
+	return nil
 }
 
 // suspendedMemberships is the account's organizations the platform team

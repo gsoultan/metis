@@ -196,6 +196,29 @@ within a few seconds: each reads the suspended organizations at most every two
 seconds, and a signed-in account's memberships at most every five. A job
 queued before migration 44 names no organization, and runs.
 
+#### Working in an organization
+
+The platform team belongs to no organization it did not join. A team member
+sees or changes one organization's data only while **assigned** to it: with
+one role, a reason, and an end, 7 days unless they choose 1 to 90. The
+organization's administrators are each sent a notification, and read who of
+the team was let in, and why, ended or not.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `POST /api/v1/platform/organizations/{id}/assignment` `{"role", "reason", "days"}` | the team | assigns the caller; `role` is one of the built-in roles; replaces an open assignment to the same organization; 400 for a suspended organization |
+| `DELETE /api/v1/platform/organizations/{id}/assignment` | the team | ends the caller's assignment early; 404 if none is open |
+| `GET /api/v1/platform/assignments` | the team | the caller's open assignments: `id`, `organization_id`, `organization_name`, `role`, `reason`, `assigned_at`, `expires_at` |
+| `GET /api/v1/platform/organizations/{id}/assignments` | the team | the organization's record, newest first, with `username` and `ended_at` |
+| `GET /api/v1/organizations/platform-access` | the organization's administrators | the same for the organization the request is for |
+
+While it is open the organization is among the account's organizations, and
+the role acts as one granted there: choose it with `X-Organization-ID` as any
+other. It ends at its time, when its holder ends it, or when the owner takes
+the holder off the team, within the few seconds a signed-in account is
+cached. An assignment never makes the account a member: an organization's
+administrators change only its own members, and the team member is not one.
+
 ### Signing in with OIDC
 
 With `OIDC_ISSUER` and `OIDC_CLIENT_ID` set, the API accepts ID tokens from
