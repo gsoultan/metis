@@ -87,3 +87,17 @@ func (unavailablePlatformTeam) ListPlatformAccess(context.Context) ([]entities.P
 func (unavailablePlatformTeam) CreateSuperAdmin(context.Context, entities.User, string) (uuid.UUID, error) {
 	return uuid.Nil, errNoPlatformTeam
 }
+
+func (unavailablePlatformTeam) CreatePlatformOrganization(context.Context, string, string,
+	entities.OrganizationAdministrator) (entities.Organization, uuid.UUID, error) {
+	return entities.Organization{}, uuid.Nil, errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) AddOrganizationAdministrator(context.Context, uuid.UUID,
+	entities.OrganizationAdministrator) (uuid.UUID, error) {
+	return uuid.Nil, errNoPlatformTeam
+}
+
+func (unavailablePlatformTeam) DeletePlatformOrganization(context.Context, uuid.UUID, string) error {
+	return errNoPlatformTeam
+}

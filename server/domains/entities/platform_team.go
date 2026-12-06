@@ -105,3 +105,17 @@ type PlatformAssignment struct {
 func (a PlatformAssignment) OpenAt(at time.Time) bool {
 	return a.EndedAt == nil && at.Before(a.ExpiresAt)
 }
+
+// OrganizationAdministrator is who the platform team makes an organization's
+// administrator: an account that exists, named by AccountID, or a new one,
+// made in the organization with Username and Password.
+type OrganizationAdministrator struct {
+	AccountID   uuid.UUID
+	Username    string
+	DisplayName string
+	Email       string
+	Password    string `json:"-"`
+}
+
+// IsNew reports whether the administrator is an account still to be made.
+func (a OrganizationAdministrator) IsNew() bool { return a.AccountID == uuid.Nil }

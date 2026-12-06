@@ -228,6 +228,26 @@ the holder off the team, within the few seconds a signed-in account is
 cached. An assignment never makes the account a member: an organization's
 administrators change only its own members, and the team member is not one.
 
+#### Running organizations from Global
+
+The team creates an organization, gives any organization an administrator and
+deletes one without joining it. The administrator is an account that exists,
+named by `account_id`, or a new one described by `username`, `password` and
+optionally `display_name` and `email`; never both. A member of the platform
+team cannot be one: it belongs to no organization, and works in one by being
+assigned to it.
+
+| Route | Who | What |
+| --- | --- | --- |
+| `POST /api/v1/platform/organizations` `{"name", "description", "administrator": {…}}` | the team | creates the organization and its first administrator in one step; `organization` and `administrator_id` come back. The caller does not join it |
+| `POST /api/v1/platform/organizations/{id}/administrators` `{…}` | the team | makes the account an administrator there: a new account is made in it, an account elsewhere joins it, a member gains the role beside its own. The organization's other administrators are sent a notification. `account_id` comes back; 404 for no such organization |
+| `DELETE /api/v1/platform/organizations/{id}` `{"confirm_name"}` | the team | deletes it, with its memberships, groups and assignments; 400 unless it is suspended, `confirm_name` is its name exactly, and it has no project left |
+
+An organization with a project is not deleted: its instances are business
+commitments and their history is kept until each project is removed, by its
+administrators while the organization runs. Accounts are kept; one left in no
+organization signs in to nothing until it is given one.
+
 ### Signing in with OIDC
 
 With `OIDC_ISSUER` and `OIDC_CLIENT_ID` set, the API accepts ID tokens from

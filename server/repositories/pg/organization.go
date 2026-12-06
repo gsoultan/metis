@@ -13,6 +13,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/models"
 	"github.com/gsoultan/metis/server/repositories/store/organization"
+	"github.com/gsoultan/metis/server/repositories/store/project"
 	"github.com/gsoultan/storm/runtime"
 )
 
@@ -292,6 +293,44 @@ func (r *organizationRepository) Reactivate(ctx context.Context, id uuid.UUID) (
 	}
 	forgetSuspensions(r.conn.conn)
 	return since.UTC(), nil
+}
+
+func (r *organizationRepository) DeleteSuspended(ctx context.Context, id uuid.UUID, name string) error {
+	ex, err := r.conn.conn.MainExecutor(ctx)
+	if err != nil {
+		return err
+	}
+	// Held until the transaction ends, so a reactivation or a rename between
+	// the checks and the delete waits for it instead of slipping past them.
+	row, found, err := organization.New().Where(organization.ID.Eq(id)).ForUpdate().One(ctx, ex)
+	if err != nil {
+		return fmt.Errorf("could not read the organization: %w", err)
+	}
+	if !found {
+		return fmt.Errorf("%w: no such organization", apierr.ErrNotFound)
+	}
+	if _, suspended := row.SuspendedAt.Get(); !suspended {
+		return apierr.Invalidf("suspend the organization before deleting it")
+	}
+	if row.Name != name {
+		return apierr.Invalidf("type the organization's name exactly as it is to delete it")
+	}
+	projects, err := project.New().Where(project.OrganizationID.Eq(id)).Count(ctx, ex)
+	if err != nil {
+		return fmt.Errorf("could not count the organization's projects: %w", err)
+	}
+	if projects > 0 {
+		return apierr.Invalidf("this organization still has %d project(s); its runs and history are kept "+
+			"until they are removed, so remove them before deleting it", projects)
+	}
+	if err := organization.Delete(ctx, ex, id); err != nil {
+		if errors.Is(err, runtime.ErrForeignKeyViolation) {
+			return apierr.Invalidf("this organization still holds data that has to be removed before deleting it")
+		}
+		return fmt.Errorf("could not delete the organization: %w", err)
+	}
+	forgetSuspensions(r.conn.conn)
+	return nil
 }
 
 func (r *organizationRepository) SuspendedIDs(ctx context.Context) ([]uuid.UUID, error) {
