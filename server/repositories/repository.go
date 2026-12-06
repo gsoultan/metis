@@ -19,6 +19,7 @@ type repository struct {
 	machine               contracts.MachineRepository
 	platformTeam          contracts.PlatformTeamRepository
 	platformAssignment    contracts.PlatformAssignmentRepository
+	platformOverview      contracts.PlatformOverviewRepository
 	simulationCase        contracts.SimulationCaseRepository
 	release               contracts.ReleaseRepository
 	batchOperation        contracts.BatchOperationRepository
@@ -85,6 +86,7 @@ func NewRepository(conn *stormdb.Conn) Repository {
 		machine:               pg.NewMachineRepository(conn),
 		platformTeam:          pg.NewPlatformTeamRepository(conn),
 		platformAssignment:    pg.NewPlatformAssignmentRepository(conn),
+		platformOverview:      pg.NewPlatformOverviewRepository(conn),
 		simulationCase:        pg.NewSimulationCaseRepository(conn),
 		release:               pg.NewReleaseRepository(conn),
 		batchOperation:        pg.NewBatchOperationRepository(conn),
@@ -149,6 +151,10 @@ func (r *repository) Machine() contracts.MachineRepository { return r.machine }
 func (r *repository) PlatformTeam() contracts.PlatformTeamRepository {
 	return r.platformTeam
 }
+func (r *repository) PlatformOverview() contracts.PlatformOverviewRepository {
+	return r.platformOverview
+}
+
 func (r *repository) PlatformAssignment() contracts.PlatformAssignmentRepository {
 	return r.platformAssignment
 }

@@ -49,6 +49,8 @@ func RegisterHandlers(m *http.ServeMux, eps platformteam.Endpoints, options []ht
 		eps.AddOrganizationAdministrator, decodeAdministrator, common.EncodeResponse, options...))
 	m.Handle("DELETE /api/v1/platform/organizations/{id}", httptransport.NewServer(
 		eps.DeletePlatformOrganization, decodeDeletion, common.EncodeResponse, options...))
+	m.Handle("GET /api/v1/platform/overview", httptransport.NewServer(
+		eps.Overview, noRequest, common.EncodeResponse, options...))
 	m.Handle("GET /api/v1/platform/assignments", httptransport.NewServer(
 		eps.ListMyAssignments, noRequest, common.EncodeResponse, options...))
 	m.Handle("POST /api/v1/platform/organizations/{id}/assignment", httptransport.NewServer(

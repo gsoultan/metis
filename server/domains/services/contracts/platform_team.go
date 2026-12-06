@@ -77,6 +77,11 @@ type PlatformOrganizationService interface {
 	// DeletePlatformOrganization deletes a suspended organization that has no
 	// project left. confirmName is its name, typed by whoever deletes it.
 	DeletePlatformOrganization(ctx context.Context, organization uuid.UUID, confirmName string) error
+
+	// PlatformOverview is the team's landing page: the servers, the
+	// databases, the background work and each organization's use, as they
+	// stand now.
+	PlatformOverview(ctx context.Context) (entities.PlatformOverview, error)
 }
 
 // PlatformAssignmentService lets a member of the platform team into one

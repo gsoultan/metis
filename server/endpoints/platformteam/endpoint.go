@@ -38,6 +38,8 @@ type Endpoints struct {
 	// administrator; the caller does not join it.
 	CreatePlatformOrganization   endpoint.Endpoint
 	AddOrganizationAdministrator endpoint.Endpoint
+	// Overview is the team's landing page.
+	Overview endpoint.Endpoint
 	// DeletePlatformOrganization deletes a suspended organization whose
 	// name the caller typed.
 	DeletePlatformOrganization endpoint.Endpoint
@@ -128,6 +130,14 @@ type DeleteOrganizationRequest struct {
 	OrganizationID string `json:"-"`
 	ConfirmName    string `json:"confirm_name"`
 }
+
+// OverviewResponse is the team's landing page.
+type OverviewResponse struct {
+	entities.PlatformOverview
+	Err error `json:"err,omitzero"`
+}
+
+func (r OverviewResponse) Failed() error { return r.Err }
 
 // AccountRequest names one account by its id.
 type AccountRequest struct {
@@ -285,6 +295,10 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 				return DoneResponse{Err: err}, nil
 			}
 			return DoneResponse{Err: s.DeletePlatformOrganization(ctx, id, req.ConfirmName)}, nil
+		},
+		Overview: func(ctx context.Context, _ any) (any, error) {
+			overview, err := s.PlatformOverview(ctx)
+			return OverviewResponse{PlatformOverview: overview, Err: err}, nil
 		},
 		ListMyAssignments: func(ctx context.Context, _ any) (any, error) {
 			return assignmentsOf(s.ListMyAssignments(ctx))
