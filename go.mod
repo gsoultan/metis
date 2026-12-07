@@ -15,7 +15,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/gsoultan/caduceus v0.2.5
 	github.com/gsoultan/panmail-sdk v0.1.2
-	github.com/gsoultan/storm/v2 v2.1.5-0.20261206181932-e012ae240b2b
+	github.com/gsoultan/storm/v2 v2.1.5
 	github.com/prometheus/client_golang v1.25.0
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/rs/zerolog v1.35.1
