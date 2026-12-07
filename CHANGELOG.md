@@ -92,6 +92,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **A restarted or upgraded machine replaces its own row on the Servers
+  page.** Each start of a process registers under a new id, so after a
+  restart or an upgrade the row of the run before stayed beside the new one,
+  shown as not heard from, for a week. On its second heartbeat a process now
+  removes the rows with its name and address that were last heard from before
+  it started. A process with the same name and address that is still running
+  has said so since, and is kept.
+
 - **A decision that matches no rule no longer leaves an earlier answer in
   place.** A process that came back to the same decision, on a send-back loop,
   and matched nothing the second time kept the first pass's outputs, and the

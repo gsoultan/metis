@@ -31,12 +31,15 @@ type machineService struct {
 	repo     repocontracts.MachineRepository
 	settings MachineSettings
 	now      func() time.Time
+	// every is how often this process says it is running:
+	// MachineHeartbeatEvery, shorter only in a test.
+	every time.Duration
 }
 
 // NewMachineService returns the Servers page's service over repo. settings
 // is what a machine added from the page is given; nil, and none is accepted.
 func NewMachineService(repo repocontracts.MachineRepository, settings MachineSettings) contracts.MachineService {
-	return &machineService{repo: repo, settings: settings, now: time.Now}
+	return &machineService{repo: repo, settings: settings, now: time.Now, every: MachineHeartbeatEvery}
 }
 
 // machineAdmin is the caller when the platform gate admitted them: which
@@ -75,9 +78,10 @@ func (s *machineService) StartMachineHeartbeat(ctx context.Context, self entitie
 		self.StartedAt = s.now()
 	}
 	go func() {
-		ticker := time.NewTicker(MachineHeartbeatEvery)
+		ticker := time.NewTicker(s.every)
 		defer ticker.Stop()
 		failing := false
+		replaced := false
 		beats := 0
 		for {
 			self.LastSeenAt = s.now()
@@ -98,6 +102,23 @@ func (s *machineService) StartMachineHeartbeat(ctx context.Context, self entitie
 				}
 				if _, err := s.repo.ForgetEndedJoins(ctx, s.now().Add(-machineJoinsKeptFor)); err != nil && ctx.Err() == nil {
 					log.Warn().Err(err).Msg("Could not remove the machine joins that ended a day ago")
+				}
+			}
+			// The run this one replaced, after a restart or an upgrade: its
+			// row would otherwise stay on the list, quiet, for a week. Not on
+			// the first beat: by the second, any other process with this name
+			// and address that is still running has said so since this one
+			// started, and is not taken for the run before.
+			if !replaced && beats > 0 && err == nil {
+				n, ferr := s.repo.ForgetReplaced(ctx, self)
+				switch {
+				case ferr == nil:
+					replaced = true
+					if n > 0 {
+						log.Info().Int64("rows", n).Msg("Removed the run of this machine that this one replaced from the Servers page")
+					}
+				case ctx.Err() == nil:
+					log.Warn().Err(ferr).Msg("Could not remove the run of this machine that this one replaced; trying again on the next beat")
 				}
 			}
 			// Asked once; the process is on its way out after that.

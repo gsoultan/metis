@@ -104,3 +104,51 @@ func TestAProcessSaysItIsRunningUntilItStops(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
+
+// A restart or an upgrade runs under a new id. The row of the run before,
+// with this machine's name and address and quiet since before this one
+// started, is removed; a running process with the same name and address, and
+// the machines with another name or address, are not.
+func TestARestartReplacesTheRowOfTheRunBefore(t *testing.T) {
+	repo := repositories.NewRepository(testutils.SetupTestDB(t)).Machine()
+	svc := serviceimpl.NewMachineService(repo, nil)
+	now := time.Now().UTC()
+
+	before := entities.Machine{ID: uuid.New(), Name: "imp-metis", Address: "127.0.0.1:8273", Role: "all", Version: "v0.2.5",
+		StartedAt: now.Add(-time.Hour), LastSeenAt: now.Add(-time.Minute)}
+	twin := entities.Machine{ID: uuid.New(), Name: "imp-metis", Address: "127.0.0.1:8273", Role: "worker", Version: "v0.2.7",
+		StartedAt: now.Add(-time.Hour), LastSeenAt: now.Add(time.Second)}
+	elsewhere := entities.Machine{ID: uuid.New(), Name: "imp-metis", Address: "127.0.0.1:9000", Role: "all", Version: "v0.2.5",
+		StartedAt: now.Add(-time.Hour), LastSeenAt: now.Add(-time.Minute)}
+	other := entities.Machine{ID: uuid.New(), Name: "web-2", Address: "127.0.0.1:8273", Role: "web", Version: "v0.2.5",
+		StartedAt: now.Add(-time.Hour), LastSeenAt: now.Add(-time.Minute)}
+	self := entities.Machine{ID: uuid.New(), Name: "imp-metis", Address: "127.0.0.1:8273", Role: "all", Version: "v0.2.7",
+		StartedAt: now, LastSeenAt: now.Add(time.Second)}
+	for _, m := range []entities.Machine{before, twin, elsewhere, other, self} {
+		if err := repo.Heartbeat(t.Context(), m); err != nil {
+			t.Fatalf("heartbeat %s: %v", m.Version, err)
+		}
+	}
+
+	n, err := repo.ForgetReplaced(t.Context(), self)
+	if err != nil {
+		t.Fatalf("forget replaced: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("want the one run before removed, removed %d", n)
+	}
+	got, err := svc.ListMachines(onTheTeam("ana"))
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	left := map[uuid.UUID]bool{}
+	for _, m := range got {
+		left[m.ID] = true
+	}
+	if left[before.ID] || !left[twin.ID] || !left[elsewhere.ID] || !left[other.ID] || !left[self.ID] {
+		t.Fatalf("want all but the run before kept; got %+v", got)
+	}
+	if n, err := repo.ForgetReplaced(t.Context(), self); err != nil || n != 0 {
+		t.Fatalf("a second pass removed %d, %v", n, err)
+	}
+}
