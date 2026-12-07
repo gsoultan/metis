@@ -91,6 +91,23 @@ func (r *machineRepository) Forget(ctx context.Context, id uuid.UUID, quietSince
 	return nil
 }
 
+func (r *machineRepository) ForgetReplaced(ctx context.Context, self entities.Machine) (int64, error) {
+	ex, err := r.conn.conn.MainExecutor(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, err := machine.New().Where(
+		machine.Name.Eq(self.Name),
+		machine.Address.Eq(self.Address),
+		machine.ID.NotEq(self.ID),
+		machine.LastSeenAt.Lt(self.StartedAt.UTC()),
+	).DeleteAll(ctx, ex)
+	if err != nil {
+		return 0, fmt.Errorf("could not forget the run this machine replaced: %w", err)
+	}
+	return n, nil
+}
+
 func (r *machineRepository) ForgetQuiet(ctx context.Context, before time.Time) (int64, error) {
 	ex, err := r.conn.conn.MainExecutor(ctx)
 	if err != nil {

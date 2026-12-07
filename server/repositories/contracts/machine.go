@@ -31,6 +31,13 @@ type MachineRepository interface {
 	// apierr.ErrNotFound when there is no such process, or it was heard from
 	// since: a running one is not forgotten.
 	Forget(ctx context.Context, id uuid.UUID, quietSince time.Time) error
+	// ForgetReplaced removes the processes that self took the place of: the
+	// ones with its name and address, other than itself, last heard from
+	// before it started. A restart or an upgrade of a machine runs under a new
+	// id, and the row of the run before stays otherwise. A process with the
+	// same name and address that is still running has said so since self
+	// started, and is left alone. Says how many.
+	ForgetReplaced(ctx context.Context, self entities.Machine) (int64, error)
 	// ForgetQuiet removes every process last heard from before then, and says
 	// how many.
 	ForgetQuiet(ctx context.Context, before time.Time) (int64, error)
