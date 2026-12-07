@@ -5,7 +5,7 @@ import (
 
 	"github.com/gsoultan/metis/server/repositories/store/group"
 	"github.com/gsoultan/metis/server/repositories/store/organization"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 
 	"github.com/gsoultan/metis/server/repositories/db"
 

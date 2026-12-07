@@ -3,7 +3,7 @@ package model
 import (
 	"time"
 
-	"github.com/gsoultan/storm"
+	"github.com/gsoultan/storm/v2"
 )
 
 // VariableSnapshot is what an instance's variables were at one moment.

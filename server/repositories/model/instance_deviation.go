@@ -3,7 +3,7 @@ package model
 import (
 	"time"
 
-	"github.com/gsoultan/storm"
+	"github.com/gsoultan/storm/v2"
 )
 
 // InstanceDeviation is one row of an instance's ledger: an act on the instance

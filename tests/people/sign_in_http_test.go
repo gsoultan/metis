@@ -96,7 +96,7 @@ func newWorld(t *testing.T) world {
 		t.Fatal(err)
 	}
 	if _, err := conn.Main().Exec(t.Context(),
-		"UPDATE workflow_users SET password_hash = $1 WHERE username = 'ada'", string(hash)); err != nil {
+		"UPDATE workflow_users SET password_hash = $1 WHERE username = 'ada'", []any{string(hash)}); err != nil {
 		t.Fatalf("set ada's password: %v", err)
 	}
 	return world{handler: handler, svc: svc, repo: repo, conn: conn, org: orgID, project: project.ID, userToken: userToken}

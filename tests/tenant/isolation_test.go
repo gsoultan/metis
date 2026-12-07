@@ -31,7 +31,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/resource"
 	"github.com/gsoultan/metis/server/repositories/store/subscription"
 	taskstore "github.com/gsoultan/metis/server/repositories/store/task"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 
 	"github.com/gsoultan/metis/internal/pkg/features"
 

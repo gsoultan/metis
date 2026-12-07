@@ -10,10 +10,12 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/go-sql-driver/mysql"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
-	_ "github.com/microsoft/go-mssqldb" // registers the sqlserver driver
+	"github.com/gsoultan/caduceus"
+	_ "github.com/gsoultan/caduceus/mssql/stdlib" // registers caduceus-sqlserver
+	"github.com/gsoultan/caduceus/mysql"
+	mysqlstdlib "github.com/gsoultan/caduceus/mysql/stdlib"
+	"github.com/gsoultan/caduceus/stdlib"
+	"github.com/gsoultan/caduceus/wire"
 
 	"github.com/gsoultan/metis/internal/pkg/envvar"
 )
@@ -21,9 +23,10 @@ import (
 // Servers a database lookup test may create databases and logins on. Each is
 // an administrator's connection to the server, not to a database.
 const (
-	// MySQLDSNEnv is a go-sql-driver DSN, e.g. root:secret@tcp(127.0.0.1:3306)/
+	// MySQLDSNEnv is a DSN in go-sql-driver's form, e.g.
+	// root:secret@tcp(127.0.0.1:3306)/
 	MySQLDSNEnv = "METIS_TEST_MYSQL_DSN"
-	// SQLServerDSNEnv is a go-mssqldb URL, e.g.
+	// SQLServerDSNEnv is a URL in go-mssqldb's form, e.g.
 	// sqlserver://sa:Secret123!@127.0.0.1:1433?encrypt=disable
 	SQLServerDSNEnv = "METIS_TEST_SQLSERVER_DSN"
 )
@@ -48,13 +51,13 @@ func PostgresLookupDatabase(t testing.TB, setup ...string) LookupDatabase {
 	if serverDSN == "" {
 		t.Skipf("set %s to run this against a live PostgreSQL instance", PostgresDSNEnv)
 	}
-	server, err := pgx.ParseConfig(serverDSN)
+	server, err := wire.ParseConfig(serverDSN)
 	if err != nil {
 		t.Fatalf("read %s: %v", PostgresDSNEnv, err)
 	}
 	name, password := "lookup_"+randomHex(t, 4), "Rd-"+randomHex(t, 12)
 
-	admin := openSQL(t, "pgx", serverDSN)
+	admin := openSQL(t, "postgres", serverDSN)
 	mustExec(t, admin, "CREATE DATABASE "+name)
 	mustExec(t, admin, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s'", name, password))
 	t.Cleanup(func() {
@@ -64,7 +67,7 @@ func PostgresLookupDatabase(t testing.TB, setup ...string) LookupDatabase {
 	})
 
 	adminDSN := postgresURL(server, server.User, server.Password, name)
-	db := openSQL(t, "pgx", adminDSN)
+	db := openSQL(t, "postgres", adminDSN)
 	for _, statement := range setup {
 		mustExec(t, db, statement)
 	}
@@ -80,7 +83,7 @@ func MySQLLookupDatabase(t testing.TB, setup ...string) LookupDatabase {
 	if serverDSN == "" {
 		t.Skipf("set %s to run this against a live MySQL instance", MySQLDSNEnv)
 	}
-	server, err := mysql.ParseDSN(serverDSN)
+	server, err := mysql.ParseConfig(serverDSN)
 	if err != nil {
 		t.Fatalf("read %s: %v", MySQLDSNEnv, err)
 	}
@@ -94,7 +97,7 @@ func MySQLLookupDatabase(t testing.TB, setup ...string) LookupDatabase {
 		dropQuietly(admin, fmt.Sprintf("DROP USER IF EXISTS '%s'@'%%'", name))
 	})
 
-	adminDSN := mysqlDSN(server, server.User, server.Passwd, name)
+	adminDSN := mysqlDSN(server, server.User, server.Password, name)
 	db := openSQL(t, "mysql", adminDSN)
 	for _, statement := range setup {
 		mustExec(t, db, statement)
@@ -133,7 +136,7 @@ func SQLServerLookupDatabase(t testing.TB, setup ...string) LookupDatabase {
 	return LookupDatabase{DSN: sqlServerDSN(t, serverDSN, name, password, name), AdminDSN: adminDSN}
 }
 
-func postgresURL(server *pgx.ConnConfig, user, password, database string) string {
+func postgresURL(server *wire.Config, user, password, database string) string {
 	sslMode := "disable"
 	if server.TLSConfig != nil {
 		sslMode = "require"
@@ -148,10 +151,10 @@ func postgresURL(server *pgx.ConnConfig, user, password, database string) string
 	return u.String()
 }
 
+// mysqlDSN is the server's DSN pointed at a database as user, in
+// go-sql-driver's form.
 func mysqlDSN(server *mysql.Config, user, password, database string) string {
-	config := server.Clone()
-	config.User, config.Passwd, config.DBName = user, password, database
-	return config.FormatDSN()
+	return fmt.Sprintf("%s:%s@%s(%s)/%s", user, password, server.Network, server.Address, database)
 }
 
 // sqlServerDSN is the server's URL pointed at a database, and at another login
@@ -173,18 +176,27 @@ func sqlServerDSN(t testing.TB, serverDSN, user, password, database string) stri
 
 func openSQL(t testing.TB, driver, dsn string) *sql.DB {
 	t.Helper()
-	if driver == "pgx" {
-		config, err := pgx.ParseConfig(dsn)
+	var db *sql.DB
+	switch driver {
+	case "postgres":
+		config, err := wire.ParseConfig(dsn)
 		if err != nil {
 			t.Fatalf("read a PostgreSQL connection string: %v", err)
 		}
-		db := stdlib.OpenDB(*config)
-		t.Cleanup(func() { _ = db.Close() })
-		return db
-	}
-	db, err := sql.Open(driver, dsn)
-	if err != nil {
-		t.Fatalf("open %s: %v", driver, err)
+		db = stdlib.OpenDB(config, caduceus.Options{})
+	case "mysql":
+		config, err := mysql.ParseConfig(dsn)
+		if err != nil {
+			t.Fatalf("read a MySQL connection string: %v", err)
+		}
+		db = sql.OpenDB(mysqlstdlib.NewConnector(config))
+	case "sqlserver":
+		var err error
+		if db, err = sql.Open("caduceus-sqlserver", dsn); err != nil {
+			t.Fatalf("open %s: %v", driver, err)
+		}
+	default:
+		t.Fatalf("no driver %q", driver)
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	return db

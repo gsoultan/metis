@@ -4,9 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/gsoultan/storm/pgstat"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
-	"github.com/jackc/pgx/v5"
+	"github.com/gsoultan/storm/v2/pgstat"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
+
+	"github.com/gsoultan/caduceus"
 )
 
 // storageProbe measures what the run left behind on disk: the database's size,
@@ -15,7 +16,7 @@ import (
 // It reads PostgreSQL's own accounting, so it counts indexes and TOAST along
 // with the rows — the size an operator pays for, not the size of the data.
 type storageProbe struct {
-	conn *pgx.Conn
+	conn *caduceus.Conn
 }
 
 // storageSchema is the schema whose tables are measured.
@@ -25,7 +26,7 @@ func openStorageProbe(ctx context.Context, dsn string) (*storageProbe, error) {
 	if dsn == "" {
 		return nil, nil
 	}
-	conn, err := pgx.Connect(ctx, dsn)
+	conn, err := caduceusdrv.Connect(ctx, dsn)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to measure storage: %w", err)
 	}
@@ -33,7 +34,7 @@ func openStorageProbe(ctx context.Context, dsn string) (*storageProbe, error) {
 }
 
 func (p *storageProbe) snapshot(ctx context.Context) (snapshot, error) {
-	ex := pgxdrv.Conn{C: p.conn}
+	ex := caduceusdrv.Conn{C: p.conn}
 	database, err := pgstat.DatabaseSize(ctx, ex)
 	if err != nil {
 		return snapshot{}, fmt.Errorf("reading the database size: %w", err)

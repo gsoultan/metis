@@ -23,13 +23,11 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/organization"
 	"github.com/gsoultan/metis/server/repositories/store/schemamigration"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm"
-	"github.com/gsoultan/storm/migrate"
-	"github.com/gsoultan/storm/runtime"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
-	"github.com/gsoultan/storm/schema"
-	pgschema "github.com/gsoultan/storm/schema/pg"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2"
+	"github.com/gsoultan/storm/v2/migrate"
+	"github.com/gsoultan/storm/v2/runtime"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
+	"github.com/gsoultan/storm/v2/schema"
 )
 
 // An empty database is created from the model and recorded as in its shape,
@@ -116,7 +114,7 @@ func TestAStepRunsOnceAndRowsSurviveIt(t *testing.T) {
 	if got := versions(t, pool); !slices.Equal(got, []int64{migrations.ConvertedVersion, step.Version}) {
 		t.Fatalf("recorded %v", got)
 	}
-	if n, err := organization.New().Where(organization.ID.Eq(kept)).Count(ctx, pgxdrv.Pool{P: pool}); err != nil || n != 1 {
+	if n, err := organization.New().Where(organization.ID.Eq(kept)).Count(ctx, pool); err != nil || n != 1 {
 		t.Fatalf("the organization written before the step: %d rows (%v), want 1", n, err)
 	}
 }
@@ -157,7 +155,7 @@ func TestAFailingStepIsRolledBackAndStopsTheRun(t *testing.T) {
 	if got := versions(t, pool); !slices.Equal(got, []int64{migrations.ConvertedVersion}) {
 		t.Errorf("recorded %v; want only the creation", got)
 	}
-	if n, err := organization.New().Where(organization.ID.Eq(written)).Count(ctx, pgxdrv.Pool{P: pool}); err != nil || n != 0 {
+	if n, err := organization.New().Where(organization.ID.Eq(written)).Count(ctx, pool); err != nil || n != 0 {
 		t.Errorf("the failed step's write: %d rows (%v), want none", n, err)
 	}
 }
@@ -170,7 +168,7 @@ func TestADatabaseOlderThanTheOldestConvertibleIsRefused(t *testing.T) {
 	if _, err := migrations.Run(ctx, pool, nil); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	ex := pgxdrv.Pool{P: pool}
+	ex := pool
 	if _, err := schemamigration.New().Where(schemamigration.Version.Eq(migrations.ConvertedVersion)).DeleteAll(ctx, ex); err != nil {
 		t.Fatalf("forget the creation: %v", err)
 	}
@@ -297,9 +295,9 @@ func TestTheShippedStepsAreTrackable(t *testing.T) {
 	}
 }
 
-func versions(t *testing.T, pool *pgxpool.Pool) []int64 {
+func versions(t *testing.T, pool *caduceusdrv.Pool) []int64 {
 	t.Helper()
-	rows, err := schemamigration.New().Order(schemamigration.Version.Asc()).All(t.Context(), pgxdrv.Pool{P: pool}, nil)
+	rows, err := schemamigration.New().Order(schemamigration.Version.Asc()).All(t.Context(), pool, nil)
 	if err != nil {
 		t.Fatalf("read the record: %v", err)
 	}
@@ -310,17 +308,9 @@ func versions(t *testing.T, pool *pgxpool.Pool) []int64 {
 	return out
 }
 
-func tables(t *testing.T, pool *pgxpool.Pool) []string {
+func tables(t *testing.T, pool *caduceusdrv.Pool) []string {
 	t.Helper()
-	conn, err := pool.Acquire(t.Context())
-	if err != nil {
-		t.Fatalf("borrow a connection: %v", err)
-	}
-	defer conn.Release()
-	live, err := pgschema.Introspect(t.Context(), conn.Conn(), db.Namespace(pool))
-	if err != nil {
-		t.Fatalf("read the schema: %v", err)
-	}
+	live := testutils.SchemaOf(t, pool)
 	names := make([]string, 0, len(live.Tables))
 	for _, table := range live.Tables {
 		names = append(names, table.Name)
@@ -329,19 +319,19 @@ func tables(t *testing.T, pool *pgxpool.Pool) []string {
 	return names
 }
 
-func insertOrganization(t *testing.T, pool *pgxpool.Pool, name string) uuid.UUID {
+func insertOrganization(t *testing.T, pool *caduceusdrv.Pool, name string) uuid.UUID {
 	t.Helper()
 	id := uuid.Must(uuid.NewV7())
 	org := organization.Create()
 	org.SetID(id)
 	org.SetName(name)
-	if _, err := org.Insert(t.Context(), pgxdrv.Pool{P: pool}); err != nil {
+	if _, err := org.Insert(t.Context(), pool); err != nil {
 		t.Fatalf("write an organization: %v", err)
 	}
 	return id
 }
 
-func driftFrom(t *testing.T, pool *pgxpool.Pool, want *schema.Schema) []string {
+func driftFrom(t *testing.T, pool *caduceusdrv.Pool, want *schema.Schema) []string {
 	t.Helper()
 	drift, err := db.ReportDrift(t.Context(), pool, want)
 	if err != nil {
@@ -358,7 +348,7 @@ func TestTheArchiveStepBringsAnOlderDatabaseToTheModel(t *testing.T) {
 	if _, err := migrations.Run(ctx, pool, nil); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DROP TABLE archived_instances`); err != nil {
+	if _, err := pool.Exec(ctx, `DROP TABLE archived_instances`, nil); err != nil {
 		t.Fatalf("make the database one from before the archive: %v", err)
 	}
 	result, err := migrations.Run(ctx, pool, migrations.Steps())

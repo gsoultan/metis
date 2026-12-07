@@ -115,9 +115,9 @@ func (a *App) migrateEnvironment(ctx context.Context, row models.EnvironmentMode
 		return err
 	}
 	defer pool.Close()
-	// Opening does not contact the server, so without this a database that is
-	// simply not there would be registered as ready and fail at the first
-	// request, instead of here, where the failure is reported and retried.
+	// Opening connects, and the ping asks again, so a database that is not
+	// there fails here, where the failure is reported and retried, and is
+	// never registered as ready to fail at the first request.
 	if err := pool.Ping(ctx); err != nil {
 		return fmt.Errorf("the database did not answer: %w", err)
 	}
@@ -200,7 +200,7 @@ func boolField(m models.EncryptedMap, key string) bool {
 	return ok && value
 }
 
-// openEnvironmentStorm opens the pgx pool the ported repositories read through.
+// openEnvironmentStorm opens the pool the ported repositories read through.
 //
 // A second pool onto the same database rather than a shared one, because the
 // two layers speak different drivers. They are opened from the same stored

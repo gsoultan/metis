@@ -13,7 +13,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/deviationrequest"
 	"github.com/gsoultan/metis/server/repositories/store/processdefinition"
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 type deviationRequestRepository struct{ conn }

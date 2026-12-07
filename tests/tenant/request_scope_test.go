@@ -7,7 +7,7 @@ import (
 	formstore "github.com/gsoultan/metis/server/repositories/store/form"
 	projectstore "github.com/gsoultan/metis/server/repositories/store/project"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 
 	"github.com/gsoultan/metis/server/repositories/db"
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"math"
 
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // everyRowBatch is how many rows a read that has to see everything takes at a

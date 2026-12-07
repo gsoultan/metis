@@ -13,9 +13,9 @@ import (
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/model"
 	"github.com/gsoultan/metis/server/repositories/pg"
-	"github.com/gsoultan/storm"
-	"github.com/gsoultan/storm/compile/pgddl"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2"
+	"github.com/gsoultan/storm/v2/compile/pgddl"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 )
 
 // fixture builds the whole path — connection, repository, service — against an
@@ -35,7 +35,7 @@ func fixture(t *testing.T) (context.Context, *impl.WorkflowUserServiceForTest, u
 	ctx := entities.WithSystemContext(context.Background())
 
 	namespace := fmt.Sprintf("imp_%s", strings.ReplaceAll(uuid.NewString()[:8], "-", ""))
-	admin, err := pgxpool.New(ctx, dsn)
+	admin, err := caduceusdrv.NewPool(ctx, dsn)
 	if err != nil {
 		t.Fatalf("admin pool: %v", err)
 	}
@@ -45,18 +45,18 @@ func fixture(t *testing.T) (context.Context, *impl.WorkflowUserServiceForTest, u
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+namespace); err != nil {
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+namespace, nil); err != nil {
 		t.Fatalf("create schema: %v", err)
 	}
 	t.Cleanup(func() {
-		cleanup, err := pgxpool.New(context.Background(), dsn)
+		cleanup, err := caduceusdrv.NewPool(context.Background(), dsn)
 		if err != nil {
 			return
 		}
 		defer cleanup.Close()
-		_, _ = cleanup.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+namespace+" CASCADE")
+		_, _ = cleanup.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+namespace+" CASCADE", nil)
 	})
-	if _, err := admin.Exec(ctx, "SET search_path TO "+namespace+"; "+pgddl.Create(schema)); err != nil {
+	if _, err := admin.Exec(ctx, "SET search_path TO "+namespace+"; "+pgddl.Create(schema), nil); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 

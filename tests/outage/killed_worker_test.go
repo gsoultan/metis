@@ -10,8 +10,8 @@ import (
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
 	"github.com/gsoultan/metis/server/repositories/store/servicecall"
-	"github.com/gsoultan/storm/pgstat"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/pgstat"
+	"github.com/gsoultan/storm/v2/runtime"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/server/domains/entities"
@@ -139,7 +139,7 @@ type killDrill struct {
 func newKillDrill(t *testing.T) *killDrill {
 	t.Helper()
 	appName := "metis-outage-" + uuid.NewString()[:8]
-	// Read by pgx when a connection is configured, so every pool the harness
+	// Read by caduceus when a connection is configured, so every pool the harness
 	// opens below carries it.
 	t.Setenv("PGAPPNAME", appName)
 	// The partner listens on loopback, which the outbound client refuses

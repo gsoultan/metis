@@ -145,7 +145,7 @@ five times when it estimates that cheaper, it takes 21–26ms, because the plan
 reads the assignee's rows by the assignee index and walks the 10,000 ids for
 each. An index on `tasks (assignee, project_id)` was tried and the generic plan
 does not use it. Two ways out, neither taken here: plan these statements with
-their values every time (pgx's describe-and-execute mode, or `plan_cache_mode`),
+their values every time (a pool that keeps no statement on the server, or `plan_cache_mode`),
 which changes how every query on the pool is planned; or give the tables a
 project owns an organization column, so the scope is one indexed equality with
 no list at all — a schema change and a backfill, in the main database and in

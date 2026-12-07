@@ -17,10 +17,9 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/processdefinition"
 	"github.com/gsoultan/metis/server/repositories/store/task"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/migrate"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
-	"github.com/gsoultan/storm/schema"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2/migrate"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
+	"github.com/gsoultan/storm/v2/schema"
 )
 
 // gormV49 is the schema the last GORM release left every database in, read
@@ -35,7 +34,7 @@ var gormV49 []byte
 // The rows it is given are written as that release wrote them, in SQL: the
 // model has no way to describe a table it does not have, and these are the
 // rows the conversion has to carry across.
-func gormDatabase(t *testing.T, rows ...string) *pgxpool.Pool {
+func gormDatabase(t *testing.T, rows ...string) *caduceusdrv.Pool {
 	t.Helper()
 	return gormDatabaseAt(t, migrations.GORMVersion, rows...)
 }
@@ -43,7 +42,7 @@ func gormDatabase(t *testing.T, rows ...string) *pgxpool.Pool {
 // gormDatabaseAt is a database GORM stopped at version: the last release's
 // tables with what the versions after it added taken away again, and a record
 // of versions 1 to version.
-func gormDatabaseAt(t *testing.T, version int64, rows ...string) *pgxpool.Pool {
+func gormDatabaseAt(t *testing.T, version int64, rows ...string) *caduceusdrv.Pool {
 	t.Helper()
 	var shape schema.Schema
 	if err := json.Unmarshal(gormV49, &shape); err != nil {
@@ -72,7 +71,7 @@ func gormDatabaseAt(t *testing.T, version int64, rows ...string) *pgxpool.Pool {
 	rows = append(rows, fmt.Sprintf(`INSERT INTO schema_migrations (version, name, applied_at, duration_ms)
 		SELECT v, 'gorm ' || v, now(), 1 FROM generate_series(1, %d) AS v`, version))
 	for _, row := range rows {
-		if _, err := pool.Exec(ctx, row); err != nil {
+		if _, err := pool.Exec(ctx, row, nil); err != nil {
 			t.Fatalf("write as GORM did: %v\n%s", err, row)
 		}
 	}
@@ -169,7 +168,7 @@ func TestAGORMDatabaseIsConvertedToTheModel(t *testing.T) {
 		t.Error("GORM's own table, which the model does not declare, was dropped")
 	}
 
-	ex := pgxdrv.Pool{P: pool}
+	ex := pool
 	org, _, err := organization.New().Where(organization.ID.Eq(uuid.MustParse(gormOrg))).One(ctx, ex)
 	if err != nil || org.Name != "" {
 		t.Errorf("the organization GORM wrote no name for reads %q (%v), want the empty name it always read", org.Name, err)

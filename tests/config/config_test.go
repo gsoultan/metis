@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gsoultan/caduceus/wire"
 	"github.com/gsoultan/metis/internal/pkg/config"
-	"github.com/jackc/pgx/v5"
 )
 
 func TestNewConfig_EncryptsConnectionString(t *testing.T) {
@@ -250,7 +250,7 @@ func TestLoad_AcceptsAnEmptyFile(t *testing.T) {
 // Every case below was silently wrong. The DSN was assembled by interpolating
 // values into libpq's keyword/value grammar, which skips whitespace between
 // `=` and the value — so an empty password emitted `password= dbname=metis`,
-// and pgx read the password as `dbname=metis`, leaving the database unset.
+// and the driver read the password as `dbname=metis`, leaving the database unset.
 // libpq then connects to a database named after the user. Setup migrated and
 // seeded that database, reported success, and encrypted the same DSN into
 // config.yaml, so every boot afterwards went there too. Nothing errors at any
@@ -259,7 +259,7 @@ func TestLoad_AcceptsAnEmptyFile(t *testing.T) {
 // The wizard does not require a database password (Setup.tsx validates host,
 // port, username and database name), so a blank field was enough.
 //
-// Asserting through pgx rather than on the string: what matters is not how the
+// Asserting through the driver's parser rather than on the string: what matters is not how the
 // DSN looks, it is which database the driver resolves out of it.
 func TestBuildConnectionStringReachesTheNamedDatabase(t *testing.T) {
 	for _, password := range []string{
@@ -277,7 +277,7 @@ func TestBuildConnectionStringReachesTheNamedDatabase(t *testing.T) {
 				Password: password, DBName: "metis_prod",
 			})
 
-			cfg, err := pgx.ParseConfig(dsn)
+			cfg, err := wire.ParseConfig(dsn)
 			if err != nil {
 				t.Fatalf("the connection string does not parse: %v", err)
 			}
@@ -296,7 +296,7 @@ func TestBuildConnectionStringReachesTheNamedDatabase(t *testing.T) {
 			// The URL form is the other half: the two drivers take different
 			// formats, and the whole point of one conversion is that both
 			// reach the same database.
-			u, err := pgx.ParseConfig(config.PostgresURL(dsn))
+			u, err := wire.ParseConfig(config.PostgresURL(dsn))
 			if err != nil {
 				t.Fatalf("the URL form does not parse: %v", err)
 			}

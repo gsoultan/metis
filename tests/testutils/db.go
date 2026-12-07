@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/gsoultan/caduceus"
 	"github.com/gsoultan/metis/internal/pkg/crypto"
 	"github.com/gsoultan/metis/internal/pkg/envvar"
 	"github.com/gsoultan/metis/server/repositories/db"
-	"github.com/jackc/pgx/v5"
 )
 
 // testEncryptionPassphrase is the at-rest key used by every test database.
@@ -91,7 +91,7 @@ func setupTestSchema(t *testing.T, maxConns int) *db.Conn {
 func createSchema(t *testing.T, dsn, namespace string) {
 	t.Helper()
 	ctx := context.Background()
-	admin, err := pgx.Connect(ctx, serverURL(dsn))
+	admin, err := caduceus.Connect(ctx, serverURL(dsn), caduceus.Options{})
 	if err != nil {
 		t.Fatalf("open PostgreSQL: %v", err)
 	}
@@ -111,7 +111,7 @@ func serverURL(dsn string) string {
 }
 
 // stormDSN turns the key/value DSN the suite is configured with into the URL
-// form pgx wants, carrying the schema across.
+// form the driver reads, carrying the schema across.
 func stormDSN(dsn, namespace string) string {
 	fields := map[string]string{}
 	for _, pair := range strings.Fields(dsn) {

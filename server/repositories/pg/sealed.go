@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/gsoultan/metis/internal/pkg/crypto"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // Process variables are encrypted at rest — on the instance and on the task —

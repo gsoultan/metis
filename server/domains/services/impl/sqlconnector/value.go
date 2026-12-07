@@ -3,11 +3,11 @@ package sqlconnector
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	mssql "github.com/microsoft/go-mssqldb"
 )
 
 // maxExactDecimalDigits is how many significant digits a float64 carries
@@ -62,7 +62,7 @@ func timeText(databaseType string, v time.Time) string {
 	return v.Format(time.RFC3339Nano)
 }
 
-// textValue reads a column the driver handed over as a string. pgx hands over
+// textValue reads a column the driver handed over as a string. database/sql drivers hand over
 // NUMERIC this way, and a decision comparing credit_limit > 1000 has to be
 // comparing numbers.
 func textValue(databaseType, text string) any {
@@ -84,11 +84,10 @@ func bytesValue(databaseType string, b []byte) any {
 	case "UNIQUEIDENTIFIER":
 		// SQL Server stores the first three groups byte-swapped; read as text
 		// they would not match the id anybody else sees.
-		var id mssql.UniqueIdentifier
-		if err := id.Scan(b); err != nil {
-			return strings.ToUpper(string(b))
+		if id, ok := uniqueIdentifier(b); ok {
+			return id
 		}
-		return id.String()
+		return strings.ToUpper(string(b))
 	case "BYTEA", "BLOB", "TINYBLOB", "MEDIUMBLOB", "LONGBLOB", "BINARY", "VARBINARY", "IMAGE":
 		return base64.StdEncoding.EncodeToString(b)
 	}
@@ -121,4 +120,19 @@ func decimalValue(text string) any {
 func significantDigits(text string) int {
 	integer, fraction, _ := strings.Cut(strings.TrimLeft(text, "+-"), ".")
 	return len(strings.TrimLeft(integer+strings.TrimRight(fraction, "0"), "0"))
+}
+
+// uniqueIdentifier is SQL Server's uniqueidentifier, which arrives in its wire
+// order, as text: the first three groups are little-endian on the wire and
+// read big-endian, the way SQL Server itself prints the value.
+func uniqueIdentifier(b []byte) (string, bool) {
+	if len(b) != 16 {
+		return "", false
+	}
+	var id [16]byte
+	copy(id[:], b)
+	slices.Reverse(id[0:4])
+	slices.Reverse(id[4:6])
+	slices.Reverse(id[6:8])
+	return fmt.Sprintf("%X-%X-%X-%X-%X", id[0:4], id[4:6], id[6:8], id[8:10], id[10:]), true
 }

@@ -7,11 +7,11 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/gsoultan/caduceus"
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/migrations"
-	"github.com/gsoultan/storm/migrate"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2/migrate"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 )
 
 // schemaReplay is what the migration runner did to an empty schema, learned
@@ -49,7 +49,7 @@ type migrationRecord struct {
 
 // buildSchema brings the empty schema pool works in to the model: through the
 // runner for the first test of a process, by replay for every one after it.
-func buildSchema(t *testing.T, pool *pgxpool.Pool) {
+func buildSchema(t *testing.T, pool *caduceusdrv.Pool) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -75,7 +75,7 @@ func buildSchema(t *testing.T, pool *pgxpool.Pool) {
 
 // learnSchema plans the empty schema, then has the runner create it, and keeps
 // the plan and what the runner recorded. The caller holds schemaReplay.
-func learnSchema(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+func learnSchema(t *testing.T, ctx context.Context, pool *caduceusdrv.Pool) {
 	t.Helper()
 	ddl, err := planEmptySchema(ctx, pool)
 	if err != nil {
@@ -99,7 +99,7 @@ func learnSchema(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 // planEmptySchema is the plan storm makes for the model against the schema
 // pool works in, which is still empty: the plan migrate.Auto applies, with
 // the options the runner gives it. Empty when the plan cannot be replayed.
-func planEmptySchema(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+func planEmptySchema(ctx context.Context, pool *caduceusdrv.Pool) (string, error) {
 	plan, err := planFor(ctx, pool)
 	if err != nil {
 		return "", err
@@ -115,39 +115,46 @@ func planEmptySchema(ctx context.Context, pool *pgxpool.Pool) (string, error) {
 }
 
 // planFor diffs the schema pool works in against the model.
-func planFor(ctx context.Context, pool *pgxpool.Pool) (migrate.Plan, error) {
+func planFor(ctx context.Context, pool *caduceusdrv.Pool) (migrate.Plan, error) {
 	want, err := migrations.Target()
 	if err != nil {
 		return migrate.Plan{}, err
 	}
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return migrate.Plan{}, err
-	}
-	defer conn.Release()
-	return migrate.ForWith(ctx, conn.Conn(), db.Namespace(pool), want, migrate.Options{DeclaredOnly: true})
+	var plan migrate.Plan
+	err = pool.Acquire(ctx, func(conn *caduceus.Conn) error {
+		var err error
+		plan, err = migrate.ForWith(ctx, conn, db.Namespace(pool), want, migrate.Options{DeclaredOnly: true})
+		return err
+	})
+	return plan, err
 }
 
 // replaySchema applies the plan and the runner's records in one transaction.
-func replaySchema(t *testing.T, ctx context.Context, pool *pgxpool.Pool, ddl string, records []migrationRecord) {
+func replaySchema(t *testing.T, ctx context.Context, pool *caduceusdrv.Pool, ddl string, records []migrationRecord) {
 	t.Helper()
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT set_config('search_path', $1, true)", db.Namespace(pool)); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, ddl); err != nil {
-			return fmt.Errorf("apply the plan: %w", err)
-		}
-		return insertMigrationRecords(ctx, tx, records)
+	err := pool.Acquire(ctx, func(conn *caduceus.Conn) error {
+		return caduceus.BeginFunc(ctx, conn, func(tx *caduceus.Tx) error {
+			return replayIn(ctx, tx, db.Namespace(pool), ddl, records)
+		})
 	})
 	if err != nil {
 		t.Fatalf("replay the schema: %v", err)
 	}
 }
 
+func replayIn(ctx context.Context, tx *caduceus.Tx, namespace, ddl string, records []migrationRecord) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('search_path', $1, true)", namespace); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, ddl); err != nil {
+		return fmt.Errorf("apply the plan: %w", err)
+	}
+	return insertMigrationRecords(ctx, tx, records)
+}
+
 // requireModelShape fails the test unless storm finds the schema already
 // matching the model, which is what the runner leaves behind.
-func requireModelShape(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+func requireModelShape(t *testing.T, ctx context.Context, pool *caduceusdrv.Pool) {
 	t.Helper()
 	plan, err := planFor(ctx, pool)
 	if err != nil {
@@ -159,19 +166,23 @@ func requireModelShape(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	}
 }
 
-func readMigrationRecords(ctx context.Context, pool *pgxpool.Pool) ([]migrationRecord, error) {
-	rows, err := pool.Query(ctx, `SELECT "version", "name", "duration_ms" FROM "schema_migrations" ORDER BY "version"`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (migrationRecord, error) {
-		var record migrationRecord
-		err := row.Scan(&record.version, &record.name, &record.durationMs)
-		return record, err
+func readMigrationRecords(ctx context.Context, pool *caduceusdrv.Pool) (records []migrationRecord, err error) {
+	err = pool.Acquire(ctx, func(conn *caduceus.Conn) error {
+		rows, err := conn.Query(ctx, `SELECT "version", "name", "duration_ms" FROM "schema_migrations" ORDER BY "version"`)
+		if err != nil {
+			return err
+		}
+		records, err = caduceus.CollectRows(rows, func(row caduceus.CollectableRow) (migrationRecord, error) {
+			var record migrationRecord
+			err := row.Scan(&record.version, &record.name, &record.durationMs)
+			return record, err
+		})
+		return err
 	})
+	return records, err
 }
 
-func insertMigrationRecords(ctx context.Context, tx pgx.Tx, records []migrationRecord) error {
+func insertMigrationRecords(ctx context.Context, tx *caduceus.Tx, records []migrationRecord) error {
 	for _, record := range records {
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO "schema_migrations" ("version", "name", "applied_at", "duration_ms") VALUES ($1, $2, now(), $3)`,

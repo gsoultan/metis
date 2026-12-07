@@ -107,7 +107,7 @@ func TestAnUnreadableConnectionStringIsNotRepeated(t *testing.T) {
 		d   dialect
 		dsn string
 	}{
-		"postgres":  {postgresDialect{}, "postgres://svc:hunter2@[bad"},
+		"postgres":  {postgresDialect{}, "postgres://svc:hunter2@db:notaport/crm"},
 		"mysql":     {mysqlDialect{}, "svc:hunter2@tcp(db:3306"},
 		"sqlserver": {sqlServerDialect{}, "sqlserver://svc:hunter2@db:notaport"},
 	} {

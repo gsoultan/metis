@@ -15,7 +15,7 @@ import (
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
 	"github.com/gsoultan/metis/tests/testutils"
-	stormruntime "github.com/gsoultan/storm/runtime"
+	stormruntime "github.com/gsoultan/storm/v2/runtime"
 )
 
 // What the migrate route answers, read off the wire: its statuses, the shape

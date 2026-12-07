@@ -13,7 +13,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/models"
 	"github.com/gsoultan/metis/server/repositories/store/webhook"
 	"github.com/gsoultan/metis/server/repositories/store/webhookdelivery"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 type webhookRepository struct{ conn }

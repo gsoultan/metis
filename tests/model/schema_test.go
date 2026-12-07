@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/gsoultan/metis/server/repositories/model"
-	"github.com/gsoultan/storm"
-	"github.com/gsoultan/storm/compile/pgddl"
+	"github.com/gsoultan/storm/v2"
+	"github.com/gsoultan/storm/v2/compile/pgddl"
 )
 
 // The real model layer builds, and its DDL is what we expect.

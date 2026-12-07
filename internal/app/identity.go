@@ -7,8 +7,9 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/gsoultan/caduceus"
+	"github.com/gsoultan/caduceus/stdlib"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 	"github.com/rs/zerolog/log"
 
 	"github.com/gsoultan/metis/internal/pkg/apierr"
@@ -70,11 +71,11 @@ func (a *App) closeIdentity() {
 
 // openIdentityDB opens a database/sql pool of its own on the main database,
 // with the connection settings the engine's pool was opened with.
-func openIdentityDB(main *pgxpool.Pool) (*sql.DB, error) {
+func openIdentityDB(main *caduceusdrv.Pool) (*sql.DB, error) {
 	if main == nil {
 		return nil, errors.New("the database is not open")
 	}
-	db := stdlib.OpenDB(*main.Config().ConnConfig.Copy())
+	db := stdlib.OpenDB(main.Config(), caduceus.Options{})
 	db.SetMaxOpenConns(identityPoolSize)
 	db.SetMaxIdleConns(identityPoolSize / 2)
 	return db, nil

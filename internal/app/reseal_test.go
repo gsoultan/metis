@@ -46,7 +46,7 @@ func TestResealMovesEverySealedValueOntoTheNewKey(t *testing.T) {
 	// stored in. Written in SQL because no model could declare it.
 	exec := func(stmt string, args ...any) {
 		t.Helper()
-		if _, err := conn.Main().Exec(ctx, stmt, args...); err != nil {
+		if _, err := conn.Main().Exec(ctx, stmt, args); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
 		}
 	}

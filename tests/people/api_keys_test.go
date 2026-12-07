@@ -76,7 +76,7 @@ func TestAPersonsSystemsWorkTheirTasksWithKeysOfTheirOwn(t *testing.T) {
 	}
 
 	// Deactivating ada stops every key she has.
-	if _, err := w.conn.Main().Exec(t.Context(), "UPDATE workflow_users SET active = false WHERE id = $1", w.personID(t, "ada")); err != nil {
+	if _, err := w.conn.Main().Exec(t.Context(), "UPDATE workflow_users SET active = false WHERE id = $1", []any{w.personID(t, "ada")}); err != nil {
 		t.Fatal(err)
 	}
 	if code, body := w.do(t, http.MethodGet, "/api/v1/people/tasks", portalKey, nil); code != http.StatusUnauthorized {

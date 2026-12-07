@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/gsoultan/caduceus"
+	"github.com/gsoultan/caduceus/stdlib"
+	"github.com/gsoultan/caduceus/wire"
 )
 
 // postgresDialect reads PostgreSQL.
@@ -15,37 +16,53 @@ type postgresDialect struct{}
 
 func (postgresDialect) label() string { return "PostgreSQL" }
 
-// open forces the extended protocol, which runs exactly one statement per
-// query. The simple protocol — which a connection string can ask for with
-// default_query_exec_mode=simple_protocol — would run "SELECT 1; DELETE ..." as
-// two. describe_exec rather than the cached default, so a pooler in transaction
-// mode, which is why somebody asks for the simple protocol, still works.
+// open runs every query over the extended protocol, which runs exactly one
+// statement per query: caduceus sends a query that way whatever the
+// connection string says, so "SELECT 1; DELETE ..." is refused by the server
+// rather than run as two. No statement is kept on the server between
+// queries, so a pooler in transaction mode still works.
 //
 // Every transaction on these connections is read-only by default as well as
 // being begun read-only, so the protection does not rest on one statement.
 func (postgresDialect) open(dsn string, hosts hostPolicy) (*sql.DB, error) {
-	config, err := pgx.ParseConfig(dsn)
+	config, err := wire.ParseConfig(dsn)
 	if err != nil {
 		return nil, errUnreadableConnection
 	}
-	// A connection string can name fallback hosts, tried when the first is
-	// down; each is somewhere this connection may go.
-	reached := []string{config.Host}
-	for _, fallback := range config.Fallbacks {
-		reached = append(reached, fallback.Host)
-	}
-	if err := hosts.permit(reached...); err != nil {
+	if err := permitPostgres(config, hosts); err != nil {
 		return nil, err
 	}
 	hardenPostgres(config)
-	return stdlib.OpenDB(*config), nil
+	return stdlib.OpenDB(config, postgresOptions), nil
+}
+
+// postgresOptions keeps no prepared statement on the server: what a pooler
+// in transaction mode needs, and a lookup's queries are not hot enough to
+// miss the cache.
+var postgresOptions = caduceus.Options{StatementCacheCapacity: -1}
+
+// permitPostgres holds every address the connection may dial to the host
+// policy: the host, the address hostaddr gives for it, which is what is
+// dialled when it is set, and each fallback's.
+func permitPostgres(config *wire.Config, hosts hostPolicy) error {
+	reached := []string{config.Host}
+	if config.HostAddr != "" {
+		reached = append(reached, config.HostAddr)
+	}
+	for _, fallback := range config.Fallbacks {
+		reached = append(reached, fallback.Host)
+		if fallback.HostAddr != "" {
+			reached = append(reached, fallback.HostAddr)
+		}
+	}
+	return hosts.permit(reached...)
 }
 
 // hardenPostgres forces what open's note describes, whatever the connection
 // string asked for.
-func hardenPostgres(config *pgx.ConnConfig) {
-	if config.DefaultQueryExecMode == pgx.QueryExecModeSimpleProtocol {
-		config.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+func hardenPostgres(config *wire.Config) {
+	if config.RuntimeParams == nil {
+		config.RuntimeParams = map[string]string{}
 	}
 	config.RuntimeParams["default_transaction_read_only"] = "on"
 	if config.RuntimeParams["application_name"] == "" {

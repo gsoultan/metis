@@ -15,7 +15,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroup"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroupmembership"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 type workflowUserRepository struct {

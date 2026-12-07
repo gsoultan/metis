@@ -47,7 +47,7 @@ func TestARemovedParticipantIsReinstatedRatherThanDuplicated(t *testing.T) {
 	// declaration are what make the behaviour safe when it does, and that is
 	// what this asserts.
 	if _, err := conn.Main().Exec(ctx,
-		"UPDATE workflow_users SET deleted_at = now() WHERE id = $1", ada.ID); err != nil {
+		"UPDATE workflow_users SET deleted_at = now() WHERE id = $1", []any{ada.ID}); err != nil {
 		t.Fatalf("mark the participant removed: %v", err)
 	}
 	if _, err := directory.GetByUsername(ctx, projectID, "ada"); err == nil {
@@ -95,7 +95,7 @@ func TestARemovedParticipantsUsernameIsNotFreeForSomebodyElse(t *testing.T) {
 		t.Fatalf("read back: %v", err)
 	}
 	if _, err := conn.Main().Exec(ctx,
-		"UPDATE workflow_users SET deleted_at = now() WHERE id = $1", ada.ID); err != nil {
+		"UPDATE workflow_users SET deleted_at = now() WHERE id = $1", []any{ada.ID}); err != nil {
 		t.Fatalf("mark removed: %v", err)
 	}
 
@@ -103,7 +103,7 @@ func TestARemovedParticipantsUsernameIsNotFreeForSomebodyElse(t *testing.T) {
 	// reinstate it — which is right, and not what is being tested here. This is
 	// the database being asked directly whether the name is free.
 	_, err = conn.Main().Exec(ctx,
-		"INSERT INTO workflow_users (project_id, username, active) VALUES ($1, 'ada', true)", projectID)
+		"INSERT INTO workflow_users (project_id, username, active) VALUES ($1, 'ada', true)", []any{projectID})
 	if err == nil {
 		t.Fatal("a second row claimed a removed participant's username; their history would be split between two ids")
 	}

@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-sql-driver/mysql"
-
 	servicecontracts "github.com/gsoultan/metis/server/domains/services/contracts"
 	"github.com/gsoultan/metis/tests/testutils"
 )
@@ -72,12 +70,7 @@ func TestMySQLRefusesAWriteEvenPastTheStatementCheck(t *testing.T) {
 
 func TestMySQLRunsOneStatementEvenWhenAskedForMore(t *testing.T) {
 	target := testutils.MySQLLookupDatabase(t, mysqlCustomers...)
-	asked, err := mysql.ParseDSN(target.AdminDSN)
-	if err != nil {
-		t.Fatal(err)
-	}
-	asked.MultiStatements = true
-	conn, db := openForTest(t, mysqlConfig(asked.FormatDSN()))
+	conn, db := openForTest(t, mysqlConfig(target.AdminDSN+"?multiStatements=true"))
 	if _, err := lookup(testContext(t), db, conn, "SELECT 1; DELETE FROM customers", nil); err == nil {
 		t.Fatal("two statements ran as one query")
 	}
@@ -117,7 +110,7 @@ func openForTest(t *testing.T, config map[string]any) (connection, *sql.DB) {
 
 func assertMySQLCustomerCount(t *testing.T, adminDSN string, want int) {
 	t.Helper()
-	db, err := sql.Open("mysql", adminDSN)
+	db, err := mysqlDialect{}.open(adminDSN, hostPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}

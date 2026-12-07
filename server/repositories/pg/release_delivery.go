@@ -12,7 +12,7 @@ import (
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/repositories/store/releasedelivery"
 	"github.com/gsoultan/metis/server/repositories/store/serverconnection"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // maxReleaseDeliveries bounds the deliveries read at once: a project's recent

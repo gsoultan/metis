@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/gsoultan/caduceus"
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/model"
-	"github.com/gsoultan/storm"
-	"github.com/gsoultan/storm/compile/pgddl"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2"
+	"github.com/gsoultan/storm/v2/compile/pgddl"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 )
 
 // TestAFreshSchemaHasNoDrift is the round trip: model → DDL → introspect →
@@ -34,27 +35,27 @@ func TestAFreshSchemaHasNoDrift(t *testing.T) {
 	}
 
 	namespace := fmt.Sprintf("drift_%s", strings.ReplaceAll(uuid.NewString()[:8], "-", ""))
-	admin, err := pgxpool.New(ctx, dsn)
+	admin, err := caduceus.Connect(ctx, dsn, caduceus.Options{})
 	if err != nil {
 		t.Fatalf("admin pool: %v", err)
 	}
-	defer admin.Close()
+	defer func() { _ = admin.Close(context.Background()) }()
 	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+namespace); err != nil {
 		t.Fatalf("create schema: %v", err)
 	}
 	t.Cleanup(func() {
-		cleanup, err := pgxpool.New(context.Background(), dsn)
+		cleanup, err := caduceus.Connect(context.Background(), dsn, caduceus.Options{})
 		if err != nil {
 			return
 		}
-		defer cleanup.Close()
+		defer func() { _ = cleanup.Close(context.Background()) }()
 		_, _ = cleanup.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+namespace+" CASCADE")
 	})
 	if _, err := admin.Exec(ctx, "SET search_path TO "+namespace+"; "+pgddl.Create(want)); err != nil {
 		t.Fatalf("apply the model's own DDL: %v", err)
 	}
 
-	scoped, err := pgxpool.New(ctx, dsn+"&search_path="+namespace)
+	scoped, err := caduceusdrv.NewPool(ctx, dsn+"&search_path="+namespace)
 	if err != nil {
 		t.Fatalf("scoped pool: %v", err)
 	}
@@ -85,20 +86,20 @@ func TestAChangedKeyIsReported(t *testing.T) {
 	}
 
 	namespace := fmt.Sprintf("drift_%s", strings.ReplaceAll(uuid.NewString()[:8], "-", ""))
-	admin, err := pgxpool.New(ctx, dsn)
+	admin, err := caduceus.Connect(ctx, dsn, caduceus.Options{})
 	if err != nil {
 		t.Fatalf("admin pool: %v", err)
 	}
-	defer admin.Close()
+	defer func() { _ = admin.Close(context.Background()) }()
 	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+namespace); err != nil {
 		t.Fatalf("create schema: %v", err)
 	}
 	t.Cleanup(func() {
-		cleanup, err := pgxpool.New(context.Background(), dsn)
+		cleanup, err := caduceus.Connect(context.Background(), dsn, caduceus.Options{})
 		if err != nil {
 			return
 		}
-		defer cleanup.Close()
+		defer func() { _ = cleanup.Close(context.Background()) }()
 		_, _ = cleanup.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+namespace+" CASCADE")
 	})
 	if _, err := admin.Exec(ctx, "SET search_path TO "+namespace+"; "+pgddl.Create(want)); err != nil {
@@ -114,7 +115,7 @@ func TestAChangedKeyIsReported(t *testing.T) {
 		t.Fatalf("age the schema: %v", err)
 	}
 
-	scoped, err := pgxpool.New(ctx, dsn+"&search_path="+namespace)
+	scoped, err := caduceusdrv.NewPool(ctx, dsn+"&search_path="+namespace)
 	if err != nil {
 		t.Fatalf("scoped pool: %v", err)
 	}

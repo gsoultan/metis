@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/server/repositories/models"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // TestATaskWrittenWithoutAPriorityIsStillReadable is the regression for the

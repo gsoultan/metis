@@ -15,8 +15,8 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/processdefinition"
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/pgstat"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/pgstat"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // The rows as the tables hold them, read and written past the code under

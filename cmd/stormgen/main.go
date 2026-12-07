@@ -22,7 +22,7 @@ import (
 	"os"
 
 	"github.com/gsoultan/metis/server/repositories/model"
-	"github.com/gsoultan/storm/tool"
+	"github.com/gsoultan/storm/v2/tool"
 )
 
 const outputDir = "server/repositories/store"

@@ -5,17 +5,19 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gsoultan/storm/migrate"
-	"github.com/gsoultan/storm/schema"
-	pgschema "github.com/gsoultan/storm/schema/pg"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2/migrate"
+	"github.com/gsoultan/storm/v2/schema"
+	pgschema "github.com/gsoultan/storm/v2/schema/pg"
+
+	"github.com/gsoultan/caduceus"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 )
 
 // Namespace is the schema a pool's connections work in: the first entry of
 // the search_path its connection string sets, or public. The test harnesses
 // give each run its own, and two of them must not see each other's tables.
-func Namespace(pool *pgxpool.Pool) string {
-	path := pool.Config().ConnConfig.RuntimeParams["search_path"]
+func Namespace(pool *caduceusdrv.Pool) string {
+	path := pool.Config().RuntimeParams["search_path"]
 	first, _, _ := strings.Cut(path, ",")
 	if first = strings.Trim(strings.TrimSpace(first), `"`); first != "" {
 		return first
@@ -37,17 +39,16 @@ func Namespace(pool *pgxpool.Pool) string {
 // lose data.
 //
 // Reads only the tables in want.
-func ReportDrift(ctx context.Context, pool *pgxpool.Pool, want *schema.Schema) ([]string, error) {
+func ReportDrift(ctx context.Context, pool *caduceusdrv.Pool, want *schema.Schema) ([]string, error) {
 	if pool == nil || want == nil {
 		return nil, nil
 	}
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("could not borrow a connection to check the schema: %w", err)
-	}
-	defer conn.Release()
-
-	live, err := pgschema.Introspect(ctx, conn.Conn(), Namespace(pool))
+	var live *schema.Schema
+	err := pool.Acquire(ctx, func(conn *caduceus.Conn) error {
+		var err error
+		live, err = pgschema.Introspect(ctx, conn, Namespace(pool))
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("could not read the live schema: %w", err)
 	}

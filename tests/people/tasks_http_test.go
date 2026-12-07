@@ -106,7 +106,7 @@ func TestAPersonWorksTheirTasksThroughTheirOwnRoutes(t *testing.T) {
 		t.Fatalf("seed the approvers: %v", err)
 	}
 	if _, err := w.conn.Main().Exec(t.Context(),
-		"INSERT INTO workflow_group_memberships (workflow_group_id, workflow_user_id) VALUES ($1, $2)", groupID, adaID); err != nil {
+		"INSERT INTO workflow_group_memberships (workflow_group_id, workflow_user_id) VALUES ($1, $2)", []any{groupID, adaID}); err != nil {
 		t.Fatalf("put ada in the approvers: %v", err)
 	}
 

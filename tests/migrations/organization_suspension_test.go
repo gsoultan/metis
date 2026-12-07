@@ -8,7 +8,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/migrations"
 	"github.com/gsoultan/metis/server/repositories/model"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm"
+	"github.com/gsoultan/storm/v2"
 )
 
 // A database made before organizations could be suspended is given the
@@ -22,7 +22,7 @@ func TestTheSuspensionStepBringsAnOlderDatabaseToTheModel(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `DROP INDEX ix_organizations_suspended;
 ALTER TABLE organizations DROP COLUMN suspended_at, DROP COLUMN suspended_by, DROP COLUMN suspension_reason;
-INSERT INTO organizations (name) VALUES ('Acme')`); err != nil {
+INSERT INTO organizations (name) VALUES ('Acme')`, nil); err != nil {
 		t.Fatalf("make the database one from before suspension: %v", err)
 	}
 	result, err := migrations.Run(ctx, pool, migrations.Steps())

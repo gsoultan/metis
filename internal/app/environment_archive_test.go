@@ -14,7 +14,6 @@ import (
 	"github.com/gsoultan/metis/server/repositories/models"
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
 )
 
 // Production run as an environment is archived as production run as an
@@ -56,7 +55,7 @@ func TestAnEnvironmentArchivesItsOwnFinishedInstances(t *testing.T) {
 	}
 	old := processinstance.MutateKey(instanceID)
 	old.SetUpdatedAt(time.Now().Add(-200 * 24 * time.Hour))
-	if err := old.Update(inEnv, pgxdrv.Pool{P: envDB.Main()}); err != nil {
+	if err := old.Update(inEnv, envDB.Main()); err != nil {
 		t.Fatalf("date the instance: %v", err)
 	}
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/gsoultan/caduceus"
 	"github.com/gsoultan/metis/server/domains/entities"
 	observersimpl "github.com/gsoultan/metis/server/domains/observers/impl"
 	servicecontracts "github.com/gsoultan/metis/server/domains/services/contracts"
@@ -61,34 +62,37 @@ func (f *fixture) listedAsReopened(t *testing.T) map[string]map[string]string {
 	t.Helper()
 	// The document's own text, as an operator pastes it: kept as SQL because
 	// it is the SQL under test, and run unchanged on the pool.
-	rows, err := f.db.Main().Query(f.ctx, reopenedTaskQuery(t))
-	if err != nil {
-		t.Fatalf("the document's query does not run: %v", err)
-	}
-	defer rows.Close()
 	listed := map[string]map[string]string{}
-	for rows.Next() {
-		values, err := rows.Values()
+	err := f.db.Main().Acquire(f.ctx, func(conn *caduceus.Conn) error {
+		rows, err := conn.Query(f.ctx, reopenedTaskQuery(t))
 		if err != nil {
-			t.Fatalf("read a row: %v", err)
+			return fmt.Errorf("the document's query does not run: %w", err)
 		}
-		row := map[string]string{}
-		for i, field := range rows.FieldDescriptions() {
-			switch value := values[i].(type) {
-			case nil:
-				row[field.Name] = "<null>"
-			case []byte:
-				row[field.Name] = string(value)
-			case [16]byte:
-				row[field.Name] = uuid.UUID(value).String()
-			default:
-				row[field.Name] = fmt.Sprint(value)
+		defer rows.Close()
+		for rows.Next() {
+			values, err := rows.Values()
+			if err != nil {
+				return fmt.Errorf("read a row: %w", err)
 			}
+			row := map[string]string{}
+			for i, field := range rows.Fields() {
+				switch value := values[i].(type) {
+				case nil:
+					row[field.Name] = "<null>"
+				case []byte:
+					row[field.Name] = string(value)
+				case [16]byte:
+					row[field.Name] = uuid.UUID(value).String()
+				default:
+					row[field.Name] = fmt.Sprint(value)
+				}
+			}
+			listed[row["task_id"]] = row
 		}
-		listed[row["task_id"]] = row
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("read the rows: %v", err)
+		return rows.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	return listed
 }

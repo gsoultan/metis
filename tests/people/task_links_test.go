@@ -19,7 +19,7 @@ func (w world) seedGroup(t *testing.T, name string, members ...uuid.UUID) {
 	}
 	for _, member := range members {
 		if _, err := w.conn.Main().Exec(t.Context(),
-			"INSERT INTO workflow_group_memberships (workflow_group_id, workflow_user_id) VALUES ($1, $2)", groupID, member); err != nil {
+			"INSERT INTO workflow_group_memberships (workflow_group_id, workflow_user_id) VALUES ($1, $2)", []any{groupID, member}); err != nil {
 			t.Fatalf("put %s in %s: %v", member, name, err)
 		}
 	}
@@ -131,24 +131,24 @@ func TestALinkStopsWorkingWhenItsPersonOrItsTimeIsGone(t *testing.T) {
 		spoil func(t *testing.T, task entities.Task)
 	}{
 		{"its person is deactivated", func(t *testing.T, _ entities.Task) {
-			if _, err := w.conn.Main().Exec(t.Context(), "UPDATE workflow_users SET active = false WHERE id = $1", w.personID(t, "ada")); err != nil {
+			if _, err := w.conn.Main().Exec(t.Context(), "UPDATE workflow_users SET active = false WHERE id = $1", []any{w.personID(t, "ada")}); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{"it has expired", func(t *testing.T, task entities.Task) {
-			if _, err := w.conn.Main().Exec(t.Context(), "UPDATE task_links SET expires_at = now() - interval '1 minute' WHERE task_id = $1", task.ID); err != nil {
+			if _, err := w.conn.Main().Exec(t.Context(), "UPDATE task_links SET expires_at = now() - interval '1 minute' WHERE task_id = $1", []any{task.ID}); err != nil {
 				t.Fatal(err)
 			}
 		}},
 		{"it was voided", func(t *testing.T, task entities.Task) {
-			if _, err := w.conn.Main().Exec(t.Context(), "UPDATE task_links SET voided_at = now() WHERE task_id = $1", task.ID); err != nil {
+			if _, err := w.conn.Main().Exec(t.Context(), "UPDATE task_links SET voided_at = now() WHERE task_id = $1", []any{task.ID}); err != nil {
 				t.Fatal(err)
 			}
 		}},
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := w.conn.Main().Exec(t.Context(), "UPDATE workflow_users SET active = true WHERE project_id = $1", w.project); err != nil {
+			if _, err := w.conn.Main().Exec(t.Context(), "UPDATE workflow_users SET active = true WHERE project_id = $1", []any{w.project}); err != nil {
 				t.Fatal(err)
 			}
 			task := w.startTask(t, w.project, fmt.Sprintf("case-%d", i), entities.Node{Assignee: "ada"})

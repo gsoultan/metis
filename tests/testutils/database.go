@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gsoultan/caduceus"
 	"github.com/gsoultan/metis/internal/pkg/envvar"
 	"github.com/gsoultan/metis/server/repositories/db"
-	"github.com/jackc/pgx/v5"
 )
 
 // CreateDatabase creates a database on the test's PostgreSQL server, dropped
@@ -19,7 +19,7 @@ import (
 func CreateDatabase(t *testing.T, name string) {
 	t.Helper()
 	ctx := context.Background()
-	admin, err := pgx.Connect(ctx, serverURL(configuredDSN(t)))
+	admin, err := caduceus.Connect(ctx, serverURL(configuredDSN(t)), caduceus.Options{})
 	if err != nil {
 		t.Fatalf("open the maintenance connection: %v", err)
 	}

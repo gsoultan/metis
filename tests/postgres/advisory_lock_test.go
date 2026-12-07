@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gsoultan/caduceus"
 	"github.com/gsoultan/metis/internal/pkg/config"
 	serviceimpl "github.com/gsoultan/metis/server/domains/services/impl"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 )
 
 // PostgreSQL advisory locks are *session*-scoped, and PostgresLocker is handed a
@@ -29,18 +29,18 @@ import (
 
 // openPool returns a pool against the test PostgreSQL, skipping when no DSN
 // is configured, like every other test in this package.
-func openPool(t *testing.T, maxConns int) *pgxpool.Pool {
+func openPool(t *testing.T, maxConns int) *caduceusdrv.Pool {
 	t.Helper()
 	dsn := os.Getenv(testutils.PostgresDSNEnv)
 	if dsn == "" {
 		t.Skipf("set %s to run advisory lock tests against a live PostgreSQL", testutils.PostgresDSNEnv)
 	}
-	cfg, err := pgxpool.ParseConfig(config.PostgresURL(dsn))
+	cfg, err := caduceusdrv.ParseConfig(config.PostgresURL(dsn))
 	if err != nil {
 		t.Fatalf("read the DSN: %v", err)
 	}
-	cfg.MaxConns = int32(maxConns) //nolint:gosec // a handful
-	pool, err := pgxdrv.NewPoolConfig(t.Context(), cfg)
+	cfg.MaxConns = maxConns
+	pool, err := caduceusdrv.NewPoolConfig(t.Context(), cfg)
 	if err != nil {
 		t.Fatalf("open pool: %v", err)
 	}
@@ -118,21 +118,12 @@ func TestAdvisoryLockSurvivesPoolChurn(t *testing.T) {
 
 		// Churn the pool so the release is unlikely to reuse the acquiring
 		// connection: hold a few connections open across the release.
-		var held []*pgxpool.Conn
-		for range 3 {
-			c, err := pool.Acquire(ctx)
-			if err != nil {
-				break
-			}
-			held = append(held, c)
-		}
+		giveBack := holdConnections(t, pool, 3)
 
 		if err := locker.Release(ctx, key); err != nil {
 			t.Fatalf("cycle %d release: %v", i, err)
 		}
-		for _, c := range held {
-			c.Release()
-		}
+		giveBack()
 
 		// An independent pool proves the lock is free at the server, not just
 		// re-entrant within the session that took it.
@@ -213,5 +204,36 @@ func TestAdvisoryLockAdmitsExactlyOneHolder(t *testing.T) {
 	}
 	if err := after.Release(ctx, key); err != nil {
 		t.Fatalf("final release: %v", err)
+	}
+}
+
+// holdConnections takes up to n of pool's connections and keeps them until
+// the returned function is called. The pool lends a connection for the length
+// of a callback, so each is held by a goroutine waiting in one.
+func holdConnections(t *testing.T, pool *caduceusdrv.Pool, n int) func() {
+	t.Helper()
+	release := make(chan struct{})
+	var wg sync.WaitGroup
+	taken := make(chan bool, n)
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			err := pool.Acquire(t.Context(), func(*caduceus.Conn) error {
+				taken <- true
+				<-release
+				return nil
+			})
+			if err != nil {
+				taken <- false
+			}
+		}()
+	}
+	for range n {
+		<-taken
+	}
+	return func() {
+		close(release)
+		wg.Wait()
 	}
 }

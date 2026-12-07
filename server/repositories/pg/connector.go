@@ -13,7 +13,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/models"
 	"github.com/gsoultan/metis/server/repositories/store/connector"
 	"github.com/gsoultan/metis/server/repositories/store/connectorinstance"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 type connectorRepository struct{ conn }

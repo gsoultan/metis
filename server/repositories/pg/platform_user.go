@@ -14,7 +14,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/platformrole"
 	"github.com/gsoultan/metis/server/repositories/store/platformroleassignment"
 	"github.com/gsoultan/metis/server/repositories/store/platformuser"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 type platformUserRepository struct {

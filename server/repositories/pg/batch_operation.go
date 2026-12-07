@@ -16,7 +16,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/batchoperationitem"
 	"github.com/gsoultan/metis/server/repositories/store/incident"
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 type batchOperationRepository struct{ conn }

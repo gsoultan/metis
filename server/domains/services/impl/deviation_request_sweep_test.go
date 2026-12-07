@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	stormruntime "github.com/gsoultan/storm/runtime"
+	stormruntime "github.com/gsoultan/storm/v2/runtime"
 
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"

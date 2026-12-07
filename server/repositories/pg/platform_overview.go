@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
 
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/repositories/contracts"
@@ -52,14 +52,14 @@ func (r *platformOverviewRepository) Databases(ctx context.Context) []entities.P
 	return out
 }
 
-func readDatabase(ctx context.Context, name string, pool *pgxpool.Pool) entities.PlatformDatabase {
+func readDatabase(ctx context.Context, name string, pool *caduceusdrv.Pool) entities.PlatformDatabase {
 	d := entities.PlatformDatabase{Name: name}
 	if pool == nil {
 		d.Error = "no connection is open to it"
 		return d
 	}
 	stat := pool.Stat()
-	d.PoolInUse, d.PoolSize = stat.AcquiredConns(), stat.MaxConns()
+	d.PoolInUse, d.PoolSize = stat.AcquiredConns, stat.MaxConns
 	ctx, cancel := context.WithTimeout(ctx, databaseReadTimeout)
 	defer cancel()
 	if err := pool.QueryRow(ctx, databaseStats).Scan(&d.SizeBytes, &d.Connections, &d.MaxConnections); err != nil {

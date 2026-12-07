@@ -1,6 +1,6 @@
 package model
 
-import "github.com/gsoultan/storm"
+import "github.com/gsoultan/storm/v2"
 
 // The values a column's NULLs become when a database GORM created is brought
 // to this model's shape, which makes them NOT NULL.

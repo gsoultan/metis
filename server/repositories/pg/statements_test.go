@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gsoultan/metis/server/repositories/model"
-	"github.com/gsoultan/storm"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // errReached is what the executor below answers: a statement that gets this

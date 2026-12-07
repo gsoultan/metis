@@ -16,9 +16,8 @@ import (
 	serviceimpl "github.com/gsoultan/metis/server/domains/services/impl"
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/pgstat"
-	"github.com/gsoultan/storm/runtime"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
+	"github.com/gsoultan/storm/v2/pgstat"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 const waiveReason = "The operations manager is on leave; the CFO agreed by email, ticket FIN-2231."
@@ -360,7 +359,7 @@ type heldRows struct {
 // and prove nothing.
 func (h engineHarness) holding(t *testing.T, hold func(ctx context.Context, tx runtime.Executor) (int, error)) *heldRows {
 	t.Helper()
-	tx, err := pgxdrv.Pool{P: h.db.Main()}.StartTx(t.Context())
+	tx, err := h.db.Main().StartTx(t.Context())
 	if err != nil {
 		t.Fatalf("open the transaction that holds the rows: %v", err)
 	}
@@ -392,7 +391,7 @@ func (h engineHarness) holdingTheInstance(t *testing.T, id uuid.UUID) *heldRows 
 // that refuses to wait answers whether a row is free.
 func (h engineHarness) nowait(try func(ctx context.Context, tx runtime.Executor) error) error {
 	ctx := context.Background()
-	tx, err := pgxdrv.Pool{P: h.db.Main()}.StartTx(ctx)
+	tx, err := h.db.Main().StartTx(ctx)
 	if err != nil {
 		return err
 	}

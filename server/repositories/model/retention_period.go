@@ -1,6 +1,6 @@
 package model
 
-import "github.com/gsoultan/storm"
+import "github.com/gsoultan/storm/v2"
 
 // RetentionPeriod is one change to how long a process's finished instances
 // are kept: an administrator said, for every version of one process of a

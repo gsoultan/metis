@@ -13,8 +13,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/migrations"
 	"github.com/gsoultan/metis/server/repositories/store/organization"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
-	pgschema "github.com/gsoultan/storm/schema/pg"
+	"github.com/gsoultan/metis/tests/testutils"
 )
 
 // A saved environment row is enough to open and migrate its database.
@@ -30,7 +29,7 @@ func TestAnEnvironmentRowOpensAndMigratesItsDatabase(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 
-	// Opening does not contact the database; asking it something does.
+	// Opening contacts the database; asking it something again still works.
 	if err := pool.Ping(ctx); err != nil {
 		t.Fatalf("ping: %v", err)
 	}
@@ -44,15 +43,7 @@ func TestAnEnvironmentRowOpensAndMigratesItsDatabase(t *testing.T) {
 	}
 
 	// The runtime tables are what an environment holds.
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		t.Fatalf("borrow a connection: %v", err)
-	}
-	live, err := pgschema.Introspect(ctx, conn.Conn(), db.Namespace(pool))
-	conn.Release()
-	if err != nil {
-		t.Fatalf("read the schema: %v", err)
-	}
+	live := testutils.SchemaOf(t, pool)
 	have := map[string]bool{}
 	for _, table := range live.Tables {
 		have[table.Name] = true
@@ -68,7 +59,7 @@ func TestAnEnvironmentRowOpensAndMigratesItsDatabase(t *testing.T) {
 	org := organization.Create()
 	org.SetID(uuid.Must(uuid.NewV7()))
 	org.SetName("only here")
-	if _, err := org.Insert(ctx, pgxdrv.Pool{P: pool}); err != nil {
+	if _, err := org.Insert(ctx, pool); err != nil {
 		t.Fatalf("write to the environment database: %v", err)
 	}
 }
@@ -166,11 +157,11 @@ func environmentDSN(t *testing.T) string {
 		t.Fatalf("open the admin connection: %v", err)
 	}
 	// Schema DDL, which no store writes: kept as the harness's own SQL.
-	if _, err := admin.Exec(t.Context(), "CREATE SCHEMA "+namespace); err != nil {
+	if _, err := admin.Exec(t.Context(), "CREATE SCHEMA "+namespace, nil); err != nil {
 		t.Fatalf("create schema: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = admin.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+namespace+" CASCADE")
+		_, _ = admin.Exec(context.Background(), "DROP SCHEMA IF EXISTS "+namespace+" CASCADE", nil)
 		admin.Close()
 	})
 	return fmt.Sprintf("%s search_path=%s", base, namespace)

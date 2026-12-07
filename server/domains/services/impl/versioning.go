@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/gsoultan/metis/server/repositories/contracts"
-	"github.com/gsoultan/storm/runtime"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // Deploying a process or a decision allocates a version number by reading the

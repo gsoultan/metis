@@ -11,12 +11,13 @@ import (
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/store"
 	"github.com/gsoultan/metis/server/repositories/store/schemamigration"
-	"github.com/gsoultan/storm/migrate"
-	"github.com/gsoultan/storm/runtime"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
-	pgschema "github.com/gsoultan/storm/schema/pg"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/gsoultan/storm/v2/migrate"
+	"github.com/gsoultan/storm/v2/runtime"
+	"github.com/gsoultan/storm/v2/runtime/caduceusdrv"
+	"github.com/gsoultan/storm/v2/schema"
+	pgschema "github.com/gsoultan/storm/v2/schema/pg"
+
+	"github.com/gsoultan/caduceus"
 	"github.com/rs/zerolog/log"
 )
 
@@ -56,7 +57,7 @@ type Result struct {
 // Safe from several replicas at once: creating and converting take storm's
 // migration lock and diff once they have it, and each step is applied with
 // schema_migrations locked and re-read.
-func Run(ctx context.Context, pool *pgxpool.Pool, steps []Migration) (Result, error) {
+func Run(ctx context.Context, pool *caduceusdrv.Pool, steps []Migration) (Result, error) {
 	ordered, err := orderSteps(steps)
 	if err != nil {
 		return Result{}, err
@@ -137,13 +138,13 @@ func orderSteps(steps []Migration) ([]Migration, error) {
 // database that holds none of the product's tables. Tables of somebody else's
 // are not the product's business and are left alone; one of the product's
 // tables with no record of how it got there is refused.
-func recordedVersions(ctx context.Context, pool *pgxpool.Pool, namespace string) ([]int64, error) {
+func recordedVersions(ctx context.Context, pool *caduceusdrv.Pool, namespace string) ([]int64, error) {
 	tables, err := tableNames(ctx, pool, namespace)
 	if err != nil {
 		return nil, err
 	}
 	if slices.Contains(tables, schemamigration.Table) {
-		return readVersions(ctx, pgxdrv.Pool{P: pool})
+		return readVersions(ctx, pool)
 	}
 	want, err := Target()
 	if err != nil {
@@ -170,13 +171,13 @@ func readVersions(ctx context.Context, ex runtime.Executor) ([]int64, error) {
 }
 
 // tableNames lists the tables in namespace.
-func tableNames(ctx context.Context, pool *pgxpool.Pool, namespace string) ([]string, error) {
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("borrow a connection to read the schema: %w", err)
-	}
-	defer conn.Release()
-	live, err := pgschema.Introspect(ctx, conn.Conn(), namespace)
+func tableNames(ctx context.Context, pool *caduceusdrv.Pool, namespace string) ([]string, error) {
+	var live *schema.Schema
+	err := pool.Acquire(ctx, func(conn *caduceus.Conn) error {
+		var err error
+		live, err = pgschema.Introspect(ctx, conn, namespace)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("read the schema of %s: %w", namespace, err)
 	}
@@ -195,7 +196,7 @@ func tableNames(ctx context.Context, pool *pgxpool.Pool, namespace string) ([]st
 // applies the whole plan in one transaction or none of it. A step that can
 // lose data is refused unless accept lets it through, and creating an empty
 // database has none. Tables the model does not declare are left as they are.
-func shape(ctx context.Context, pool *pgxpool.Pool, namespace string, accept func(migrate.Change) bool, name string) error {
+func shape(ctx context.Context, pool *caduceusdrv.Pool, namespace string, accept func(migrate.Change) bool, name string) error {
 	want, err := Target()
 	if err != nil {
 		return err
@@ -220,7 +221,7 @@ func shape(ctx context.Context, pool *pgxpool.Pool, namespace string, accept fun
 	record.SetDurationMs(0)
 	// Another replica that did it at the same moment recorded it too.
 	record.DoNothing()
-	if _, err := record.Insert(ctx, pgxdrv.Pool{P: pool}); err != nil &&
+	if _, err := record.Insert(ctx, pool); err != nil &&
 		!errors.Is(err, runtime.ErrConflict) && !errors.Is(err, runtime.ErrUniqueViolation) {
 		return fmt.Errorf("record it: %w", err)
 	}
@@ -247,18 +248,19 @@ func acceptConversion(c migrate.Change) bool {
 // apply runs one step and records it, in one transaction, with
 // schema_migrations locked. It reports false when another replica applied the
 // step while this one waited for the lock.
-func apply(ctx context.Context, pool *pgxpool.Pool, step Migration) (bool, error) {
+func apply(ctx context.Context, pool *caduceusdrv.Pool, step Migration) (bool, error) {
 	start := time.Now()
-	tx, err := pool.Begin(ctx)
+	tx, err := pool.StartTx(ctx)
 	if err != nil {
 		return false, fmt.Errorf("begin: %w", err)
 	}
 	defer func() {
-		if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+		// Nil once the transaction is committed.
+		if err := tx.Rollback(ctx); err != nil {
 			log.Warn().Err(err).Int64("version", step.Version).Msg("Could not roll back a migration")
 		}
 	}()
-	ex := pgxdrv.Tx{T: tx}
+	ex := tx
 	if err := store.LockTimeout(ctx, ex, lockWait); err != nil {
 		return false, err
 	}

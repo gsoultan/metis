@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	mssql "github.com/microsoft/go-mssqldb"
-	"github.com/microsoft/go-mssqldb/msdsn"
+	"github.com/gsoultan/caduceus/mssql"
+	mssqlstdlib "github.com/gsoultan/caduceus/mssql/stdlib"
 )
 
 // sqlServerParamPrefix names the lookup's parameters so one written by hand in
@@ -20,14 +20,14 @@ type sqlServerDialect struct{}
 func (sqlServerDialect) label() string { return "SQL Server" }
 
 func (sqlServerDialect) open(dsn string, hosts hostPolicy) (*sql.DB, error) {
-	config, err := msdsn.Parse(dsn)
+	config, err := mssql.ParseConfig(dsn)
 	if err != nil {
 		return nil, errUnreadableConnection
 	}
 	if err := hosts.permit(config.Host); err != nil {
 		return nil, err
 	}
-	return sql.OpenDB(mssql.NewConnectorConfig(config)), nil
+	return sql.OpenDB(mssqlstdlib.NewConnector(config)), nil
 }
 
 // lexModes: [name] is a quoted identifier. Backslashes are ordinary in T-SQL

@@ -2,7 +2,6 @@ package sqlconnector
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
 
@@ -99,7 +98,7 @@ func TestASQLServerLookupThatRunsTooLongIsStopped(t *testing.T) {
 
 func assertSQLServerCustomerCount(t *testing.T, adminDSN string, want int) {
 	t.Helper()
-	db, err := sql.Open("sqlserver", adminDSN)
+	db, err := sqlServerDialect{}.open(adminDSN, hostPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}

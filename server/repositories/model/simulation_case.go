@@ -1,6 +1,6 @@
 package model
 
-import "github.com/gsoultan/storm"
+import "github.com/gsoultan/storm/v2"
 
 // SimulationCase is one saved test case for a process: what it starts with,
 // how the outside world answers it, and what it must end with.

@@ -14,9 +14,8 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/deviationrequest"
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm/pgstat"
-	"github.com/gsoultan/storm/runtime"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
+	"github.com/gsoultan/storm/v2/pgstat"
+	"github.com/gsoultan/storm/v2/runtime"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
@@ -51,7 +50,7 @@ type heldRequest struct {
 // transaction that stays open until release. Whatever comes for the row waits.
 func (f *fixture) holdingTheRequest(t *testing.T, requestID uuid.UUID) *heldRequest {
 	t.Helper()
-	tx, err := pgxdrv.Pool{P: f.db.Main()}.StartTx(t.Context())
+	tx, err := f.db.Main().StartTx(t.Context())
 	if err != nil {
 		t.Fatalf("open the transaction that holds the request: %v", err)
 	}

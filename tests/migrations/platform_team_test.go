@@ -8,7 +8,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/migrations"
 	"github.com/gsoultan/metis/server/repositories/model"
 	"github.com/gsoultan/metis/tests/testutils"
-	"github.com/gsoultan/storm"
+	"github.com/gsoultan/storm/v2"
 )
 
 // A database made before the platform team is given the table by step 66, in
@@ -19,7 +19,7 @@ func TestThePlatformTeamStepBringsAnOlderDatabaseToTheModel(t *testing.T) {
 	if _, err := migrations.Run(ctx, pool, nil); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DROP TABLE platform_team`); err != nil {
+	if _, err := pool.Exec(ctx, `DROP TABLE platform_team`, nil); err != nil {
 		t.Fatalf("make the database one from before the platform team: %v", err)
 	}
 	result, err := migrations.Run(ctx, pool, migrations.Steps())

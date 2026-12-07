@@ -13,9 +13,8 @@ import (
 	repocontracts "github.com/gsoultan/metis/server/repositories/contracts"
 	"github.com/gsoultan/metis/server/repositories/store/deviationrequest"
 	"github.com/gsoultan/metis/server/repositories/store/instancedeviation"
-	"github.com/gsoultan/storm/pgstat"
-	stormruntime "github.com/gsoultan/storm/runtime"
-	"github.com/gsoultan/storm/runtime/pgxdrv"
+	"github.com/gsoultan/storm/v2/pgstat"
+	stormruntime "github.com/gsoultan/storm/v2/runtime"
 )
 
 // What two people do at the same instant.
@@ -251,7 +250,7 @@ type heldOpen struct {
 // holdOpen makes change in a transaction of its own and leaves it open.
 func (h *deviationHarness) holdOpen(t *testing.T, change func(context.Context, stormruntime.Executor) error) *heldOpen {
 	t.Helper()
-	tx, err := pgxdrv.Pool{P: h.db.Main()}.StartTx(t.Context())
+	tx, err := h.db.Main().StartTx(t.Context())
 	if err != nil {
 		t.Fatalf("open the first decision's transaction: %v", err)
 	}

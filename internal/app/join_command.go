@@ -19,7 +19,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/gsoultan/caduceus/wire"
 	"golang.org/x/crypto/nacl/box"
 
 	"github.com/gsoultan/metis/internal/pkg/config"
@@ -253,7 +253,7 @@ func (j *joinCommand) checkDatabase(ctx context.Context, cfg *config.Config) {
 		j.say("Could not read the database it names: %v\n", err)
 		return
 	}
-	parsed, err := pgconn.ParseConfig(dsn)
+	parsed, err := wire.ParseConfig(dsn)
 	if err != nil {
 		return
 	}
