@@ -92,6 +92,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An upgrade reads the signature releases were published with.** Every
+  release up to metis v0.9.9 and metis-server v0.2.8 was signed into the
+  legacy cosign bundle, which the upgrade's verifier could not parse, so
+  `metis upgrade` refused every release with "unknown field
+  base64Signature" before changing anything. The verifier now reads the
+  legacy bundle as well as the Sigstore one, with the same checks: Rekor's
+  signed entry timestamp, the Fulcio certificate and its transparency log,
+  the signature, and the release workflow's identity for the tag. Releases
+  are signed with `--new-bundle-format` from now on, the format installations
+  already out there can read, and the release workflow refuses to publish a
+  legacy bundle.
+
 - **A restarted or upgraded machine replaces its own row on the Servers
   page.** Each start of a process registers under a new id, so after a
   restart or an upgrade the row of the run before stayed beside the new one,

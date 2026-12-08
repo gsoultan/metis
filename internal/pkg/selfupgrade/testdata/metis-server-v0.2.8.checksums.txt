@@ -1,0 +1,13 @@
+7ef23d682c6f6683892e814f88f495f03b3dcaba0d9a927aa570fc5031c8e296  metis-server-0.2.8-1-aarch64.pkg.tar.zst
+48082b90ab587fff008fb082fff81ce0059dce72cb598efffd227055528d9017  metis-server-0.2.8-1-x86_64.pkg.tar.zst
+d413f5d3c323db9c1ee0fde04ca82b109f678bfec4d0d88e6fd0b05d46df779b  metis-server-0.2.8-1.aarch64.rpm
+fbc65ae3c96f60114521814cbf32ee45320f16679994ff715c79c6a1d2bb43df  metis-server-0.2.8-1.x86_64.rpm
+ca3ff0705f9dc68d17023c42037013f9f28cfac7ee53466b3ccb08b92155bfbb  metis-server_0.2.8_aarch64.apk
+3695bb7c5c0bd4809261d51bc267170f3701c5d48f7ce4dce1af1d79e77eb5fa  metis-server_0.2.8_amd64.deb
+6f64981139873ec81beee8c7fc7f5bbf04d91c799ec08d3f586e3c2fa614180b  metis-server_0.2.8_arm64.deb
+faa82613ce0a9f074c131babb01a2f6696fae7ee0159247682dd2b295f61b91c  metis-server_0.2.8_x86_64.apk
+36a56c9245c9d9d4e75380106436a4744dc726505fec154d9f34011e103c922c  metis-server_v0.2.8_linux_amd64.tar.gz
+da1b153efb07ac5115f0a59dc1857a240d1ff20eaa66c76aeec90c4b93b89714  metis-server_v0.2.8_linux_amd64.tar.gz.sbom.json
+98b78e55769e2cab85b0727095d70fc34dbadd611d366b7bcf1c48cb7817fe14  metis-server_v0.2.8_linux_arm64.tar.gz
+432dfb1708ea8972ade843fd4dd7861bbb692fa49a7e7bda7d3fa861d245467a  metis-server_v0.2.8_linux_arm64.tar.gz.sbom.json
+3ed861b8e8e6050a2b836cf581a6f05a5f47eb795617e8b5f9cefadff76b0df5  release.json

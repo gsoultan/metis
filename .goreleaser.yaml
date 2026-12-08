@@ -247,6 +247,10 @@ signs:
     args:
       - sign-blob
       - --yes
+      # The Sigstore bundle, not the legacy cosign bundle cosign 2 writes
+      # without this flag: installations up to metis v0.9.9 and metis-server
+      # v0.2.8 verify an upgrade with a reader of Sigstore bundles only.
+      - --new-bundle-format
       - --bundle=${signature}
       - ${artifact}
     output: true
@@ -295,6 +299,7 @@ release:
 
     ```
     cosign verify-blob checksums.txt \
+      --new-bundle-format \
       --bundle checksums.txt.sigstore.json \
       --certificate-identity https://github.com/gsoultan/metis/.github/workflows/release.yml@refs/tags/{{ .Tag }} \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com
