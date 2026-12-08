@@ -26,7 +26,7 @@ const (
 
 func readTestdata(t *testing.T, name string) []byte {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", name))
+	raw, err := os.ReadFile(filepath.Clean(filepath.Join("testdata", name)))
 	if err != nil {
 		t.Fatal(err)
 	}
