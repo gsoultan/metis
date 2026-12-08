@@ -42,7 +42,11 @@ leaves the host exactly as it was:
    `https://github.com/gsoultan/metis/.github/workflows/release.yml@refs/tags/<the tag>`
    by `https://token.actions.githubusercontent.com`, with a transparency log
    entry. That identity is compiled into the binary doing the checking; a
-   signature for another tag, workflow, fork or issuer is refused.
+   signature for another tag, workflow, fork or issuer is refused. Both bundle
+   formats cosign writes are read: the Sigstore bundle releases are signed
+   with now, and the legacy cosign bundle of every release up to metis
+   v0.9.9 and metis-server v0.2.8, whose log entry is checked through
+   Rekor's signed entry timestamp.
 3. Downloads `release.json` and the package for this host, and checks each
    against the signed checksums. `release.json` must name the tag.
 4. Refuses when the database is older than the release upgrades from in one

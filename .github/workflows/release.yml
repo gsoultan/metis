@@ -191,7 +191,10 @@ jobs:
         # this workflow is ever renamed or moved, this step fails the release
         # rather than publishing a signature every installation would refuse.
         run: |
+          # --new-bundle-format refuses a legacy cosign bundle, which the
+          # installations already out there cannot read.
           cosign verify-blob dist/checksums.txt \
+            --new-bundle-format \
             --bundle dist/checksums.txt.sigstore.json \
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com

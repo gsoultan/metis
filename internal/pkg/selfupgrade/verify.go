@@ -46,11 +46,25 @@ type SignatureVerifier struct {
 // VerifyChecksums checks that checksums was signed by the metis release
 // workflow running for tag, using the bundle published beside it.
 func (v SignatureVerifier) VerifyChecksums(checksums, bundleJSON []byte, tag string) error {
-	var b bundle.Bundle
-	if err := b.UnmarshalJSON(bundleJSON); err != nil {
+	b, err := readBundle(bundleJSON)
+	if err != nil {
 		return fmt.Errorf("%w: the signature bundle could not be read: %w", ErrNotVerified, err)
 	}
-	return v.verifyEntity(&b, checksums, tag)
+	return v.verifyEntity(b, checksums, tag)
+}
+
+// readBundle reads either bundle cosign writes: the Sigstore bundle of cosign
+// 3, or of --new-bundle-format, and the legacy cosign bundle every release up
+// to metis v0.9.9 and metis-server v0.2.8 was published with.
+func readBundle(raw []byte) (*bundle.Bundle, error) {
+	if isLegacyCosignBundle(raw) {
+		return parseLegacyCosignBundle(raw)
+	}
+	var b bundle.Bundle
+	if err := b.UnmarshalJSON(raw); err != nil {
+		return nil, err
+	}
+	return &b, nil
 }
 
 func (v SignatureVerifier) verifyEntity(entity verify.SignedEntity, checksums []byte, tag string) error {
