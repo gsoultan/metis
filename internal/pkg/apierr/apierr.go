@@ -48,3 +48,14 @@ func Forbiddenf(format string, args ...any) error {
 func Invalidf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalidArgument, fmt.Sprintf(format, args...))
 }
+
+// ErrConflict marks a write refused because what it was made from has changed
+// since: somebody else saved first. Neither the caller's mistake nor the
+// server's; the answer is to read again and decide, which 409 says.
+var ErrConflict = errors.New("conflict")
+
+// Conflictf builds an ErrConflict with a message that says what changed and
+// what to do about it.
+func Conflictf(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrConflict, fmt.Sprintf(format, args...))
+}
