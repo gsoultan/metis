@@ -735,6 +735,9 @@ func (p *BPMNXMLParser) mapNode(bn bpmnNode, nodeType entities.NodeType) *entiti
 		if form := importedForm(bn.ExtensionElements); form != nil {
 			node.Properties[formDefinitionProperty] = form
 		}
+		if match := importedMatch(bn.ExtensionElements); match != nil {
+			node.Properties[entities.PeopleMatchProperty] = match
+		}
 	}
 	if nodeType == entities.BusinessRuleTask {
 		if ref := strings.TrimSpace(bn.DecisionRef); ref != "" {
@@ -1347,7 +1350,7 @@ func (p *BPMNXMLParser) toNode(n *entities.Node) bpmnNode {
 		}
 	}
 	if n.Type == entities.UserTask || n.Type == entities.ManualTask {
-		bn.ExtensionElements = exportedForm(n)
+		bn.ExtensionElements = withExportedMatch(exportedForm(n), n)
 	}
 	if n.Type == entities.BusinessRuleTask {
 		bn.CamundaDecisionRef = n.GetStringProperty(entities.DecisionKeyProperty)

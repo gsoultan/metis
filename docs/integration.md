@@ -2208,6 +2208,20 @@ ignoring case.
 | `exclude_deciders` | `false`; `true` leaves out whoever already completed a task on the run. |
 | `fallback_group` | The team offered the task when nobody matches. With none, the task names nobody and falls to the people who run the system. |
 
+In a BPMN file the rule is an extension element of the user task, in the
+`https://github.com/gsoultan/metis/schema/bpmn` namespace; import and export
+carry it both ways:
+
+```xml
+<metis:match fallbackTeam="finance-approvers" starterDetails="at_start">
+  <metis:where field="grade" op="at_least" value="Manager"/>
+  <metis:where field="department" op="same_as_starter"/>
+  <metis:where field="location" op="one_of"><metis:value>Jakarta</metis:value><metis:value>Bandung</metis:value></metis:where>
+</metis:match>
+```
+
+`includeStarter` and `excludeDeciders` take `true`.
+
 The rule is read when the task is made, and the people it found are the
 task's candidates from then on: editing someone's department later does not
 move a task already offered. More than 200 matches counts as nobody matching,
