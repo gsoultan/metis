@@ -21,6 +21,7 @@ type repository struct {
 	platformAssignment    contracts.PlatformAssignmentRepository
 	platformOverview      contracts.PlatformOverviewRepository
 	simulationCase        contracts.SimulationCaseRepository
+	definitionDraft       contracts.DefinitionDraftRepository
 	release               contracts.ReleaseRepository
 	batchOperation        contracts.BatchOperationRepository
 	broadcast             contracts.BroadcastRepository
@@ -88,6 +89,7 @@ func NewRepository(conn *stormdb.Conn) Repository {
 		platformAssignment:    pg.NewPlatformAssignmentRepository(conn),
 		platformOverview:      pg.NewPlatformOverviewRepository(conn),
 		simulationCase:        pg.NewSimulationCaseRepository(conn),
+		definitionDraft:       pg.NewDefinitionDraftRepository(conn),
 		release:               pg.NewReleaseRepository(conn),
 		batchOperation:        pg.NewBatchOperationRepository(conn),
 		broadcast:             pg.NewBroadcastRepository(conn),
@@ -163,6 +165,10 @@ func (r *repository) BatchOperation() contracts.BatchOperationRepository {
 }
 func (r *repository) SimulationCase() contracts.SimulationCaseRepository {
 	return r.simulationCase
+}
+
+func (r *repository) DefinitionDraft() contracts.DefinitionDraftRepository {
+	return r.definitionDraft
 }
 
 func (r *repository) Release() contracts.ReleaseRepository {

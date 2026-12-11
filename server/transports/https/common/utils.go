@@ -111,6 +111,8 @@ func CodeFrom(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, apierr.ErrForbidden):
 		return http.StatusForbidden
+	case errors.Is(err, apierr.ErrConflict):
+		return http.StatusConflict
 	default:
 		return http.StatusInternalServerError
 	}

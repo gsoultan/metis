@@ -21,6 +21,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/connectorinstance"
 	"github.com/gsoultan/metis/server/repositories/store/decisiondefinition"
 	"github.com/gsoultan/metis/server/repositories/store/decisionrelease"
+	"github.com/gsoultan/metis/server/repositories/store/definitiondraft"
 	"github.com/gsoultan/metis/server/repositories/store/deployment"
 	"github.com/gsoultan/metis/server/repositories/store/deviationrequest"
 	"github.com/gsoultan/metis/server/repositories/store/environment"
@@ -110,43 +111,44 @@ var FlushOrder = map[string]int{
 	"connector_instances":         29,
 	"decision_definitions":        30,
 	"decision_releases":           31,
-	"deployments":                 32,
-	"environments":                33,
-	"external_task_workers":       34,
-	"forms":                       35,
-	"groups":                      36,
-	"memberships":                 37,
-	"outgoing_webhooks":           38,
-	"participant_sources":         39,
-	"person_api_keys":             40,
-	"person_devices":              41,
-	"person_fields":               42,
-	"platform_assignments":        43,
-	"platform_role_assignments":   44,
-	"platform_team":               45,
-	"process_definition_releases": 46,
-	"process_definitions":         47,
-	"process_instances":           48,
-	"service_calls":               49,
-	"tasks":                       50,
-	"user_organizations":          51,
-	"user_projects":               52,
-	"user_second_factors":         53,
-	"variable_snapshots":          54,
-	"webhook_deliveries":          55,
-	"workflow_group_memberships":  56,
-	"batch_operation_items":       57,
-	"broadcast_events":            58,
-	"compensatable_activities":    59,
-	"deployment_resources":        60,
-	"deviation_requests":          61,
-	"event_subscriptions":         62,
-	"external_tasks":              63,
-	"instance_deviations":         64,
-	"jobs":                        65,
-	"notifications":               66,
-	"outgoing_webhook_deliveries": 67,
-	"incidents":                   68,
+	"definition_drafts":           32,
+	"deployments":                 33,
+	"environments":                34,
+	"external_task_workers":       35,
+	"forms":                       36,
+	"groups":                      37,
+	"memberships":                 38,
+	"outgoing_webhooks":           39,
+	"participant_sources":         40,
+	"person_api_keys":             41,
+	"person_devices":              42,
+	"person_fields":               43,
+	"platform_assignments":        44,
+	"platform_role_assignments":   45,
+	"platform_team":               46,
+	"process_definition_releases": 47,
+	"process_definitions":         48,
+	"process_instances":           49,
+	"service_calls":               50,
+	"tasks":                       51,
+	"user_organizations":          52,
+	"user_projects":               53,
+	"user_second_factors":         54,
+	"variable_snapshots":          55,
+	"webhook_deliveries":          56,
+	"workflow_group_memberships":  57,
+	"batch_operation_items":       58,
+	"broadcast_events":            59,
+	"compensatable_activities":    60,
+	"deployment_resources":        61,
+	"deviation_requests":          62,
+	"event_subscriptions":         63,
+	"external_tasks":              64,
+	"instance_deviations":         65,
+	"jobs":                        66,
+	"notifications":               67,
+	"outgoing_webhook_deliveries": 68,
+	"incidents":                   69,
 }
 
 // NewUnit stages writes across this context and flushes them in foreign-key
@@ -2166,6 +2168,123 @@ func (p DecisionReleaseWithProjectQuery) All(ctx context.Context, ex runtime.Exe
 			// A foreign key pointing at a row that is not there. The database
 			// forbids it, so reaching this means the constraint was dropped.
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "decision_releases", "projects")
+		}
+		out[i].Project = targets[j]
+	}
+	return out, nil
+}
+
+// DefinitionDraftWithProjectRow is definition_drafts with its Project loaded.
+type DefinitionDraftWithProjectRow struct {
+	definitiondraft.Row
+	Project project.Row
+}
+
+type DefinitionDraftWithProjectQuery struct {
+	q definitiondraft.Query
+}
+
+// DefinitionDraftWithProject starts the plan.
+func DefinitionDraftWithProject() DefinitionDraftWithProjectQuery {
+	return DefinitionDraftWithProjectQuery{q: definitiondraft.New()}
+}
+
+func (p DefinitionDraftWithProjectQuery) Where(ps ...definitiondraft.Pred) DefinitionDraftWithProjectQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p DefinitionDraftWithProjectQuery) WhereIf(cond bool, pr definitiondraft.Pred) DefinitionDraftWithProjectQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p DefinitionDraftWithProjectQuery) Any(ps ...definitiondraft.Pred) DefinitionDraftWithProjectQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p DefinitionDraftWithProjectQuery) Not(pr definitiondraft.Pred) DefinitionDraftWithProjectQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p DefinitionDraftWithProjectQuery) NotAny(ps ...definitiondraft.Pred) DefinitionDraftWithProjectQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p DefinitionDraftWithProjectQuery) Order(ts ...definitiondraft.Sort) DefinitionDraftWithProjectQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p DefinitionDraftWithProjectQuery) Limit(n int64) DefinitionDraftWithProjectQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p DefinitionDraftWithProjectQuery) Offset(n int64) DefinitionDraftWithProjectQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p DefinitionDraftWithProjectQuery) After(r DefinitionDraftWithProjectRow) DefinitionDraftWithProjectQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p DefinitionDraftWithProjectQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p DefinitionDraftWithProjectQuery) All(ctx context.Context, ex runtime.Executor) ([]DefinitionDraftWithProjectRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]DefinitionDraftWithProjectRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = DefinitionDraftWithProjectRow{Row: r}
+		key := r.ProjectID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := project.New().Unordered().
+		Where(project.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.ProjectID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "definition_drafts", "projects")
 		}
 		out[i].Project = targets[j]
 	}

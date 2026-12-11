@@ -84,6 +84,9 @@ type ServiceFacade interface {
 	serviceContracts.SimulationService
 	// SimulationCaseService keeps the test cases each process is simulated against.
 	serviceContracts.SimulationCaseService
+	// DefinitionDraftService keeps the processes being designed, saved on the
+	// server before they are deployed.
+	serviceContracts.DefinitionDraftService
 	// ReleaseService moves process and decision versions from one environment
 	// to the next together: cut, import (staged), go live, roll back.
 	serviceContracts.ReleaseService

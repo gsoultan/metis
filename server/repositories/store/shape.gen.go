@@ -213,6 +213,21 @@ func _assertDecisionReleaseShape(m m0.DecisionRelease) {
 	}
 }
 
+// _assertDefinitionDraftShape fails to compile if m0.DefinitionDraft gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertDefinitionDraftShape(m m0.DefinitionDraft) {
+	type shape m0.DefinitionDraft
+	_ = shape{
+		m.Model,
+		m.Project,
+		m.ProcessKey,
+		m.Name,
+		m.Revision,
+		m.SavedBy,
+		m.Content,
+	}
+}
+
 // _assertDeploymentShape fails to compile if m0.Deployment gains, loses, renames or
 // reorders a field. Regenerate: `storm generate`.
 func _assertDeploymentShape(m m0.Deployment) {

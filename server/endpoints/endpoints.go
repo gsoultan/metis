@@ -11,6 +11,7 @@ import (
 	"github.com/gsoultan/metis/server/endpoints/connector"
 	"github.com/gsoultan/metis/server/endpoints/decision"
 	"github.com/gsoultan/metis/server/endpoints/definition"
+	"github.com/gsoultan/metis/server/endpoints/definitiondraft"
 	"github.com/gsoultan/metis/server/endpoints/deviation"
 	"github.com/gsoultan/metis/server/endpoints/environment"
 	"github.com/gsoultan/metis/server/endpoints/external_task"
@@ -80,6 +81,7 @@ type Endpoints struct {
 	Notification      notification.Endpoints
 	Simulation        simulation.Endpoints
 	SimulationCase    simulationcase.Endpoints
+	DefinitionDraft   definitiondraft.Endpoints
 	Release           release.Endpoints
 	Role              role.Endpoints
 }
@@ -724,6 +726,15 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	simulationCaseEndpoints.SaveSimulationCase = designer("SaveSimulationCase")(simulationCaseEndpoints.SaveSimulationCase)
 	simulationCaseEndpoints.DeleteSimulationCase = designer("DeleteSimulationCase")(simulationCaseEndpoints.DeleteSimulationCase)
 
+	// A draft is a process being designed: the designer's own material, on
+	// the same gate as designing. Not modelChange: saving one changes no model
+	// a runtime runs, and deploying it is still gated as a deploy.
+	draftEndpoints := definitiondraft.MakeEndpoints(s)
+	draftEndpoints.ListDefinitionDrafts = designer("ListDefinitionDrafts")(draftEndpoints.ListDefinitionDrafts)
+	draftEndpoints.GetDefinitionDraft = designer("GetDefinitionDraft")(draftEndpoints.GetDefinitionDraft)
+	draftEndpoints.SaveDefinitionDraft = designer("SaveDefinitionDraft")(draftEndpoints.SaveDefinitionDraft)
+	draftEndpoints.DeleteDefinitionDraft = designer("DeleteDefinitionDraft")(draftEndpoints.DeleteDefinitionDraft)
+
 	// A release changes which models a runtime runs, so every step of one is
 	// a model change: a designer's where nothing is protected, a releaser's
 	// in production. Reading them is on the same gate — they are the models.
@@ -788,6 +799,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		Notification:      notificationEndpoints,
 		Simulation:        simulationEndpoints,
 		SimulationCase:    simulationCaseEndpoints,
+		DefinitionDraft:   draftEndpoints,
 		Release:           releaseEndpoints,
 		Role:              roleEndpoints,
 	}

@@ -78,6 +78,8 @@ func All() []any {
 		&ArchivedInstance{},
 		// Saved simulation test cases, per process.
 		&SimulationCase{},
+		// Processes being designed, saved before they are deployed.
+		&DefinitionDraft{},
 		// Sets of versions promoted together from one environment to the next.
 		&Release{},
 		// The servers releases are taken from and given to, the one-time codes

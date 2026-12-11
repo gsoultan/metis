@@ -24,6 +24,7 @@ Metis BPM (formerly GoBPM) is a professional, production-ready BPMN orchestrator
 - **Connector Framework**: Plug-and-play architecture for third-party integrations (HTTP, Slack, Microsoft Teams, Discord, SMTP, SendGrid and Panmail email, RabbitMQ, SQL lookups, Firebase Cloud Messaging push). A step that sends a message shows its fields — the message, recipient and subject — and fills in `{{variable}}` from the process.
 - **Visual Designer**: Drag-and-drop BPMN modeler powered by React Flow, featuring:
   - **Edit Mode**: Load and modify existing process definitions.
+  - **Drafts**: work in progress is saved on the server as a draft before anybody deploys it (`/api/v1/projects/{id}/process-drafts`), one per process, so it shows in the process list and outlives the browser tab. A save names the revision it was made from, and one made from a revision somebody else has saved past is refused (409) rather than overwriting their work. Deploying is still the only way a process runs.
   - **Property Panel**: Context-aware configuration for all BPMN nodes.
   - **Auto-Layout**: Integrated view centering for complex diagrams.
 - **Asynchronous Execution**: A robust job worker system for Service Tasks and Timers with:
