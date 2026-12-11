@@ -15,6 +15,16 @@ type nodeHandlerFactory struct {
 	decisionService     servicecontracts.DecisionService
 	subRepo             contracts.SubscriptionRepository
 	auditWriter         servicecontracts.AuditWriter
+	peopleMatcher       PeopleMatcher
+}
+
+// FactoryOption sets a collaborator only some engines have.
+type FactoryOption func(*nodeHandlerFactory)
+
+// WithPeopleMatcher lets user tasks be offered to the people who match a
+// rule. Without it a step naming such a rule cannot be made.
+func WithPeopleMatcher(matcher PeopleMatcher) FactoryOption {
+	return func(f *nodeHandlerFactory) { f.peopleMatcher = matcher }
 }
 
 // NewNodeHandlerFactory creates a new NodeHandlerFactory implementation.
@@ -34,8 +44,9 @@ func NewNodeHandlerFactory(
 	decisionService servicecontracts.DecisionService,
 	subRepo contracts.SubscriptionRepository,
 	auditWriter servicecontracts.AuditWriter,
+	options ...FactoryOption,
 ) handlercontracts.NodeHandlerFactory {
-	return &nodeHandlerFactory{
+	f := &nodeHandlerFactory{
 		engine:              engine,
 		taskService:         taskService,
 		jobService:          jobService,
@@ -44,6 +55,10 @@ func NewNodeHandlerFactory(
 		subRepo:             subRepo,
 		auditWriter:         auditWriter,
 	}
+	for _, option := range options {
+		option(f)
+	}
+	return f
 }
 
 func (f *nodeHandlerFactory) GetHandler(nodeType entities.NodeType) (handlercontracts.NodeHandler, error) {
@@ -55,7 +70,7 @@ func (f *nodeHandlerFactory) GetHandler(nodeType entities.NodeType) (handlercont
 	case entities.ServiceTask:
 		internal = &ServiceTaskHandler{f.jobService, f.externalTaskService}
 	case entities.UserTask:
-		internal = &UserTaskHandler{f.taskService, f.decisionService, f.auditWriter}
+		internal = &UserTaskHandler{taskService: f.taskService, decisionService: f.decisionService, auditWriter: f.auditWriter, peopleMatcher: f.peopleMatcher}
 	case entities.EndEvent:
 		internal = &EndEventHandler{f.engine}
 	case entities.TerminateEndEvent:

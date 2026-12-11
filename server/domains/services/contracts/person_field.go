@@ -28,4 +28,9 @@ type PersonFieldService interface {
 	// a run they start keeps them. Nobody by that name, or somebody no longer
 	// active, is not found.
 	StarterOf(ctx context.Context, projectID uuid.UUID, username string) (entities.Starter, bool, error)
+
+	// MatchPeople is who in the project a people-match rule offers a task
+	// to, for one run. Nobody matching is an outcome, not an error: the
+	// outcome says why and names the fallback team if the rule has one.
+	MatchPeople(ctx context.Context, projectID uuid.UUID, rule entities.PeopleMatch, run entities.MatchRun) (entities.MatchOutcome, error)
 }

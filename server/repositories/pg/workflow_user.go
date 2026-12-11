@@ -194,6 +194,40 @@ func (r *workflowUserRepository) GetByUsername(ctx context.Context, projectID uu
 	return participantFrom(row), nil
 }
 
+// Matching returns the active people of a project a rule can narrow to by
+// exact values, which the jsonb containment test reads in one query.
+func (r *workflowUserRepository) Matching(ctx context.Context, projectID uuid.UUID, exact map[string]string, username string, limit int) ([]entities.WorkflowUser, error) {
+	if err := r.scope.requireProjectInTenant(ctx, projectID); err != nil {
+		return nil, err
+	}
+	ex, err := r.conn.Executor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	query := workflowuser.New().
+		Where(workflowuser.ProjectID.Eq(projectID), workflowuser.Active.Eq(true)).
+		Order(workflowuser.Username.Asc(), workflowuser.ID.Asc())
+	if username != "" {
+		query = query.UsernameEq(username)
+	}
+	if len(exact) > 0 {
+		encoded, err := json.Marshal(exact)
+		if err != nil {
+			return nil, fmt.Errorf("could not write the values to match: %w", err)
+		}
+		query = query.FieldsContains(encoded)
+	}
+	rows, err := query.Limit(int64(limit)).All(ctx, ex, nil)
+	if err != nil {
+		return nil, fmt.Errorf("could not read the people who match: %w", err)
+	}
+	out := make([]entities.WorkflowUser, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, participantFrom(row))
+	}
+	return out, nil
+}
+
 // Upsert writes one participant, replacing the row with the same username in
 // the same project.
 //
