@@ -55,6 +55,13 @@ type WorkflowUser struct {
 	// of what they did. Deleting them would orphan every task they completed.
 	Active bool
 
+	// Fields is the person's value for each of the project's PersonFields, a
+	// JSON object keyed by the field's key. Admin data: set by whoever manages
+	// People, by an import or by a sync, never by the person themselves. A
+	// process reads it to decide who does a step, so a person able to write
+	// their own grade could route approvals to themselves.
+	Fields storm.JSON
+
 	Groups []WorkflowGroupMembership
 
 	DeletedAt *time.Time
@@ -73,8 +80,13 @@ func (u *WorkflowUser) Schema(t *storm.Table) {
 	t.UniqueAcrossDeleted(&u.Project, &u.ExternalID)
 	t.Col(&u.Email).Size(320)
 	t.Col(&u.Active).Index()
+	t.Col(&u.Fields).Default(emptyJSONObject)
 	t.Col(&u.DeletedAt).Index()
 	// Declared, so the predicate is compiled into every read of this table
 	// rather than written out at each call site. See the note in doc.go.
 	t.SoftDelete(&u.DeletedAt)
 }
+
+// emptyJSONObject is the default of a JSON object column that must never be
+// NULL.
+const emptyJSONObject storm.RawSQL = "'{}'::jsonb"

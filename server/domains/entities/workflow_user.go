@@ -28,6 +28,11 @@ type WorkflowUser struct {
 	// of what they did.
 	Active bool `json:"active"`
 
+	// Fields is the person's value for each of the project's person fields,
+	// keyed by the field's key: department, location, grade. Admin data. See
+	// PersonField.
+	Fields map[string]string `json:"fields,omitzero"`
+
 	// HasCredentials reports whether this participant can sign in yet. A
 	// directory imported from a CSV is five hundred names, not five hundred
 	// passwords, so a participant routinely exists before they can log in.

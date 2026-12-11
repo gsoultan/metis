@@ -2,6 +2,8 @@ package userimport
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/gsoultan/metis/server/domains/entities"
 )
@@ -138,8 +140,27 @@ func compare(row Row, person *entities.WorkflowUser, outcome Outcome) Planned {
 			changes = append(changes, "will be deactivated")
 		}
 	}
+	changes = append(changes, fieldChanges(row.Fields, person.Fields)...)
 	if outcome == OutcomeUnchanged && len(changes) > 0 {
 		outcome = OutcomeUpdate
 	}
 	return Planned{Row: row, Outcome: outcome, Person: person, Changes: changes}
+}
+
+// fieldChanges says which of the person fields a row gives differ from what
+// the person has, in key order. A field the row does not give is not
+// compared: the import leaves it alone.
+func fieldChanges(given, current map[string]string) []string {
+	keys := make([]string, 0, len(given))
+	for key := range given {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var changes []string
+	for _, key := range keys {
+		if !strings.EqualFold(given[key], current[key]) {
+			changes = append(changes, fmt.Sprintf("%s was %q", key, current[key]))
+		}
+	}
+	return changes
 }

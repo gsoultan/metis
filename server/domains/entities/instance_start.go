@@ -17,6 +17,10 @@ type InstanceStart struct {
 	Variables     map[string]any
 	// BusinessKey is the caller's name for the case. Empty for none.
 	BusinessKey string
+	// StartedBy is who is starting it: the caller's username, from their
+	// sign-in, never from the request body. Empty when nobody is (a timer, a
+	// message, a signal).
+	StartedBy string
 
 	ParentInstanceID uuid.UUID
 	ParentNodeID     string

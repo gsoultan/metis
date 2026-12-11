@@ -70,6 +70,9 @@ func (s *externalTaskService) FetchAndLock(ctx context.Context, topic string, wo
 }
 
 func (s *externalTaskService) Complete(ctx context.Context, taskID uuid.UUID, workerID string, variables map[string]any) error {
+	if err := refuseStarterVariable(variables); err != nil {
+		return err
+	}
 	var ended entities.ProcessStatus
 	err := s.repo.UnitOfWork().Do(ctx, func(txCtx context.Context) error {
 		m, err := s.repo.ExternalTask().Get(txCtx, taskID)

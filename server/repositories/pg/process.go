@@ -54,6 +54,7 @@ func (r *processRepository) Create(ctx context.Context, m models.ProcessInstance
 	}
 	setOrNullString(ins.SetParentNodeID, ins.SetParentNodeIDNull, m.ParentNodeID)
 	setOrNullString(ins.SetBusinessKey, ins.SetBusinessKeyNull, m.BusinessKey)
+	setOrNullString(ins.SetStartedBy, ins.SetStartedByNull, m.StartedBy)
 	if err := writeInstanceState(ctx, ins.SetVariables, ins.SetTokens, ins.SetCompletedNodes,
 		ins.SetCompensatedNodes, ins.SetMultiInstance, ins.SetJoins, m); err != nil {
 		return uuid.Nil, err
@@ -711,6 +712,7 @@ func instanceFrom(ctx context.Context, row processinstance.Row) (models.ProcessI
 		ParentNodeID: valueOr(row.ParentNodeID),
 		Status:       models.ProcessStatus(row.Status),
 		BusinessKey:  valueOr(row.BusinessKey),
+		StartedBy:    valueOr(row.StartedBy),
 	}
 	if parent, ok := row.ParentInstanceID.Get(); ok {
 		id := models.UUID(parent)

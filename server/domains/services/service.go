@@ -508,6 +508,9 @@ func NewServiceFacade(
 		serviceimpl.WithVariableHistoryService(varHistorySvc),
 		serviceimpl.WithJobService(jobSvc),
 		serviceimpl.WithHandlerFactory(handlerFactory),
+		// Who started a run is read from People: their teams and fields,
+		// kept on the run as its starter.
+		serviceimpl.WithStarterDirectory(participants),
 	)
 	// Deleting a definition drops the engine's decoded copy of it. Wired here
 	// because this is the only place holding both, and a cache that outlives

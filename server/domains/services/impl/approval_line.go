@@ -27,7 +27,7 @@ type approvalDefinitions interface {
 
 // approvalEngine is what it needs of the engine.
 type approvalEngine interface {
-	StartProcess(ctx context.Context, projectID uuid.UUID, definitionKey string, vars map[string]any) (uuid.UUID, error)
+	StartInstance(ctx context.Context, start entities.InstanceStart) (uuid.UUID, error)
 	GetInstance(ctx context.Context, id uuid.UUID) (entities.ProcessInstance, error)
 	ListInstancesPaged(ctx context.Context, projectID uuid.UUID, filter repocontracts.InstanceFilter, page repocontracts.Pagination) (repocontracts.Page[entities.ProcessInstance], error)
 }
@@ -128,7 +128,9 @@ func (s *approvalLineService) SubmitApproval(ctx context.Context, projectID uuid
 	start[entities.ApprovalVarSubmittedBy] = actor
 	start[entities.ApprovalVarRound] = 1
 	start[entities.ApprovalVarTrail] = []any{}
-	id, err := s.engine.StartProcess(ctx, projectID, key, start)
+	id, err := s.engine.StartInstance(ctx, entities.InstanceStart{
+		ProjectID: projectID, DefinitionKey: key, Variables: start, StartedBy: actor,
+	})
 	if err != nil {
 		return entities.ApprovalRequest{}, err
 	}

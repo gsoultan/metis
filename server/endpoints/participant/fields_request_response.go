@@ -1,0 +1,51 @@
+package participant
+
+import "github.com/gsoultan/metis/server/domains/entities"
+
+type ListPersonFieldsRequest struct {
+	ProjectID string `json:"-"`
+}
+
+type ListPersonFieldsResponse struct {
+	Fields []entities.PersonField `json:"fields"`
+	Err    error                  `json:"err,omitzero"`
+}
+
+func (r ListPersonFieldsResponse) Failed() error { return r.Err }
+
+// SavePersonFieldRequest defines or changes the field the path names.
+type SavePersonFieldRequest struct {
+	ProjectID string   `json:"-"`
+	Key       string   `json:"-"`
+	Label     string   `json:"label"`
+	Kind      string   `json:"kind"`
+	Options   []string `json:"options"`
+	Position  int      `json:"position"`
+}
+
+type DeletePersonFieldRequest struct {
+	ProjectID string `json:"-"`
+	Key       string `json:"-"`
+}
+
+type PersonFieldResponse struct {
+	Field *entities.PersonField `json:"field,omitzero"`
+	Err   error                 `json:"err,omitzero"`
+}
+
+func (r PersonFieldResponse) Failed() error { return r.Err }
+
+// SetParticipantFieldsRequest sets the values it names and leaves the rest;
+// an empty value clears one.
+type SetParticipantFieldsRequest struct {
+	ProjectID string            `json:"-"`
+	ID        string            `json:"-"`
+	Fields    map[string]string `json:"fields"`
+}
+
+type SetParticipantFieldsResponse struct {
+	Fields map[string]string `json:"fields"`
+	Err    error             `json:"err,omitzero"`
+}
+
+func (r SetParticipantFieldsResponse) Failed() error { return r.Err }

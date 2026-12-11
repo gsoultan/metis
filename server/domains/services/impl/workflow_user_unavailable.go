@@ -70,3 +70,25 @@ func (unavailableWorkflowUsers) RemoveWorkflowUser(context.Context, uuid.UUID, u
 func (unavailableWorkflowUsers) SetWorkflowUserPassword(context.Context, uuid.UUID, uuid.UUID, string) error {
 	return apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) ListPersonFields(context.Context, uuid.UUID) ([]entities.PersonField, error) {
+	return nil, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) SavePersonField(context.Context, uuid.UUID, entities.PersonField, string) (entities.PersonField, error) {
+	return entities.PersonField{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) DeletePersonField(context.Context, uuid.UUID, string, string) error {
+	return apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) SetWorkflowUserFields(context.Context, uuid.UUID, uuid.UUID, map[string]string, string) (map[string]string, error) {
+	return nil, apierr.Invalidf("%s", unavailableReason)
+}
+
+// StarterOf finds nobody: with no directory, a run records who started it
+// and keeps nothing more about them.
+func (unavailableWorkflowUsers) StarterOf(context.Context, uuid.UUID, string) (entities.Starter, bool, error) {
+	return entities.Starter{}, false, nil
+}

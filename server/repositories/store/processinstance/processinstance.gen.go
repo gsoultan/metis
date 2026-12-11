@@ -31,6 +31,7 @@ type Row struct {
 	ParentNodeID     runtime.Null[string]
 	Status           string
 	BusinessKey      runtime.Null[string]
+	StartedBy        runtime.Null[string]
 	Variables        string
 	Tokens           runtime.JSON
 	CompletedNodes   runtime.JSON
@@ -40,7 +41,7 @@ type Row struct {
 	DeletedAt        runtime.Null[time.Time]
 }
 
-const nCols = 16
+const nCols = 17
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -129,8 +130,10 @@ func (q *Query) cursor(col uint32, r Row) {
 	case 8:
 		ok = runtime.Stash(q.strs[:], &q.ns, r.BusinessKey.V)
 	case 9:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.StartedBy.V)
+	case 10:
 		ok = runtime.Stash(q.strs[:], &q.ns, r.Variables)
-	case 15:
+	case 16:
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.DeletedAt.V)
 	}
 	q.over = q.over || !ok
@@ -293,13 +296,14 @@ var (
 	ParentNodeID     = NullTextCol{6}
 	Status           = TextCol{7}
 	BusinessKey      = NullTextCol{8}
-	Variables        = TextCol{9}
-	Tokens           = JSONCol{10}
-	CompletedNodes   = JSONCol{11}
-	CompensatedNodes = JSONCol{12}
-	MultiInstance    = JSONCol{13}
-	Joins            = JSONCol{14}
-	DeletedAt        = NullTimeCol{15}
+	StartedBy        = NullTextCol{9}
+	Variables        = TextCol{10}
+	Tokens           = JSONCol{11}
+	CompletedNodes   = JSONCol{12}
+	CompensatedNodes = JSONCol{13}
+	MultiInstance    = JSONCol{14}
+	Joins            = JSONCol{15}
+	DeletedAt        = NullTimeCol{16}
 )
 
 // UUIDCol addresses a uuid column.
@@ -597,18 +601,18 @@ func (q *Query) leaf(p Pred) {
 		switch p.col {
 		case 0, 3, 4, 5:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 6, 7, 8, 9, 10, 11, 12, 13, 14:
+		case 6, 7, 8, 9, 10, 11, 12, 13, 14, 15:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
 		}
 	default:
 		switch p.col {
 		case 0, 3, 4, 5:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
-		case 1, 2, 15:
+		case 1, 2, 16:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
-		case 6, 7, 8, 9:
+		case 6, 7, 8, 9, 10:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
-		case 10, 11, 12, 13, 14:
+		case 11, 12, 13, 14, 15:
 			ok = runtime.Stash(q.jsns[:], &q.njs, p.jsn)
 		}
 	}
@@ -623,8 +627,8 @@ func (q *Query) leaf(p Pred) {
 // least one related row; HasNoPosts() matches the rest. Both compose
 // under Where/Any/Not like any predicate, because both lower to constant
 // fragments: no bound value, one compiled statement per structure.
-func HasIncidents() Pred   { return Pred{col: 16, op: runtime.OpExists} }
-func HasNoIncidents() Pred { return Pred{col: 16, op: runtime.OpNotExists} }
+func HasIncidents() Pred   { return Pred{col: 17, op: runtime.OpExists} }
+func HasNoIncidents() Pred { return Pred{col: 17, op: runtime.OpNotExists} }
 
 // Chained predicate sugar. Identical to Where(Col.Op(v)).
 func (q Query) IDEq(v [16]byte) Query                  { return q.Where(ID.Eq(v)) }
@@ -707,6 +711,23 @@ func (q Query) BusinessKeyContains(v string) Query     { return q.Where(Business
 func (q Query) BusinessKeyIsNull() Query               { return q.Where(BusinessKey.IsNull()) }
 func (q Query) BusinessKeyIsNotNull() Query            { return q.Where(BusinessKey.IsNotNull()) }
 func (q Query) BusinessKeyIsNullOrEmpty() Query        { return q.Where(BusinessKey.IsNullOrEmpty()) }
+func (q Query) StartedByEq(v string) Query             { return q.Where(StartedBy.Eq(v)) }
+func (q Query) StartedByNotEq(v string) Query          { return q.Where(StartedBy.NotEq(v)) }
+func (q Query) StartedByGt(v string) Query             { return q.Where(StartedBy.Gt(v)) }
+func (q Query) StartedByGte(v string) Query            { return q.Where(StartedBy.Gte(v)) }
+func (q Query) StartedByLt(v string) Query             { return q.Where(StartedBy.Lt(v)) }
+func (q Query) StartedByLte(v string) Query            { return q.Where(StartedBy.Lte(v)) }
+func (q Query) StartedByEqLower(v string) Query        { return q.Where(StartedBy.EqLower(v)) }
+func (q Query) StartedByLike(v string) Query           { return q.Where(StartedBy.Like(v)) }
+func (q Query) StartedByILike(v string) Query          { return q.Where(StartedBy.ILike(v)) }
+func (q Query) StartedByIn(v ...string) Query          { return q.Where(StartedBy.In(v...)) }
+func (q Query) StartedByNotIn(v ...string) Query       { return q.Where(StartedBy.NotIn(v...)) }
+func (q Query) StartedByHasPrefix(v string) Query      { return q.Where(StartedBy.HasPrefix(v)) }
+func (q Query) StartedByHasSuffix(v string) Query      { return q.Where(StartedBy.HasSuffix(v)) }
+func (q Query) StartedByContains(v string) Query       { return q.Where(StartedBy.Contains(v)) }
+func (q Query) StartedByIsNull() Query                 { return q.Where(StartedBy.IsNull()) }
+func (q Query) StartedByIsNotNull() Query              { return q.Where(StartedBy.IsNotNull()) }
+func (q Query) StartedByIsNullOrEmpty() Query          { return q.Where(StartedBy.IsNullOrEmpty()) }
 func (q Query) VariablesEq(v string) Query             { return q.Where(Variables.Eq(v)) }
 func (q Query) VariablesNotEq(v string) Query          { return q.Where(Variables.NotEq(v)) }
 func (q Query) VariablesGt(v string) Query             { return q.Where(Variables.Gt(v)) }
@@ -793,7 +814,7 @@ func (q Query) DeletedAtIsNotNull() Query             { return q.Where(DeletedAt
 // can narrow what it sees and cannot widen it. Reaching the deleted
 // rows is a different function, and visibly so.
 const softDeleteWhere = `"deleted_at" IS NULL`
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at" FROM "process_instances"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "started_by", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at" FROM "process_instances"`
 const countPrefix = `SELECT count(*) FROM "process_instances"`
 const existsPrefix = `SELECT 1 FROM "process_instances"`
 const existsSuffix = ` LIMIT 1`
@@ -837,6 +858,7 @@ var orderTable = [nCols][4]string{
 	{"\"parent_node_id\"", "\"parent_node_id\" DESC", "\"parent_node_id\" ASC NULLS FIRST", "\"parent_node_id\" DESC NULLS LAST"},
 	{"\"status\"", "\"status\" DESC", "\"status\" ASC NULLS FIRST", "\"status\" DESC NULLS LAST"},
 	{"\"business_key\"", "\"business_key\" DESC", "\"business_key\" ASC NULLS FIRST", "\"business_key\" DESC NULLS LAST"},
+	{"\"started_by\"", "\"started_by\" DESC", "\"started_by\" ASC NULLS FIRST", "\"started_by\" DESC NULLS LAST"},
 	{"\"variables\"", "\"variables\" DESC", "\"variables\" ASC NULLS FIRST", "\"variables\" DESC NULLS LAST"},
 	{"\"tokens\"", "\"tokens\" DESC", "\"tokens\" ASC NULLS FIRST", "\"tokens\" DESC NULLS LAST"},
 	{"\"completed_nodes\"", "\"completed_nodes\" DESC", "\"completed_nodes\" ASC NULLS FIRST", "\"completed_nodes\" DESC NULLS LAST"},
@@ -858,6 +880,7 @@ var identTable = [nCols]string{
 	"\"parent_node_id\"",
 	"\"status\"",
 	"\"business_key\"",
+	"\"started_by\"",
 	"\"variables\"",
 	"\"tokens\"",
 	"\"completed_nodes\"",
@@ -887,7 +910,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [17][34]runtime.Frag{
+var fragTable = [18][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -983,6 +1006,25 @@ var fragTable = [17][34]runtime.Frag{
 		runtime.OpIsNull:        {A: "\"business_key\" IS NULL"},
 		runtime.OpIsNotNull:     {A: "\"business_key\" IS NOT NULL"},
 		runtime.OpNullOrEmpty:   {A: "COALESCE(\"business_key\", '') = ''"},
+	},
+	{ // started_by
+		runtime.OpEq:            {A: "\"started_by\" = $"},
+		runtime.OpNotEq:         {A: "\"started_by\" <> $"},
+		runtime.OpGt:            {A: "\"started_by\" > $"},
+		runtime.OpGte:           {A: "\"started_by\" >= $"},
+		runtime.OpLt:            {A: "\"started_by\" < $"},
+		runtime.OpLte:           {A: "\"started_by\" <= $"},
+		runtime.OpEqLower:       {A: "lower(\"started_by\") = lower($", B: ")"},
+		runtime.OpLike:          {A: "\"started_by\" LIKE $"},
+		runtime.OpILike:         {A: "\"started_by\" ILIKE $"},
+		runtime.OpIn:            {A: "\"started_by\" = ANY($", B: ")"},
+		runtime.OpNotIn:         {A: "\"started_by\" <> ALL($", B: ")"},
+		runtime.OpTextHasPrefix: {A: "\"started_by\" LIKE (replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpTextHasSuffix: {A: "\"started_by\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_')) ESCAPE '!'"},
+		runtime.OpTextContains:  {A: "\"started_by\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpIsNull:        {A: "\"started_by\" IS NULL"},
+		runtime.OpIsNotNull:     {A: "\"started_by\" IS NOT NULL"},
+		runtime.OpNullOrEmpty:   {A: "COALESCE(\"started_by\", '') = ''"},
 	},
 	{ // variables
 		runtime.OpEq:            {A: "\"variables\" = $"},
@@ -1180,7 +1222,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt {
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"definition_id\", \"parent_instance_id\", \"parent_node_id\", \"status\", \"business_key\", \"variables\", \"tokens\", \"completed_nodes\", \"compensated_nodes\", \"multi_instance\", \"joins\", \"deleted_at\" FROM \"process_instances\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"definition_id\", \"parent_instance_id\", \"parent_node_id\", \"status\", \"business_key\", \"started_by\", \"variables\", \"tokens\", \"completed_nodes\", \"compensated_nodes\", \"multi_instance\", \"joins\", \"deleted_at\" FROM \"process_instances\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1364,16 +1406,17 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 	r.ParentNodeID = runtime.NullText(rv[6], sl)
 	r.Status = sl.Str(rv[7])
 	r.BusinessKey = runtime.NullText(rv[8], sl)
-	r.Variables = sl.Str(rv[9])
-	r.Tokens = runtime.JSON(runtime.JSONB(rv[10], sl))
-	r.CompletedNodes = runtime.JSON(runtime.JSONB(rv[11], sl))
-	r.CompensatedNodes = runtime.JSON(runtime.JSONB(rv[12], sl))
-	r.MultiInstance = runtime.JSON(runtime.JSONB(rv[13], sl))
-	r.Joins = runtime.JSON(runtime.JSONB(rv[14], sl))
-	if b := rv[15]; b != nil && len(b) != 8 {
+	r.StartedBy = runtime.NullText(rv[9], sl)
+	r.Variables = sl.Str(rv[10])
+	r.Tokens = runtime.JSON(runtime.JSONB(rv[11], sl))
+	r.CompletedNodes = runtime.JSON(runtime.JSONB(rv[12], sl))
+	r.CompensatedNodes = runtime.JSON(runtime.JSONB(rv[13], sl))
+	r.MultiInstance = runtime.JSON(runtime.JSONB(rv[14], sl))
+	r.Joins = runtime.JSON(runtime.JSONB(rv[15], sl))
+	if b := rv[16]; b != nil && len(b) != 8 {
 		return runtime.ShapeErr("deleted_at", "timestamptz", 8, b)
 	}
-	r.DeletedAt = runtime.Nullable(rv[15], runtime.Timestamptz)
+	r.DeletedAt = runtime.Nullable(rv[16], runtime.Timestamptz)
 	return nil
 }
 
@@ -1425,7 +1468,7 @@ func (q Query) bindPreds(b *binder) []any {
 			switch t.Col() {
 			case 0, 3, 4, 5:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 6, 7, 8, 9, 10, 11, 12, 13, 14:
+			case 6, 7, 8, 9, 10, 11, 12, 13, 14, 15:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
 			}
 			continue
@@ -1433,11 +1476,11 @@ func (q Query) bindPreds(b *binder) []any {
 		switch t.Col() {
 		case 0, 3, 4, 5:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
-		case 1, 2, 15:
+		case 1, 2, 16:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
-		case 6, 7, 8, 9:
+		case 6, 7, 8, 9, 10:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
-		case 10, 11, 12, 13, 14:
+		case 11, 12, 13, 14, 15:
 			v = runtime.Bind(v, b.jsns[:], q.jsns[:], &njs)
 		}
 	}
@@ -2278,7 +2321,7 @@ var errWaitingByStepOrdered = errors.New(
 	"storm: Order() on an aggregation — its rows are groups, not table rows, and process_instances.WaitingByStep is already ordered by its grouping columns; sort the returned slice if you need another order")
 
 // joinFragTable is fragTable for a join: every column named with its table.
-var joinFragTable = [17][34]runtime.Frag{
+var joinFragTable = [18][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"process_instances\".\"id\" = $"},
 		runtime.OpNotEq: {A: "\"process_instances\".\"id\" <> $"},
@@ -2374,6 +2417,25 @@ var joinFragTable = [17][34]runtime.Frag{
 		runtime.OpIsNull:        {A: "\"process_instances\".\"business_key\" IS NULL"},
 		runtime.OpIsNotNull:     {A: "\"process_instances\".\"business_key\" IS NOT NULL"},
 		runtime.OpNullOrEmpty:   {A: "COALESCE(\"process_instances\".\"business_key\", '') = ''"},
+	},
+	{ // started_by
+		runtime.OpEq:            {A: "\"process_instances\".\"started_by\" = $"},
+		runtime.OpNotEq:         {A: "\"process_instances\".\"started_by\" <> $"},
+		runtime.OpGt:            {A: "\"process_instances\".\"started_by\" > $"},
+		runtime.OpGte:           {A: "\"process_instances\".\"started_by\" >= $"},
+		runtime.OpLt:            {A: "\"process_instances\".\"started_by\" < $"},
+		runtime.OpLte:           {A: "\"process_instances\".\"started_by\" <= $"},
+		runtime.OpEqLower:       {A: "lower(\"process_instances\".\"started_by\") = lower($", B: ")"},
+		runtime.OpLike:          {A: "\"process_instances\".\"started_by\" LIKE $"},
+		runtime.OpILike:         {A: "\"process_instances\".\"started_by\" ILIKE $"},
+		runtime.OpIn:            {A: "\"process_instances\".\"started_by\" = ANY($", B: ")"},
+		runtime.OpNotIn:         {A: "\"process_instances\".\"started_by\" <> ALL($", B: ")"},
+		runtime.OpTextHasPrefix: {A: "\"process_instances\".\"started_by\" LIKE (replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpTextHasSuffix: {A: "\"process_instances\".\"started_by\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_')) ESCAPE '!'"},
+		runtime.OpTextContains:  {A: "\"process_instances\".\"started_by\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpIsNull:        {A: "\"process_instances\".\"started_by\" IS NULL"},
+		runtime.OpIsNotNull:     {A: "\"process_instances\".\"started_by\" IS NOT NULL"},
+		runtime.OpNullOrEmpty:   {A: "COALESCE(\"process_instances\".\"started_by\", '') = ''"},
 	},
 	{ // variables
 		runtime.OpEq:            {A: "\"process_instances\".\"variables\" = $"},
@@ -2597,7 +2659,7 @@ func Descend(ctx context.Context, ex runtime.Executor, roots [][16]byte, maxDept
 	return out, rows.Err()
 }
 
-const descendSQL = `WITH RECURSIVE "_storm_r" AS (SELECT "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at", 1 AS "_storm_d", ARRAY["id"] AS "_storm_path" FROM "process_instances" WHERE "id" = ANY($1) AND "deleted_at" IS NULL UNION ALL SELECT "_storm_rc"."id", "_storm_rc"."created_at", "_storm_rc"."updated_at", "_storm_rc"."project_id", "_storm_rc"."definition_id", "_storm_rc"."parent_instance_id", "_storm_rc"."parent_node_id", "_storm_rc"."status", "_storm_rc"."business_key", "_storm_rc"."variables", "_storm_rc"."tokens", "_storm_rc"."completed_nodes", "_storm_rc"."compensated_nodes", "_storm_rc"."multi_instance", "_storm_rc"."joins", "_storm_rc"."deleted_at", "_storm_r"."_storm_d" + 1, "_storm_r"."_storm_path" || "_storm_rc"."id" FROM "process_instances" "_storm_rc" JOIN "_storm_r" ON "_storm_rc"."parent_instance_id" = "_storm_r"."id" WHERE "_storm_r"."_storm_d" < $2 AND "_storm_rc"."deleted_at" IS NULL AND NOT "_storm_rc"."id" = ANY("_storm_r"."_storm_path")) SELECT "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at" FROM "_storm_r"`
+const descendSQL = `WITH RECURSIVE "_storm_r" AS (SELECT "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "started_by", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at", 1 AS "_storm_d", ARRAY["id"] AS "_storm_path" FROM "process_instances" WHERE "id" = ANY($1) AND "deleted_at" IS NULL UNION ALL SELECT "_storm_rc"."id", "_storm_rc"."created_at", "_storm_rc"."updated_at", "_storm_rc"."project_id", "_storm_rc"."definition_id", "_storm_rc"."parent_instance_id", "_storm_rc"."parent_node_id", "_storm_rc"."status", "_storm_rc"."business_key", "_storm_rc"."started_by", "_storm_rc"."variables", "_storm_rc"."tokens", "_storm_rc"."completed_nodes", "_storm_rc"."compensated_nodes", "_storm_rc"."multi_instance", "_storm_rc"."joins", "_storm_rc"."deleted_at", "_storm_r"."_storm_d" + 1, "_storm_r"."_storm_path" || "_storm_rc"."id" FROM "process_instances" "_storm_rc" JOIN "_storm_r" ON "_storm_rc"."parent_instance_id" = "_storm_r"."id" WHERE "_storm_r"."_storm_d" < $2 AND "_storm_rc"."deleted_at" IS NULL AND NOT "_storm_rc"."id" = ANY("_storm_r"."_storm_path")) SELECT "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "started_by", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at" FROM "_storm_r"`
 
 // Ascend returns the ancestors: the parent_instance_id chain upward from each row.
 //
@@ -2630,11 +2692,11 @@ func Ascend(ctx context.Context, ex runtime.Executor, roots [][16]byte, maxDepth
 	return out, rows.Err()
 }
 
-const ascendSQL = `WITH RECURSIVE "_storm_r" AS (SELECT "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at", 1 AS "_storm_d", ARRAY["id"] AS "_storm_path" FROM "process_instances" WHERE "id" = ANY($1) AND "deleted_at" IS NULL UNION ALL SELECT "_storm_rc"."id", "_storm_rc"."created_at", "_storm_rc"."updated_at", "_storm_rc"."project_id", "_storm_rc"."definition_id", "_storm_rc"."parent_instance_id", "_storm_rc"."parent_node_id", "_storm_rc"."status", "_storm_rc"."business_key", "_storm_rc"."variables", "_storm_rc"."tokens", "_storm_rc"."completed_nodes", "_storm_rc"."compensated_nodes", "_storm_rc"."multi_instance", "_storm_rc"."joins", "_storm_rc"."deleted_at", "_storm_r"."_storm_d" + 1, "_storm_r"."_storm_path" || "_storm_rc"."id" FROM "process_instances" "_storm_rc" JOIN "_storm_r" ON "_storm_r"."parent_instance_id" = "_storm_rc"."id" WHERE "_storm_r"."_storm_d" < $2 AND "_storm_rc"."deleted_at" IS NULL AND NOT "_storm_rc"."id" = ANY("_storm_r"."_storm_path")) SELECT "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at" FROM "_storm_r"`
+const ascendSQL = `WITH RECURSIVE "_storm_r" AS (SELECT "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "started_by", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at", 1 AS "_storm_d", ARRAY["id"] AS "_storm_path" FROM "process_instances" WHERE "id" = ANY($1) AND "deleted_at" IS NULL UNION ALL SELECT "_storm_rc"."id", "_storm_rc"."created_at", "_storm_rc"."updated_at", "_storm_rc"."project_id", "_storm_rc"."definition_id", "_storm_rc"."parent_instance_id", "_storm_rc"."parent_node_id", "_storm_rc"."status", "_storm_rc"."business_key", "_storm_rc"."started_by", "_storm_rc"."variables", "_storm_rc"."tokens", "_storm_rc"."completed_nodes", "_storm_rc"."compensated_nodes", "_storm_rc"."multi_instance", "_storm_rc"."joins", "_storm_rc"."deleted_at", "_storm_r"."_storm_d" + 1, "_storm_r"."_storm_path" || "_storm_rc"."id" FROM "process_instances" "_storm_rc" JOIN "_storm_r" ON "_storm_r"."parent_instance_id" = "_storm_rc"."id" WHERE "_storm_r"."_storm_d" < $2 AND "_storm_rc"."deleted_at" IS NULL AND NOT "_storm_rc"."id" = ANY("_storm_r"."_storm_path")) SELECT "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "started_by", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at" FROM "_storm_r"`
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "process_instances" ("id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at"`
+const insertSQL = `INSERT INTO "process_instances" ("id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "started_by", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING "id", "created_at", "updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "started_by", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at"`
 
 const updatePrefix = `UPDATE "process_instances" SET `
 const deletePrefix = `DELETE FROM "process_instances"`
@@ -2649,16 +2711,17 @@ const (
 	dParentNodeID     uint64 = 1 << 4
 	dStatus           uint64 = 1 << 5
 	dBusinessKey      uint64 = 1 << 6
-	dVariables        uint64 = 1 << 7
-	dTokens           uint64 = 1 << 8
-	dCompletedNodes   uint64 = 1 << 9
-	dCompensatedNodes uint64 = 1 << 10
-	dMultiInstance    uint64 = 1 << 11
-	dJoins            uint64 = 1 << 12
-	dDeletedAt        uint64 = 1 << 13
+	dStartedBy        uint64 = 1 << 7
+	dVariables        uint64 = 1 << 8
+	dTokens           uint64 = 1 << 9
+	dCompletedNodes   uint64 = 1 << 10
+	dCompensatedNodes uint64 = 1 << 11
+	dMultiInstance    uint64 = 1 << 12
+	dJoins            uint64 = 1 << 13
+	dDeletedAt        uint64 = 1 << 14
 )
 
-const nUpdatable = 14
+const nUpdatable = 15
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
@@ -2669,6 +2732,7 @@ var setFrags = [nUpdatable]runtime.Frag{
 	{A: "\"parent_node_id\" = $", B: ""},     // parent_node_id
 	{A: "\"status\" = $", B: ""},             // status
 	{A: "\"business_key\" = $", B: ""},       // business_key
+	{A: "\"started_by\" = $", B: ""},         // started_by
 	{A: "\"variables\" = $", B: ""},          // variables
 	{A: "\"tokens\" = $", B: ""},             // tokens
 	{A: "\"completed_nodes\" = $", B: ""},    // completed_nodes
@@ -2689,6 +2753,7 @@ var exprFrags = [nUpdatable]runtime.Frag{
 	{},                                   // parent_node_id has no server-side form
 	{},                                   // status has no server-side form
 	{},                                   // business_key has no server-side form
+	{},                                   // started_by has no server-side form
 	{},                                   // variables has no server-side form
 	{},                                   // tokens has no server-side form
 	{},                                   // completed_nodes has no server-side form
@@ -2716,16 +2781,17 @@ const (
 	iParentNodeID     uint64 = 1 << 6
 	iStatus           uint64 = 1 << 7
 	iBusinessKey      uint64 = 1 << 8
-	iVariables        uint64 = 1 << 9
-	iTokens           uint64 = 1 << 10
-	iCompletedNodes   uint64 = 1 << 11
-	iCompensatedNodes uint64 = 1 << 12
-	iMultiInstance    uint64 = 1 << 13
-	iJoins            uint64 = 1 << 14
-	iDeletedAt        uint64 = 1 << 15
+	iStartedBy        uint64 = 1 << 9
+	iVariables        uint64 = 1 << 10
+	iTokens           uint64 = 1 << 11
+	iCompletedNodes   uint64 = 1 << 12
+	iCompensatedNodes uint64 = 1 << 13
+	iMultiInstance    uint64 = 1 << 14
+	iJoins            uint64 = 1 << 15
+	iDeletedAt        uint64 = 1 << 16
 )
 
-const nInsertable = 16
+const nInsertable = 17
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -2738,6 +2804,7 @@ var insCols = [nInsertable]string{
 	"\"parent_node_id\"",
 	"\"status\"",
 	"\"business_key\"",
+	"\"started_by\"",
 	"\"variables\"",
 	"\"tokens\"",
 	"\"completed_nodes\"",
@@ -2753,7 +2820,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"process_instances\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"definition_id\", \"parent_instance_id\", \"parent_node_id\", \"status\", \"business_key\", \"variables\", \"tokens\", \"completed_nodes\", \"compensated_nodes\", \"multi_instance\", \"joins\", \"deleted_at\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"definition_id\", \"parent_instance_id\", \"parent_node_id\", \"status\", \"business_key\", \"started_by\", \"variables\", \"tokens\", \"completed_nodes\", \"compensated_nodes\", \"multi_instance\", \"joins\", \"deleted_at\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -2772,7 +2839,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"definition_id\", \"parent_instance_id\", \"parent_node_id\", \"status\", \"business_key\", \"variables\", \"tokens\", \"completed_nodes\", \"compensated_nodes\", \"multi_instance\", \"joins\", \"deleted_at\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"definition_id\", \"parent_instance_id\", \"parent_node_id\", \"status\", \"business_key\", \"started_by\", \"variables\", \"tokens\", \"completed_nodes\", \"compensated_nodes\", \"multi_instance\", \"joins\", \"deleted_at\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -2897,6 +2964,20 @@ func (m *Mut) SetBusinessKeyNull() {
 	m.expr &^= dBusinessKey
 }
 
+func (m *Mut) SetStartedBy(v string) {
+	m.row.StartedBy = runtime.Null[string]{V: v, Valid: true}
+	m.dirty |= dStartedBy
+	m.expr &^= dStartedBy
+}
+
+// SetStartedByNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetStartedByNull() {
+	m.row.StartedBy = runtime.Null[string]{}
+	m.dirty |= dStartedBy
+	m.expr &^= dStartedBy
+}
+
 func (m *Mut) SetVariables(v string) {
 	m.row.Variables = v
 	m.dirty |= dVariables
@@ -2999,18 +3080,20 @@ func (n *Ins) insertArgs(args []any) []any {
 		case 8:
 			args = append(args, n.row.BusinessKey.Arg())
 		case 9:
-			args = append(args, n.row.Variables)
+			args = append(args, n.row.StartedBy.Arg())
 		case 10:
-			args = append(args, n.row.Tokens.OrNull())
+			args = append(args, n.row.Variables)
 		case 11:
-			args = append(args, n.row.CompletedNodes.OrNull())
+			args = append(args, n.row.Tokens.OrNull())
 		case 12:
-			args = append(args, n.row.CompensatedNodes.OrNull())
+			args = append(args, n.row.CompletedNodes.OrNull())
 		case 13:
-			args = append(args, n.row.MultiInstance.OrNull())
+			args = append(args, n.row.CompensatedNodes.OrNull())
 		case 14:
-			args = append(args, n.row.Joins.OrNull())
+			args = append(args, n.row.MultiInstance.OrNull())
 		case 15:
+			args = append(args, n.row.Joins.OrNull())
+		case 16:
 			args = append(args, n.row.DeletedAt.Arg())
 		}
 	}
@@ -3081,6 +3164,18 @@ func (n *Ins) SetBusinessKey(v string) {
 func (n *Ins) SetBusinessKeyNull() {
 	n.row.BusinessKey = runtime.Null[string]{}
 	n.set |= iBusinessKey
+}
+
+func (n *Ins) SetStartedBy(v string) {
+	n.row.StartedBy = runtime.Null[string]{V: v, Valid: true}
+	n.set |= iStartedBy
+}
+
+// SetStartedByNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetStartedByNull() {
+	n.row.StartedBy = runtime.Null[string]{}
+	n.set |= iStartedBy
 }
 
 func (n *Ins) SetVariables(v string) {
@@ -3156,7 +3251,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 14)
+	set := make([]string, 0, 15)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -3169,11 +3264,11 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [1][]uint8{
-	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},
 }
 
 var assignNames = [1][]string{
-	{"updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at"},
+	{"updated_at", "project_id", "definition_id", "parent_instance_id", "parent_node_id", "status", "business_key", "started_by", "variables", "tokens", "completed_nodes", "compensated_nodes", "multi_instance", "joins", "deleted_at"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -3216,6 +3311,7 @@ var assignFor = map[string]string{
 	"parent_node_id":     "\"parent_node_id\" = EXCLUDED.\"parent_node_id\"",
 	"status":             "\"status\" = EXCLUDED.\"status\"",
 	"business_key":       "\"business_key\" = EXCLUDED.\"business_key\"",
+	"started_by":         "\"started_by\" = EXCLUDED.\"started_by\"",
 	"variables":          "\"variables\" = EXCLUDED.\"variables\"",
 	"tokens":             "\"tokens\" = EXCLUDED.\"tokens\"",
 	"completed_nodes":    "\"completed_nodes\" = EXCLUDED.\"completed_nodes\"",
@@ -3303,7 +3399,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0xffff}
+		n := Ins{row: *r, set: 0x1ffff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -3316,7 +3412,7 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 16)
+	args := make([]any, 0, 17)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -3326,6 +3422,7 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 	args = append(args, r.ParentNodeID.Arg())
 	args = append(args, r.Status)
 	args = append(args, r.BusinessKey.Arg())
+	args = append(args, r.StartedBy.Arg())
 	args = append(args, r.Variables)
 	args = append(args, r.Tokens.OrNull())
 	args = append(args, r.CompletedNodes.OrNull())
@@ -3368,6 +3465,7 @@ var copyCols = []string{
 	"parent_node_id",
 	"status",
 	"business_key",
+	"started_by",
 	"variables",
 	"tokens",
 	"completed_nodes",
@@ -3381,7 +3479,7 @@ var copyCols = []string{
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [16]any
+	buf  [17]any
 }
 
 func (s *rowSource) Next() bool {
@@ -3402,13 +3500,14 @@ func (s *rowSource) Values() []any {
 	s.buf[6] = r.ParentNodeID.Ptr()
 	s.buf[7] = &r.Status
 	s.buf[8] = r.BusinessKey.Ptr()
-	s.buf[9] = &r.Variables
-	s.buf[10] = &r.Tokens
-	s.buf[11] = &r.CompletedNodes
-	s.buf[12] = &r.CompensatedNodes
-	s.buf[13] = &r.MultiInstance
-	s.buf[14] = &r.Joins
-	s.buf[15] = r.DeletedAt.Ptr()
+	s.buf[9] = r.StartedBy.Ptr()
+	s.buf[10] = &r.Variables
+	s.buf[11] = &r.Tokens
+	s.buf[12] = &r.CompletedNodes
+	s.buf[13] = &r.CompensatedNodes
+	s.buf[14] = &r.MultiInstance
+	s.buf[15] = &r.Joins
+	s.buf[16] = r.DeletedAt.Ptr()
 	return s.buf[:]
 }
 
@@ -3429,7 +3528,7 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 16)
+	args := make([]any, 0, 17)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -3439,6 +3538,7 @@ func InsertOp(r Row) runtime.BatchOp {
 	args = append(args, r.ParentNodeID.Arg())
 	args = append(args, r.Status)
 	args = append(args, r.BusinessKey.Arg())
+	args = append(args, r.StartedBy.Arg())
 	args = append(args, r.Variables)
 	args = append(args, r.Tokens.OrNull())
 	args = append(args, r.CompletedNodes.OrNull())
@@ -3759,18 +3859,20 @@ func (m Mut) updateArgs(args []any) []any {
 		case 6:
 			args = append(args, m.row.BusinessKey.Arg())
 		case 7:
-			args = append(args, m.row.Variables)
+			args = append(args, m.row.StartedBy.Arg())
 		case 8:
-			args = append(args, m.row.Tokens.OrNull())
+			args = append(args, m.row.Variables)
 		case 9:
-			args = append(args, m.row.CompletedNodes.OrNull())
+			args = append(args, m.row.Tokens.OrNull())
 		case 10:
-			args = append(args, m.row.CompensatedNodes.OrNull())
+			args = append(args, m.row.CompletedNodes.OrNull())
 		case 11:
-			args = append(args, m.row.MultiInstance.OrNull())
+			args = append(args, m.row.CompensatedNodes.OrNull())
 		case 12:
-			args = append(args, m.row.Joins.OrNull())
+			args = append(args, m.row.MultiInstance.OrNull())
 		case 13:
+			args = append(args, m.row.Joins.OrNull())
+		case 14:
 			args = append(args, m.row.DeletedAt.Arg())
 		}
 	}

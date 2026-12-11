@@ -25,7 +25,10 @@ type ProcessInstance struct {
 	Status       ProcessStatus    `json:"status"` // e.g., "active", "completed"
 	// BusinessKey is the caller's name for the case: an order number, a claim
 	// reference. Empty when none was given.
-	BusinessKey      string         `json:"business_key,omitzero"`
+	BusinessKey string `json:"business_key,omitzero"`
+	// StartedBy is the username of who started the run, from their sign-in.
+	// Empty for a run a timer, message or signal started.
+	StartedBy        string         `json:"started_by,omitzero"`
 	Variables        map[string]any `json:"variables,omitzero"`
 	Tokens           []Token        `json:"tokens,omitzero"`
 	CompletedNodes   []*Node        `json:"completed_nodes,omitzero"`

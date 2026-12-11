@@ -37,6 +37,11 @@ func (s *taskService) admitVariables(ctx context.Context, task models.TaskModel,
 	if len(vars) == 0 {
 		return nil
 	}
+	// Before the form is asked: a form with a field of that name does not
+	// make the person completing the step who started the run.
+	if err := refuseStarterVariable(vars); err != nil {
+		return err
+	}
 	undeclared, err := s.undeclaredVariables(ctx, task, vars)
 	if err != nil || len(undeclared) == 0 {
 		return err

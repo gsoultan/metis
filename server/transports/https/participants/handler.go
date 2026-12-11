@@ -110,6 +110,7 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		options...,
 	))
 	registerDeviceHandlers(m, eps, options)
+	registerFieldHandlers(m, eps, options)
 	m.Handle("PUT /api/v1/participants/{id}/password", httptransport.NewServer(
 		eps.SetParticipantPassword,
 		decodeSetParticipantPasswordRequest,

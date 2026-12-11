@@ -64,6 +64,10 @@ type Row struct {
 	// assignment targets, not permissions.
 	Groups []string
 	Active bool
+	// Fields are the person-field values the source gave, by the field's
+	// key, as read: checked against the project's fields by whoever writes
+	// them. Nil when the mapping names no field.
+	Fields map[string]string
 }
 
 // Problem is one row that could not be imported, and why.
@@ -256,7 +260,24 @@ func readRecord(record Record) (Row, *Problem) {
 		Email:       email,
 		Groups:      readGroups(record.Field("groups")),
 		Active:      active,
+		Fields:      personFieldsOf(record),
 	}, nil
+}
+
+// personFieldsOf picks a record's person-field values out, by key.
+func personFieldsOf(record Record) map[string]string {
+	var fields map[string]string
+	for name, value := range record.Fields {
+		key, ok := strings.CutPrefix(name, FieldPrefix)
+		if !ok || !isFieldColumn(name) {
+			continue
+		}
+		if fields == nil {
+			fields = map[string]string{}
+		}
+		fields[key] = strings.TrimSpace(value)
+	}
+	return fields
 }
 
 // FromRecords validates a batch a source has already fetched.

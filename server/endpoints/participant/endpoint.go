@@ -35,6 +35,10 @@ type Endpoints struct {
 	ListParticipantDevices  endpoint.Endpoint
 	DeviceCounts            endpoint.Endpoint
 	RemoveParticipantDevice endpoint.Endpoint
+	ListPersonFields        endpoint.Endpoint
+	SavePersonField         endpoint.Endpoint
+	DeletePersonField       endpoint.Endpoint
+	SetParticipantFields    endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
@@ -53,6 +57,10 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		ListParticipantDevices:  MakeListParticipantDevicesEndpoint(s),
 		DeviceCounts:            MakeDeviceCountsEndpoint(s),
 		RemoveParticipantDevice: MakeRemoveParticipantDeviceEndpoint(s),
+		ListPersonFields:        MakeListPersonFieldsEndpoint(s),
+		SavePersonField:         MakeSavePersonFieldEndpoint(s),
+		DeletePersonField:       MakeDeletePersonFieldEndpoint(s),
+		SetParticipantFields:    MakeSetParticipantFieldsEndpoint(s),
 	}
 }
 

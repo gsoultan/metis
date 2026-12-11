@@ -616,6 +616,21 @@ func _assertPersonDeviceShape(m m0.PersonDevice) {
 	}
 }
 
+// _assertPersonFieldShape fails to compile if m0.PersonField gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertPersonFieldShape(m m0.PersonField) {
+	type shape m0.PersonField
+	_ = shape{
+		m.Model,
+		m.Project,
+		m.Key,
+		m.Label,
+		m.Kind,
+		m.Options,
+		m.Position,
+	}
+}
+
 // _assertPlatformAssignmentShape fails to compile if m0.PlatformAssignment gains, loses, renames or
 // reorders a field. Regenerate: `storm generate`.
 func _assertPlatformAssignmentShape(m m0.PlatformAssignment) {
@@ -728,6 +743,7 @@ func _assertProcessInstanceShape(m m0.ProcessInstance) {
 		m.ParentNodeID,
 		m.Status,
 		m.BusinessKey,
+		m.StartedBy,
 		m.Variables,
 		m.Tokens,
 		m.CompletedNodes,
@@ -1144,6 +1160,7 @@ func _assertWorkflowUserShape(m m0.WorkflowUser) {
 		m.DisplayName,
 		m.Email,
 		m.Active,
+		m.Fields,
 		m.Groups,
 		m.DeletedAt,
 	}
