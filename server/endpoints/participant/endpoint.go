@@ -32,6 +32,7 @@ type Endpoints struct {
 	ListStrandedTasks       endpoint.Endpoint
 	ListHeldTasks           endpoint.Endpoint
 	SetParticipantActive    endpoint.Endpoint
+	SetParticipantGroups    endpoint.Endpoint
 	ListParticipantDevices  endpoint.Endpoint
 	DeviceCounts            endpoint.Endpoint
 	RemoveParticipantDevice endpoint.Endpoint
@@ -50,6 +51,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		ListStrandedTasks:       MakeListStrandedTasksEndpoint(s),
 		ListHeldTasks:           MakeListHeldTasksEndpoint(s),
 		SetParticipantActive:    MakeSetParticipantActiveEndpoint(s),
+		SetParticipantGroups:    MakeSetParticipantGroupsEndpoint(s),
 		ListParticipantDevices:  MakeListParticipantDevicesEndpoint(s),
 		DeviceCounts:            MakeDeviceCountsEndpoint(s),
 		RemoveParticipantDevice: MakeRemoveParticipantDeviceEndpoint(s),
@@ -326,5 +328,30 @@ func MakeSetParticipantActiveEndpoint(s services.ServiceFacade) endpoint.Endpoin
 		}
 		result, err := s.SetParticipantActive(ctx, projectID, id, *req.Active, req.Work, actor)
 		return SetParticipantActiveResponse{Result: result, Err: err}, nil
+	}
+}
+
+// MakeSetParticipantGroupsEndpoint makes a person's teams exactly the ones
+// named. A body without a list is refused rather than read as no teams, so a
+// malformed request cannot take somebody out of every team.
+func MakeSetParticipantGroupsEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(SetParticipantGroupsRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected a SetParticipantGroupsRequest, got %T", request)
+		}
+		projectID, err := uuid.Parse(req.ProjectID)
+		if err != nil {
+			return SetParticipantGroupsResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier: %v", req.ProjectID, err)}, nil
+		}
+		id, err := uuid.Parse(req.ID)
+		if err != nil {
+			return SetParticipantGroupsResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
+		}
+		if req.Groups == nil {
+			return SetParticipantGroupsResponse{Err: apierr.Invalidf("name the person's teams: {\"groups\": [\"finance\", \"approvers\"]}, or [] for none")}, nil
+		}
+		change, err := s.SetWorkflowUserGroups(ctx, projectID, id, *req.Groups)
+		return SetParticipantGroupsResponse{GroupsChange: change, Err: err}, nil
 	}
 }

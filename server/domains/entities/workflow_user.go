@@ -35,6 +35,11 @@ type WorkflowUser struct {
 	// The hash itself never leaves the repository.
 	HasCredentials bool `json:"has_credentials"`
 
+	// Groups names the teams this person is in, alphabetically: what a task's
+	// candidate groups are matched against. Filled where the directory is
+	// listed for people to read, not on every internal read.
+	Groups []string `json:"groups,omitzero"`
+
 	CreatedAt time.Time `json:"created_at,omitzero"`
 }
 
@@ -47,6 +52,14 @@ type WorkflowGroup struct {
 	Project     *Project  `json:"project,omitzero"`
 	Name        string    `json:"name"`
 	Description string    `json:"description,omitzero"`
+}
+
+// GroupsChange is what setting a person's teams did.
+type GroupsChange struct {
+	// Groups is the person's teams afterwards, alphabetically.
+	Groups []string `json:"groups"`
+	// Created counts the teams the project did not have before.
+	Created int `json:"created"`
 }
 
 // ImportSummary is what an import of a participant directory did.

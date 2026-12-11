@@ -216,6 +216,20 @@ type SetParticipantActiveResponse struct {
 
 func (r SetParticipantActiveResponse) Failed() error { return r.Err }
 
+// SetParticipantGroupsRequest names every team a person is to be in.
+type SetParticipantGroupsRequest struct {
+	ProjectID string    `json:"-"`
+	ID        string    `json:"-"`
+	Groups    *[]string `json:"groups"`
+}
+
+type SetParticipantGroupsResponse struct {
+	entities.GroupsChange
+	Err error `json:"err,omitzero"`
+}
+
+func (r SetParticipantGroupsResponse) Failed() error { return r.Err }
+
 // ParticipantDevicesRequest names one person's devices by project and id, so
 // the two are checked to agree.
 type ParticipantDevicesRequest struct {

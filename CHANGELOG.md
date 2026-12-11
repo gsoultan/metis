@@ -47,6 +47,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **A person's teams are listed and can be set by hand.** The People
+  directory (`GET /api/v1/participants`, whole or paged) now carries each
+  person's teams under `groups`; before, it carried none, so the People page
+  showed nobody in a team. `PUT /api/v1/participants/{id}/groups` with
+  `{"groups": [...]}` makes a person's teams exactly the ones named: teams left
+  out are left, teams the project lacks are created, `[]` is no team. A
+  designer's, as an import is. Open tasks are untouched; a task offered to a
+  team reaches whoever is in it when they look.
+
 - **A decision step can stop the process when no rule matches.** Set
   `"on_no_match": "fail"` on a business rule task and a table that matches
   nothing refuses the advance with an error naming the decision and the step,
