@@ -109,6 +109,18 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("PUT /api/v1/participants/{id}/groups", httptransport.NewServer(
+		eps.SetParticipantGroups,
+		func(_ context.Context, r *http.Request) (any, error) {
+			req := participant.SetParticipantGroupsRequest{ProjectID: r.URL.Query().Get("project_id"), ID: r.PathValue("id")}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
+				return nil, apierr.Invalidf("the body must be JSON naming the person's teams, like {\"groups\": [\"finance\"]}: %v", err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	registerDeviceHandlers(m, eps, options)
 	registerFieldHandlers(m, eps, options)
 	m.Handle("PUT /api/v1/participants/{id}/password", httptransport.NewServer(

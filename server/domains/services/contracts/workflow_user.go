@@ -69,6 +69,12 @@ type WorkflowUserService interface {
 	// needs when somebody leaves mid-approval.
 	RemoveWorkflowUser(ctx context.Context, projectID, id uuid.UUID) error
 
+	// SetWorkflowUserGroups makes a person's teams exactly the named ones:
+	// teams left out are left, teams the project does not have yet are
+	// created. Open tasks are untouched; who can claim one offered to a team
+	// is read when they try.
+	SetWorkflowUserGroups(ctx context.Context, projectID, id uuid.UUID, groups []string) (entities.GroupsChange, error)
+
 	// SetWorkflowUserPassword gives a person in the project's directory a new
 	// password for the People login, ending the sessions they had.
 	SetWorkflowUserPassword(ctx context.Context, projectID, id uuid.UUID, password string) error

@@ -46,14 +46,28 @@ func (s *workflowUserService) ListWorkflowUsers(ctx context.Context, projectID u
 	if projectID == uuid.Nil {
 		return nil, apierr.Invalidf("a project is required")
 	}
-	return s.participants.ListByProject(ctx, projectID, limit)
+	people, err := s.participants.ListByProject(ctx, projectID, limit)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.withGroupNames(ctx, projectID, people); err != nil {
+		return nil, err
+	}
+	return people, nil
 }
 
 func (s *workflowUserService) PageWorkflowUsers(ctx context.Context, projectID uuid.UUID, search string, page repocontracts.Pagination) (repocontracts.Page[entities.WorkflowUser], error) {
 	if projectID == uuid.Nil {
 		return repocontracts.NewPage([]entities.WorkflowUser{}, 0, page), apierr.Invalidf("a project is required")
 	}
-	return s.participants.ListByProjectPaged(ctx, projectID, search, page)
+	result, err := s.participants.ListByProjectPaged(ctx, projectID, search, page)
+	if err != nil {
+		return result, err
+	}
+	if err := s.withGroupNames(ctx, projectID, result.Items); err != nil {
+		return repocontracts.NewPage([]entities.WorkflowUser{}, 0, page), err
+	}
+	return result, nil
 }
 
 func (s *workflowUserService) FindWorkflowUserByExternalID(ctx context.Context, projectID uuid.UUID, externalID string) (entities.WorkflowUser, error) {

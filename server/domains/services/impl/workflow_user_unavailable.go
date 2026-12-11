@@ -92,3 +92,7 @@ func (unavailableWorkflowUsers) SetWorkflowUserFields(context.Context, uuid.UUID
 func (unavailableWorkflowUsers) StarterOf(context.Context, uuid.UUID, string) (entities.Starter, bool, error) {
 	return entities.Starter{}, false, nil
 }
+
+func (unavailableWorkflowUsers) SetWorkflowUserGroups(context.Context, uuid.UUID, uuid.UUID, []string) (entities.GroupsChange, error) {
+	return entities.GroupsChange{}, apierr.Invalidf("%s", unavailableReason)
+}
