@@ -10,6 +10,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **Built with Go 1.27.5 and golang.org/x/net v0.64.0.** CI, the container
+  image and go.mod move from Go 1.27.4 and x/net v0.63.0, which fixes
+  GO-2026-7049 (an HTTP/2 connection through an HTTPS proxy pooled under the
+  target's authority), GO-2026-7051 (excessive CPU in IDNA processing in
+  net/http) and GO-2026-7052 (excessive CPU in ReverseProxy forwarding many
+  trailers).
+
 - **grpc moves to 1.85.0, which carries the GO-2026-6443 fix.** A request
   with no authority or Host header could crash the gRPC listener before any
   authentication. The fix was in 1.83.2 but not in 1.84.0, which sigstore-go
