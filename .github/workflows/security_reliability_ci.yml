@@ -24,7 +24,9 @@ env:
   # html/template). 1.27.3 carries the fix for GO-2026-6809 (crypto/x509
   # distrusting compromised intermediate certificates). 1.27.4 carries the fix
   # for GO-2026-6859 (HTTP/1 server crash from a MaxBytesReader header race in
-  # net/http).
+  # net/http). 1.27.5 carries the fixes for GO-2026-7049, GO-2026-7051 and
+  # GO-2026-7052 (net/http proxy connection pooling, IDNA CPU use, and
+  # ReverseProxy trailers in net/http/httputil).
   GO_VERSION: '1.27.5'
 
 jobs:
