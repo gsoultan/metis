@@ -95,49 +95,50 @@ func (r *run) execute(ctx context.Context) (Status, error) {
 	p := r.plan
 	from, err := p.Server.Version(ctx)
 	if err != nil {
-		return r.refuse("check the running version", fmt.Errorf("the running metis does not answer /healthz, so there is nothing known to upgrade from: %w", err))
+		return r.refuse("check the running version", "The running server did not answer its health check, so it is not known what to upgrade from.", fmt.Errorf("the running metis does not answer /healthz, so there is nothing known to upgrade from: %w", err))
 	}
 	r.status.From = from
 	if err := r.checkDirection(from); err != nil {
-		return r.refuse("check the versions", err)
+		return r.refuse("check the versions", sentence(err.Error()), err)
 	}
 
 	target, err := r.fetchVerified(ctx, p.To)
 	if err != nil {
-		return r.refuse("verify "+p.To, err)
+		return r.refuse("verify "+p.To, unverifiedReason(p.To, err), err)
 	}
 	schemaBefore, err := p.Database.SchemaVersion(ctx)
 	if err != nil {
-		return r.refuse("read the database", err)
+		return r.refuse("read the database", "The database could not be read to see which schema it is at.", err)
 	}
 	if !target.manifest.Reachable(schemaBefore) {
-		return r.refuse("check the upgrade path", fmt.Errorf(
+		pathErr := fmt.Errorf(
 			"the database is at schema %d and %s upgrades from %d or later; start Metis %s against it once first",
-			schemaBefore, p.To, target.manifest.OldestSchema, target.manifest.ViaRelease))
+			schemaBefore, p.To, target.manifest.OldestSchema, target.manifest.ViaRelease)
+		return r.refuse("check the upgrade path", sentence(pathErr.Error()), pathErr)
 	}
 	// The release to roll back to, fetched and verified before anything is
 	// stopped, so a rollback never depends on the network.
 	previous, err := r.fetchVerified(ctx, from)
 	if err != nil {
-		return r.refuse("verify "+from+" for a rollback", err)
+		return r.refuse("verify "+from+" for a rollback", unverifiedRollbackReason(from, p.To, err), err)
 	}
 	r.step("verified", fmt.Sprintf("%s and %s are signed by the release workflow and match their checksums", p.To, from))
 
 	instancesBefore, err := p.Database.Instances(ctx)
 	if err != nil {
-		return r.refuse("count instances", err)
+		return r.refuse("count instances", "The process instances could not be counted before the upgrade, so it could not be checked afterwards that none were lost.", err)
 	}
 	backup := filepath.Join(p.BackupDir, fmt.Sprintf("%s-pre-%s.dump", p.now().Format("20060102T150405Z"), p.To))
 	size, err := p.Database.Backup(ctx, backup)
 	if err != nil || size <= 0 {
-		return r.refuse("back up", errors.Join(errors.New("the backup did not complete, so nothing was changed"), err))
+		return r.refuse("back up", "The database backup did not complete, so the upgrade was not started.", errors.Join(errors.New("the backup did not complete, so nothing was changed"), err))
 	}
 	r.status.Backup = backup
 	r.step("backed up", fmt.Sprintf("%s, %d bytes", backup, size))
 
 	// From here the host changes.
 	if err := p.Service.Stop(ctx); err != nil {
-		return r.refuse("stop metis", err)
+		return r.refuse("stop metis", "The running server could not be stopped, so the new release was not installed.", err)
 	}
 	r.step("stopped", "")
 	if err := p.Installer.Install(ctx, target.pkgPath); err != nil {

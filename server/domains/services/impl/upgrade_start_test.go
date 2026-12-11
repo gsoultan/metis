@@ -128,3 +128,36 @@ func TestARunningUpgradeIsShownAndBlocksAnother(t *testing.T) {
 		})
 	}
 }
+
+// A refused or rolled-back upgrade to a release this server has since come to
+// run, here by a package installed by hand, is no longer reported. One that
+// left the database for a restore is, whatever runs.
+func TestAnOvertakenUpgradeIsNotReported(t *testing.T) {
+	cases := map[string]struct {
+		current string
+		outcome selfupgrade.Outcome
+		shown   bool
+	}{
+		"refused, target running":         {"v0.9.0", selfupgrade.OutcomeRefused, false},
+		"refused, later running":          {"v0.9.1", selfupgrade.OutcomeRefused, false},
+		"refused, still older":            {"v0.8.2", selfupgrade.OutcomeRefused, true},
+		"rolled back, target running":     {"v0.9.0", selfupgrade.OutcomeRolledBack, false},
+		"needs a restore, target running": {"v0.9.0", selfupgrade.OutcomeNeedsRestore, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			svc, settings := startableUpgrades(t, func(s *UpgradeSettings) { s.Current = c.current })
+			raw, _ := json.Marshal(selfupgrade.Status{From: "v0.8.2", To: "v0.9.0", Outcome: c.outcome, UpdatedAt: time.Now().UTC()})
+			if err := os.WriteFile(settings.StatusPath, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			status, err := svc.UpgradeStatus(platformAdminContext(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (status.Progress != nil) != c.shown {
+				t.Fatalf("progress %+v, want shown %v", status.Progress, c.shown)
+			}
+		})
+	}
+}

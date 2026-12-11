@@ -142,8 +142,26 @@ func (s *upgradeService) readProgress(view *contracts.UpgradeStatus) {
 		if err != nil {
 			log.Warn().Err(err).Msg("The upgrade helper's status could not be read")
 		}
+		if overtaken(progress, s.settings.Current) {
+			progress = nil
+		}
 		view.Progress = progress
 	}
+}
+
+// overtaken is whether the last upgrade refused or rolled back on the way to
+// a release this server has since come to run, by another upgrade or a
+// package installed by hand. Its report no longer says anything about this
+// host. One that left the database for a restore always stays.
+func overtaken(progress *selfupgrade.Status, current string) bool {
+	if progress == nil {
+		return false
+	}
+	if progress.Outcome != selfupgrade.OutcomeRefused && progress.Outcome != selfupgrade.OutcomeRolledBack {
+		return false
+	}
+	order, ok := releasecheck.CompareTags(current, progress.To)
+	return ok && order >= 0
 }
 
 // cannotStart is why the button is not offered, or "" when it is. Each answer

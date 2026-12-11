@@ -78,9 +78,18 @@ func (r *run) step(name, detail string) {
 	r.save()
 }
 
-func (r *run) refuse(step string, err error) (Status, error) {
-	// The step leads the message, so whoever reads it knows how far it got.
-	return r.finish(OutcomeRefused, step, fmt.Errorf("%s: %w", step, err))
+// refuse ends an upgrade that changed nothing. reason is what the Upgrades
+// page shows, in words for whoever asked for the upgrade; the error, with the
+// step leading it so whoever reads it knows how far it got, is kept as Cause
+// and returned for the journal.
+func (r *run) refuse(step, reason string, err error) (Status, error) {
+	cause := fmt.Errorf("%s: %w", step, err)
+	r.status.Outcome = OutcomeRefused
+	r.status.Step = step
+	r.status.Detail = reason
+	r.status.Cause = cause.Error()
+	r.save()
+	return r.status, cause
 }
 
 func (r *run) finish(outcome Outcome, step string, err error) (Status, error) {

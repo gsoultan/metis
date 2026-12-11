@@ -219,6 +219,10 @@ func TestRefusalsChangeNothing(t *testing.T) {
 			if !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(c.want)) {
 				t.Fatalf("error %q does not say %q", err, c.want)
 			}
+			// The page shows Detail, in words; the error itself is kept as Cause.
+			if status.Cause != err.Error() || status.Detail == "" || !strings.HasSuffix(status.Detail, ".") {
+				t.Fatalf("detail %q, cause %q, err %q", status.Detail, status.Cause, err)
+			}
 			for _, call := range host.calls {
 				if call != "backup" {
 					t.Fatalf("a refused upgrade touched the host: %v", host.calls)
@@ -228,6 +232,44 @@ func TestRefusalsChangeNothing(t *testing.T) {
 				t.Fatalf("running changed from %q to %q", before, host.running)
 			}
 		})
+	}
+}
+
+// A rollback target whose signature cannot be read is explained in words,
+// naming both releases, with the verifier's own error kept as the cause.
+func TestARefusalIsExplainedInWords(t *testing.T) {
+	host, site := runningHost(), standardSite(t)
+	site["v0.7.3"].files["checksums.txt.sigstore.json"] = []byte(`{"base64Signature":"..."}`)
+	plan := newPlan(t, host, site, "v0.8.0")
+	status, err := plan.Run(t.Context())
+	if err == nil || status.Outcome != OutcomeRefused {
+		t.Fatalf("outcome %s, err %v", status.Outcome, err)
+	}
+	want := "Before upgrading, the release running now, v0.7.3, is downloaded and checked, so the server can go back to it if v0.8.0 does not come up. " +
+		"v0.7.3 was downloaded, but its signature could not be checked, so the upgrade was not started."
+	if status.Detail != want {
+		t.Fatalf("detail %q", status.Detail)
+	}
+	if !strings.HasPrefix(status.Cause, "verify v0.7.3 for a rollback: ") {
+		t.Fatalf("cause %q", status.Cause)
+	}
+	saved, err := ReadStatus(filepath.Join(plan.Dir, "status.json"))
+	if err != nil || saved.Detail != want || saved.Cause != status.Cause {
+		t.Fatalf("status.json %+v, %v", saved, err)
+	}
+}
+
+func TestSentence(t *testing.T) {
+	tests := map[string]string{
+		"v0.3.0 is already running":   "v0.3.0 is already running.",
+		"the database is at schema 3": "The database is at schema 3.",
+		"Already a sentence.":         "Already a sentence.",
+		"":                            "",
+	}
+	for in, want := range tests {
+		if got := sentence(in); got != want {
+			t.Errorf("sentence(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
