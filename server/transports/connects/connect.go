@@ -97,6 +97,8 @@ func codeFor(status int) connect.Code {
 		return connect.CodePermissionDenied
 	case http.StatusNotFound:
 		return connect.CodeNotFound
+	case http.StatusConflict:
+		return connect.CodeAborted
 	default:
 		return connect.CodeInternal
 	}

@@ -52,6 +52,7 @@ type service struct {
 	contracts.NotificationService
 	contracts.SimulationService
 	contracts.SimulationCaseService
+	contracts.DefinitionDraftService
 	contracts.ReleaseService
 	contracts.DeviationService
 	contracts.RetentionHoldService
@@ -108,6 +109,8 @@ type ServiceParams struct {
 	NotificationService   contracts.NotificationService
 	SimulationService     contracts.SimulationService
 	SimulationCaseService contracts.SimulationCaseService
+	// DefinitionDraftService keeps processes being designed, before deploy.
+	DefinitionDraftService contracts.DefinitionDraftService
 	// RuleImporter turns other rule engines' rules into decisions.
 	RuleImporter           contracts.RuleImporter
 	ReleaseService         contracts.ReleaseService
@@ -211,6 +214,9 @@ func NewService(p ServiceParams) ServiceFacade {
 	if p.SimulationCaseService == nil {
 		p.SimulationCaseService = serviceimpl.NewUnavailableSimulationCaseService()
 	}
+	if p.DefinitionDraftService == nil {
+		p.DefinitionDraftService = serviceimpl.NewUnavailableDefinitionDraftService()
+	}
 	if p.ReleaseService == nil {
 		p.ReleaseService = serviceimpl.NewUnavailableReleaseService()
 	}
@@ -252,6 +258,7 @@ func NewService(p ServiceParams) ServiceFacade {
 		NotificationService:         p.NotificationService,
 		SimulationService:           p.SimulationService,
 		SimulationCaseService:       p.SimulationCaseService,
+		DefinitionDraftService:      p.DefinitionDraftService,
 		ReleaseService:              p.ReleaseService,
 		DeviationService:            p.DeviationService,
 		RetentionHoldService:        p.RetentionHoldService,
@@ -581,14 +588,15 @@ func NewServiceFacade(
 			serviceimpl.ResolveOutgoingWebhookSettings()),
 		OutgoingDeliveries: serviceimpl.NewOutgoingWebhookDeliverer(repo.OutgoingWebhookQueue(),
 			serviceimpl.ResolveOutgoingWebhookSettings()),
-		AdHocActivator:        adHocActivator,
-		UserService:           userSvc,
-		GroupService:          groupSvc,
-		SetupService:          setupSvc,
-		NotificationService:   notificationSvc,
-		SimulationService:     simulationSvc,
-		SimulationCaseService: serviceimpl.NewSimulationCaseService(repo),
-		ReleaseService:        releaseSvc,
+		AdHocActivator:         adHocActivator,
+		UserService:            userSvc,
+		GroupService:           groupSvc,
+		SetupService:           setupSvc,
+		NotificationService:    notificationSvc,
+		SimulationService:      simulationSvc,
+		SimulationCaseService:  serviceimpl.NewSimulationCaseService(repo),
+		DefinitionDraftService: serviceimpl.NewDefinitionDraftService(repo),
+		ReleaseService:         releaseSvc,
 		DeviationService: serviceimpl.NewDeviationService(deviationLedger,
 			instanceDeviator,
 			serviceimpl.NewDeviationRequestService(repo, engine,

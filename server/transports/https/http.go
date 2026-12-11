@@ -21,6 +21,7 @@ import (
 	"github.com/gsoultan/metis/server/transports/https/common"
 	"github.com/gsoultan/metis/server/transports/https/connectors"
 	"github.com/gsoultan/metis/server/transports/https/decisions"
+	"github.com/gsoultan/metis/server/transports/https/definitiondrafts"
 	"github.com/gsoultan/metis/server/transports/https/definitions"
 	"github.com/gsoultan/metis/server/transports/https/deviations"
 	"github.com/gsoultan/metis/server/transports/https/environments"
@@ -114,6 +115,7 @@ func NewHTTPHandler(svc services.ServiceFacade, eps endpoints.Endpoints, sseObse
 	outgoingwebhooks.RegisterHandlers(m, eps.OutgoingWebhook, options)
 	simulations.RegisterHandlers(m, eps.Simulation, options)
 	simulationcases.RegisterHandlers(m, eps.SimulationCase, options)
+	definitiondrafts.RegisterHandlers(m, eps.DefinitionDraft, options)
 	releases.RegisterHandlers(m, eps.Release, options)
 	roles.RegisterHandlers(m, eps.Role, options)
 

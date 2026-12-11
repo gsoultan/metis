@@ -54,6 +54,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **A process being designed is saved on the server as a draft.** Until now
+  the designer kept unsaved work only in the browser that drew it, so nothing
+  showed in the process list and nobody else could open it until it was
+  deployed. `GET /api/v1/projects/{id}/process-drafts` lists a project's
+  drafts without their canvases, and `GET`, `PUT` and `DELETE` on
+  `/api/v1/projects/{id}/process-drafts/{key}` read, save and discard one, for
+  administrators and designers. A save carries the `revision` it was made
+  from (0 starts a draft); one made from a revision somebody has saved past,
+  or starting a draft that exists, is answered **409** with who saved it, and
+  a discard can name a revision in the same way. A draft is stored and never
+  run, so it is checked only as one JSON object of at most about 2 MiB; a
+  project keeps at most 200. Saving one changes nothing a runtime runs:
+  deploying is still the only way a process reaches the engine. A conflict is
+  answered 409 (`aborted` over Connect) wherever the API now says so.
+
 - **A decision step can stop the process when no rule matches.** Set
   `"on_no_match": "fail"` on a business rule task and a table that matches
   nothing refuses the advance with an error naming the decision and the step,
@@ -171,6 +186,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   minutes, the shortest lease the worker accepts.
 
 ### Upgrading
+
+- **Migration 69 adds `definition_drafts`**, an empty table for the drafts
+  above. It takes a brief lock on `projects` for its foreign key, bounded at
+  two seconds. Rolling back to a release before it leaves the table unused.
 
 - **The platform database runs on storm v2 and caduceus, not pgx.** storm
   v2 replaced pgx with caduceus, a PostgreSQL driver with no dependencies, and
