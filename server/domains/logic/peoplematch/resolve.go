@@ -131,9 +131,9 @@ func allowedValues(c entities.MatchCondition, field entities.PersonField, kind, 
 		}
 		return []string{value}, fmt.Sprintf("%s is the starter's %s (%s)", label, key, value), ""
 	case entities.MatchSameAsPerson:
-		username, _ := facts.Variables[c.Variable].(string)
+		username, isText := facts.Variables[c.Variable].(string)
 		username = strings.TrimSpace(username)
-		if username == "" || facts.Person == nil {
+		if !isText || username == "" || facts.Person == nil {
 			return nil, "", fmt.Sprintf("the variable %s names nobody", c.Variable)
 		}
 		person, ok := facts.Person(username)
