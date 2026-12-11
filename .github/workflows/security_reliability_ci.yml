@@ -25,7 +25,7 @@ env:
   # distrusting compromised intermediate certificates). 1.27.4 carries the fix
   # for GO-2026-6859 (HTTP/1 server crash from a MaxBytesReader header race in
   # net/http).
-  GO_VERSION: '1.27.4'
+  GO_VERSION: '1.27.5'
 
 jobs:
   go-security-reliability:
