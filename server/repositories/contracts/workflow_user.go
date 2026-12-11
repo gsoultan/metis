@@ -26,6 +26,16 @@ type WorkflowUserRepository interface {
 	// own application. Nobody with it is not found.
 	GetByExternalID(ctx context.Context, projectID uuid.UUID, externalID string) (entities.WorkflowUser, error)
 
+	// SetFields applies changes to a participant's person-field values — a
+	// value sets one, an empty value clears it — and returns them as they now
+	// are. The changes have already been checked against the project's fields.
+	// A participant outside the project is not found.
+	SetFields(ctx context.Context, projectID, id uuid.UUID, changes map[string]string) (map[string]string, error)
+
+	// ClearField removes a field's value from every participant of a
+	// project: what deleting the field leaves behind.
+	ClearField(ctx context.Context, projectID uuid.UUID, key string) error
+
 	// SetPassword replaces a participant's credential and ends their People
 	// sessions. A participant outside the project is not found.
 	SetPassword(ctx context.Context, projectID, id uuid.UUID, passwordHash string) error
@@ -34,7 +44,9 @@ type WorkflowUserRepository interface {
 	ListGroups(ctx context.Context, projectID uuid.UUID) ([]entities.WorkflowGroup, error)
 
 	// Upsert writes one participant, replacing the row with the same username
-	// in the same project if there is one.
+	// in the same project if there is one. Its Fields, when it has any, are
+	// applied as changes to the person's values (SetFields), not as all of
+	// them: an import that maps two fields leaves the others alone.
 	//
 	// Returns whether the row was created, so an import can report how many
 	// people are new against how many it overwrote.

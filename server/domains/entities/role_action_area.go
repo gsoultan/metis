@@ -51,6 +51,8 @@ var actionNouns = []struct{ noun, area string }{
 	{"Machine", areaPlatform},
 	{"ParticipantSource", areaDirectories},
 	{"Participant", areaPeople},
+	// The facts a project keeps about its people, which steps route work by.
+	{"PersonField", areaPeople},
 	// What a project's People lack before the switch-over, read and filled.
 	{"DirectoryGap", areaPeople},
 	// The open tasks whose person or group can no longer act, for handing over.

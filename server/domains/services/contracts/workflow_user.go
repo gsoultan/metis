@@ -12,6 +12,7 @@ import (
 // to.
 type WorkflowUserService interface {
 	WorkflowUserPager
+	PersonFieldService
 
 	// ListWorkflowUsers returns a project's participants, alphabetically by
 	// username: at most limit of them, or all of them when limit is zero.

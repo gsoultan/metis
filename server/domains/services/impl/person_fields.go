@@ -1,0 +1,135 @@
+package impl
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sort"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+
+	"github.com/gsoultan/metis/internal/pkg/apierr"
+	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/personfields"
+)
+
+// What the server's log says of a change to a project's person fields. The
+// values are not said: they are facts about people. Who changed what, and
+// whose, is.
+const (
+	personFieldSaved   = "A person field was defined or changed."
+	personFieldDeleted = "A person field was deleted."
+	personFieldsSet    = "A person's fields were changed."
+)
+
+// errNoPersonFields refuses on a service built without them.
+var errNoPersonFields = apierr.Invalidf("this server keeps no person fields")
+
+func (s *workflowUserService) ListPersonFields(ctx context.Context, projectID uuid.UUID) ([]entities.PersonField, error) {
+	if s.fields == nil {
+		return nil, errNoPersonFields
+	}
+	if projectID == uuid.Nil {
+		return nil, apierr.Invalidf("a project is required")
+	}
+	return s.fields.ListByProject(ctx, projectID)
+}
+
+// SavePersonField defines a field or changes one. A new field goes after the
+// others unless it says where; a changed one keeps its kind, because every
+// person's value was checked against the kind it had.
+func (s *workflowUserService) SavePersonField(ctx context.Context, projectID uuid.UUID, field entities.PersonField, actor string) (entities.PersonField, error) {
+	existing, err := s.ListPersonFields(ctx, projectID)
+	if err != nil {
+		return entities.PersonField{}, err
+	}
+	field, err = personfields.Normalize(field)
+	if err != nil {
+		return entities.PersonField{}, apierr.Invalidf("%s", err.Error())
+	}
+	index := slices.IndexFunc(existing, func(f entities.PersonField) bool { return f.Key == field.Key })
+	switch {
+	case index >= 0 && existing[index].Kind != field.Kind:
+		return entities.PersonField{}, apierr.Invalidf("%s is a %s field and stays one; to keep another kind of value, add a new field",
+			existing[index].Label, existing[index].Kind)
+	case index < 0 && len(existing) >= personfields.MaxFields:
+		return entities.PersonField{}, apierr.Invalidf("a project keeps at most %d person fields", personfields.MaxFields)
+	case index < 0 && field.Position == 0:
+		field.Position = len(existing) + 1
+	}
+	field.Project = &entities.Project{ID: projectID}
+	saved, err := s.fields.Save(ctx, field)
+	if err != nil {
+		return entities.PersonField{}, err
+	}
+	log.Info().Str("actor", actor).Str("project", projectID.String()).Str("field", saved.Key).Msg(personFieldSaved)
+	return saved, nil
+}
+
+// DeletePersonField removes a field and everybody's value for it, together.
+func (s *workflowUserService) DeletePersonField(ctx context.Context, projectID uuid.UUID, key, actor string) error {
+	if s.fields == nil {
+		return errNoPersonFields
+	}
+	if projectID == uuid.Nil {
+		return apierr.Invalidf("a project is required")
+	}
+	if err := s.fields.Delete(ctx, projectID, key); err != nil {
+		return err
+	}
+	log.Info().Str("actor", actor).Str("project", projectID.String()).Str("field", key).Msg(personFieldDeleted)
+	return nil
+}
+
+// SetWorkflowUserFields checks a person's values against the project's
+// fields and applies them.
+func (s *workflowUserService) SetWorkflowUserFields(ctx context.Context, projectID, id uuid.UUID, values map[string]string, actor string) (map[string]string, error) {
+	fields, err := s.ListPersonFields(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	cleaned, err := personfields.Clean(fields, values)
+	if err != nil {
+		return nil, apierr.Invalidf("%s", err.Error())
+	}
+	set, err := s.participants.SetFields(ctx, projectID, id, cleaned)
+	if err != nil {
+		return nil, err
+	}
+	log.Info().Str("actor", actor).Str("project", projectID.String()).Str("participant", id.String()).
+		Strs("fields", sortedKeys(cleaned)).Msg(personFieldsSet)
+	return set, nil
+}
+
+// StarterOf is the person a run's starter variable keeps: their name, their
+// teams and their field values, as the directory has them now.
+//
+// Somebody inactive is not found: a run they start records that they started
+// it, and keeps nothing a step could route by, rather than routing by the
+// facts of somebody who has left.
+func (s *workflowUserService) StarterOf(ctx context.Context, projectID uuid.UUID, username string) (entities.Starter, bool, error) {
+	if s.fields == nil || username == "" {
+		return entities.Starter{}, false, nil
+	}
+	person, err := s.participants.GetByUsername(ctx, projectID, username)
+	if errors.Is(err, apierr.ErrNotFound) {
+		return entities.Starter{}, false, nil
+	}
+	if err != nil {
+		return entities.Starter{}, false, err
+	}
+	if !person.Active {
+		return entities.Starter{}, false, nil
+	}
+	groups, err := s.directory.GroupsOf(ctx, person.ID)
+	if err != nil {
+		return entities.Starter{}, false, err
+	}
+	teams := make([]string, 0, len(groups))
+	for _, group := range groups {
+		teams = append(teams, group.Name)
+	}
+	sort.Strings(teams)
+	return entities.Starter{Username: person.Username, DisplayName: person.DisplayName, Teams: teams, Fields: person.Fields}, true, nil
+}

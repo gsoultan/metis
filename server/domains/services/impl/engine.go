@@ -44,6 +44,9 @@ type Engine struct {
 	// The instance list's status counts, reused for a moment. See
 	// instance_count_cache.go.
 	instanceCounts *instanceCountCache
+	// starters is the People directory a run's starter is read from. Nil
+	// keeps who started a run and nothing more about them.
+	starters starterDirectory
 }
 
 // EngineOption is a functional option for configuring an Engine after construction.
@@ -119,6 +122,7 @@ func (e *Engine) StartInstance(ctx context.Context, start entities.InstanceStart
 	err := e.repo.UnitOfWork().Do(ctx, func(txCtx context.Context) error {
 		cmd := NewStartProcessCommand(e, start.ProjectID, start.DefinitionKey, start.Version, start.Variables, start.ParentInstanceID, start.ParentNodeID)
 		cmd.businessKey = start.BusinessKey
+		cmd.startedBy = start.StartedBy
 		err := cmd.Execute(txCtx)
 		instanceID = cmd.InstanceID
 		return err
@@ -126,7 +130,7 @@ func (e *Engine) StartInstance(ctx context.Context, start entities.InstanceStart
 	return instanceID, err
 }
 
-func (e *Engine) startProcessInternal(ctx context.Context, projectID uuid.UUID, definitionKey string, version int, vars map[string]any, parentInstanceID uuid.UUID, parentNodeID, startNodeID, businessKey string) (uuid.UUID, error) {
+func (e *Engine) startProcessInternal(ctx context.Context, projectID uuid.UUID, definitionKey string, version int, vars map[string]any, parentInstanceID uuid.UUID, parentNodeID, startNodeID, businessKey, startedBy string) (uuid.UUID, error) {
 	var m models.ProcessDefinitionModel
 	var err error
 	// Resolved within the project, not across the tenant: two projects in one
@@ -149,9 +153,17 @@ func (e *Engine) startProcessInternal(ctx context.Context, projectID uuid.UUID, 
 	// A run started by another run is given what its parent's step maps to
 	// it, and that step was checked when the parent was deployed.
 	if parentInstanceID == uuid.Nil {
+		if err := refuseStarterVariable(vars); err != nil {
+			return uuid.Nil, err
+		}
 		if vars, err = admittedStartVariables(def.Key, startNode, vars); err != nil {
 			return uuid.Nil, err
 		}
+		if vars, err = e.withStarter(ctx, projectID, startedBy, vars); err != nil {
+			return uuid.Nil, err
+		}
+	} else if startedBy, vars, err = e.inheritStarter(ctx, parentInstanceID, vars); err != nil {
+		return uuid.Nil, err
 	}
 
 	idObj, err := uuid.NewV7()
@@ -165,6 +177,7 @@ func (e *Engine) startProcessInternal(ctx context.Context, projectID uuid.UUID, 
 		Definition:  &entities.ProcessDefinition{ID: def.ID},
 		Status:      entities.ProcessActive,
 		BusinessKey: businessKey,
+		StartedBy:   startedBy,
 		Variables:   vars,
 		CreatedAt:   time.Now(),
 	}
@@ -774,6 +787,9 @@ func (e *Engine) DispatchEvent(ctx context.Context, event entities.ProcessEvent)
 }
 
 func (e *Engine) BroadcastSignal(ctx context.Context, projectID uuid.UUID, signalName string, vars map[string]any) error {
+	if err := refuseStarterVariable(vars); err != nil {
+		return err
+	}
 	ms, err := e.repo.Subscription().FindSignals(ctx, projectID, signalName)
 	if err != nil {
 		return err
@@ -802,6 +818,9 @@ func (e *Engine) BroadcastSignal(ctx context.Context, projectID uuid.UUID, signa
 }
 
 func (e *Engine) SendMessage(ctx context.Context, projectID uuid.UUID, messageName, correlationKey string, vars map[string]any) error {
+	if err := refuseStarterVariable(vars); err != nil {
+		return err
+	}
 	ms, err := e.repo.Subscription().FindMessages(ctx, projectID, messageName, correlationKey)
 	if err != nil {
 		return err

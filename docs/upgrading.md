@@ -262,6 +262,21 @@ every organization's alike.
 administrator of every organization who is not on the team is now refused
 with 403: add the account to the team, or name it in `METIS_PLATFORM_ADMINS`.
 
+## People fields and who started a run (migration 70)
+
+Migration 70 creates `person_fields`, empty, adds `fields` (jsonb, `'{}'`) to
+`workflow_users` and `started_by` to `process_instances`, with an index on
+project and starter. Each statement waits at most two seconds for its lock.
+Existing people have no field values and existing runs no starter; runs
+started after the upgrade record both.
+
+A variable named `starter` is now kept by Metis: a start, message, signal,
+task completion or external task report that sends one is refused. Rename it
+in any process that set its own before upgrading.
+
+**Rolling back** to a release without them leaves the table and columns in
+place and unread.
+
 ## Process drafts (migration 69)
 
 Migration 69 creates `definition_drafts`, empty: the processes being designed,

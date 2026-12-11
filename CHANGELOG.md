@@ -54,6 +54,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **People can carry your own fields, and a run keeps who started it.**
+  A project defines up to 30 person fields (department, location, grade, unit
+  and so on) at `GET /api/v1/person-fields` and
+  `PUT`/`DELETE /api/v1/person-fields/{key}`. A field is text, a choice from a
+  list the project keeps, yes/no, or a person; a field's kind stays what it
+  was created as. Values are set with `PUT /api/v1/participants/{id}/fields`
+  and come back as `fields` on each person; an import or directory sync fills
+  them from a column mapped as `field.<key>`, and leaves a field it does not
+  map alone. Defining fields and setting values take the Designer role.
+  Each run now records `started_by`, taken from the sign-in and never from
+  the request, and holds the starter's details as they were when it started
+  in a `starter` variable (`starter.department`, `starter.teams`, ...). A
+  call activity's run inherits its parent's starter. This is the ground for
+  assigning tasks to "people who match", which comes next.
+
 - **A person's teams are listed and can be set by hand.** The People
   directory (`GET /api/v1/participants`, whole or paged) now carries each
   person's teams under `groups`; before, it carried none, so the People page
@@ -205,6 +220,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   minutes, the shortest lease the worker accepts.
 
 ### Upgrading
+
+- **`starter` is a name Metis keeps.** A start, message, signal, task
+  completion or external task report that sends a variable named `starter`
+  is now refused, because the run's starter is recorded from the sign-in. A
+  process that used its own `starter` variable needs another name. Migration
+  70 adds the `person_fields` table, `workflow_users.fields` and
+  `process_instances.started_by`; it takes no long locks.
 
 - **Migration 69 adds `definition_drafts`**, an empty table for the drafts
   above. It takes a brief lock on `projects` for its foreign key, bounded at

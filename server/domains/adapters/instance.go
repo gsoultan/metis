@@ -63,6 +63,7 @@ func (a InstanceModelAdapter) ToModel() models.ProcessInstanceModel {
 		}(),
 		Status:      models.ProcessStatus(a.Instance.Status),
 		BusinessKey: a.Instance.BusinessKey,
+		StartedBy:   a.Instance.StartedBy,
 		Variables:   models.EncryptedMap(a.Instance.Variables),
 		Tokens:      tokens,
 		CompletedNodes: func() []string {
@@ -132,6 +133,7 @@ func (a InstanceEntityAdapter) ToEntity() entities.ProcessInstance {
 		ParentNode:     &entities.Node{ID: a.Model.ParentNodeID},
 		Status:         entities.ProcessStatus(a.Model.Status),
 		BusinessKey:    a.Model.BusinessKey,
+		StartedBy:      a.Model.StartedBy,
 		Variables:      a.Model.Variables,
 		Tokens:         tokens,
 		CompletedNodes: func() []*entities.Node {

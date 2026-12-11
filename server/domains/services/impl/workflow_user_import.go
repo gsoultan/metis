@@ -10,6 +10,7 @@ import (
 
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/personfields"
 	"github.com/gsoultan/metis/server/domains/logic/userimport"
 	"github.com/gsoultan/metis/server/domains/services/impl/participantsource"
 )
@@ -81,6 +82,32 @@ func fetch(ctx context.Context, projectID uuid.UUID, req entities.DirectoryImpor
 	return parsed, nil
 }
 
+// cleanRowFields checks the person-field values each row gives against the
+// project's fields. A row with a value that does not fit is a problem, as a
+// bad address is, and the rest still import. With no field in the mapping
+// nothing is read, and a server keeping no fields is never asked.
+func (s *workflowUserService) cleanRowFields(ctx context.Context, projectID uuid.UUID, parsed userimport.Result) (userimport.Result, error) {
+	if !slices.ContainsFunc(parsed.Rows, func(row userimport.Row) bool { return len(row.Fields) > 0 }) {
+		return parsed, nil
+	}
+	fields, err := s.ListPersonFields(ctx, projectID)
+	if err != nil {
+		return parsed, err
+	}
+	rows := make([]userimport.Row, 0, len(parsed.Rows))
+	for _, row := range parsed.Rows {
+		cleaned, err := personfields.Clean(fields, row.Fields)
+		if err != nil {
+			parsed.Problems = append(parsed.Problems, userimport.Problem{Line: row.Line, Username: row.Username, Reason: err.Error()})
+			continue
+		}
+		row.Fields = cleaned
+		rows = append(rows, row)
+	}
+	parsed.Rows = rows
+	return parsed, nil
+}
+
 // ImportDirectory reads a directory into a project.
 //
 // Deliberately not one transaction. A file is a list of independent facts about
@@ -105,6 +132,9 @@ func (s *workflowUserService) ImportDirectory(ctx context.Context, projectID uui
 func (s *workflowUserService) CheckDirectoryImport(ctx context.Context, projectID uuid.UUID, req entities.DirectoryImport) (entities.ImportCheck, error) {
 	parsed, err := fetch(ctx, projectID, req)
 	if err != nil {
+		return entities.ImportCheck{}, err
+	}
+	if parsed, err = s.cleanRowFields(ctx, projectID, parsed); err != nil {
 		return entities.ImportCheck{}, err
 	}
 	existing, err := s.participants.ListByProject(ctx, projectID, 0)
@@ -163,6 +193,10 @@ func (s *workflowUserService) CheckDirectoryImport(ctx context.Context, projectI
 // taking people's work away because a file did not mention them is a change
 // nobody asked for and nobody would see.
 func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, parsed userimport.Result, moveOpenTasks bool) (entities.ImportSummary, error) {
+	parsed, err := s.cleanRowFields(ctx, projectID, parsed)
+	if err != nil {
+		return entities.ImportSummary{}, err
+	}
 	summary := entities.ImportSummary{Problems: problemsFrom(parsed.Problems)}
 	existing, err := s.participants.ListByProject(ctx, projectID, 0)
 	if err != nil {
@@ -199,6 +233,7 @@ func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, pa
 			DisplayName: row.DisplayName,
 			Email:       row.Email,
 			Active:      row.Active,
+			Fields:      row.Fields,
 		})
 		if err != nil {
 			// One person failing is that row's problem, reported where

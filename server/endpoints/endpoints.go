@@ -320,6 +320,14 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.ListParticipantDevices = designer("ListParticipantDevices")(participantEndpoints.ListParticipantDevices)
 	participantEndpoints.DeviceCounts = designer("CountParticipantDevices")(participantEndpoints.DeviceCounts)
 	participantEndpoints.RemoveParticipantDevice = designer("RemoveParticipantDevice")(participantEndpoints.RemoveParticipantDevice)
+	// The fields a project keeps about its people are read by whoever reads
+	// People, and by the designer's rule pickers; defining them, and setting
+	// anybody's values, is managing People. A person's values route work, so
+	// no People sign-in can reach either.
+	participantEndpoints.ListPersonFields = protected("ListPersonFields")(participantEndpoints.ListPersonFields)
+	participantEndpoints.SavePersonField = designer("SavePersonField")(participantEndpoints.SavePersonField)
+	participantEndpoints.DeletePersonField = designer("DeletePersonField")(participantEndpoints.DeletePersonField)
+	participantEndpoints.SetParticipantFields = designer("SetParticipantFields")(participantEndpoints.SetParticipantFields)
 
 	// A directory source holds a connection string or an endpoint token, so
 	// every operation on one is administrative — reading the list included,

@@ -72,6 +72,7 @@ type ProcessInstanceModel struct {
 	ParentNodeID     string                 `json:"parent_node_id,omitzero"`
 	Status           ProcessStatus          `json:"status"`
 	BusinessKey      string                 `json:"business_key,omitzero"`
+	StartedBy        string                 `json:"started_by,omitzero"`
 	Variables        EncryptedMap           `json:"variables,omitzero"`
 	Tokens           []Token                `json:"tokens,omitzero"`
 	CompletedNodes   []string               `json:"completed_nodes,omitzero"`

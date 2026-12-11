@@ -14,6 +14,7 @@ import (
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/services"
 	servicecontracts "github.com/gsoultan/metis/server/domains/services/contracts"
+	"github.com/gsoultan/metis/server/endpoints/principal"
 	"github.com/gsoultan/metis/server/repositories/models"
 )
 
@@ -63,10 +64,18 @@ func MakeStartProcessEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 		if err != nil {
 			return StartProcessResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier: %v", req.ProjectID, err)}, nil
 		}
+		// Who starts it is who is signed in, never what the body says: a
+		// step can route work by who started the run.
+		// A caller with no account — the server acting for itself — starts a
+		// run nobody started.
+		var startedBy string
+		if caller, ok := principal.LocalUser(ctx); ok {
+			startedBy = caller.Username
+		}
 		// A zero version means the live one, and no parent a top-level instance.
 		id, err := s.StartInstance(ctx, entities.InstanceStart{
 			ProjectID: projectID, DefinitionKey: req.DefinitionKey, Version: req.Version,
-			Variables: req.Variables, BusinessKey: req.BusinessKey,
+			Variables: req.Variables, BusinessKey: req.BusinessKey, StartedBy: startedBy,
 		})
 		return StartProcessResponse{InstanceID: id, Err: err}, nil
 	}

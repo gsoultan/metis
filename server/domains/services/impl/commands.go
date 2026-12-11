@@ -12,7 +12,7 @@ import (
 type engineInternal interface {
 	executeNodeInternal(ctx context.Context, instance *entities.ProcessInstance, def *entities.ProcessDefinition, nodeID string, iterationID string) error
 	proceedInternal(ctx context.Context, instance *entities.ProcessInstance, def *entities.ProcessDefinition, nodeID string, iterationID string) error
-	startProcessInternal(ctx context.Context, projectID uuid.UUID, definitionKey string, version int, vars map[string]any, parentInstanceID uuid.UUID, parentNodeID, startNodeID, businessKey string) (uuid.UUID, error)
+	startProcessInternal(ctx context.Context, projectID uuid.UUID, definitionKey string, version int, vars map[string]any, parentInstanceID uuid.UUID, parentNodeID, startNodeID, businessKey, startedBy string) (uuid.UUID, error)
 }
 
 // ExecuteNodeCommand encapsulates the execution of a single BPMN node.
@@ -63,7 +63,9 @@ type StartProcessCommand struct {
 	startNodeID string
 	// businessKey is the caller's name for the case; empty for none.
 	businessKey string
-	InstanceID  uuid.UUID // Output field
+	// startedBy is who is starting it, from their sign-in; empty for nobody.
+	startedBy  string
+	InstanceID uuid.UUID // Output field
 }
 
 func NewStartProcessCommand(engine engineInternal, projectID uuid.UUID, definitionKey string, version int, vars map[string]any, parentInstanceID uuid.UUID, parentNodeID string) *StartProcessCommand {
@@ -71,7 +73,7 @@ func NewStartProcessCommand(engine engineInternal, projectID uuid.UUID, definiti
 }
 
 func (c *StartProcessCommand) Execute(ctx context.Context) error {
-	id, err := c.engine.startProcessInternal(ctx, c.projectID, c.definitionKey, c.version, c.vars, c.parentInstanceID, c.parentNodeID, c.startNodeID, c.businessKey)
+	id, err := c.engine.startProcessInternal(ctx, c.projectID, c.definitionKey, c.version, c.vars, c.parentInstanceID, c.parentNodeID, c.startNodeID, c.businessKey, c.startedBy)
 	c.InstanceID = id
 	return err
 }

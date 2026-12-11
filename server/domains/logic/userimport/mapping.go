@@ -2,6 +2,7 @@ package userimport
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -25,7 +26,7 @@ const maxSourceFieldName = 128
 // maps one to nothing.
 func (m Mapping) Validate() error {
 	for metis, source := range m {
-		if !knownColumns[metis] {
+		if !knownColumns[metis] && !isFieldColumn(metis) {
 			return fmt.Errorf("%q is not a field Metis imports; use %s", metis, strings.Join(Fields(), ", "))
 		}
 		source = strings.TrimSpace(source)
@@ -50,6 +51,10 @@ func (m Mapping) SourceFor(metis string) string {
 
 // Apply picks Metis's fields out of everything a source returned for one
 // person. What is not mapped is dropped here, and never stored.
+//
+// A person field is read only when the mapping names it: a source's own
+// "grade" column means whatever it means there, and taking it for the
+// project's Grade unasked would overwrite everybody's grade on the next sync.
 func (m Mapping) Apply(raw map[string]string) map[string]string {
 	fields := make(map[string]string, len(knownColumns))
 	for metis := range knownColumns {
@@ -57,7 +62,29 @@ func (m Mapping) Apply(raw map[string]string) map[string]string {
 			fields[metis] = value
 		}
 	}
+	for metis := range m {
+		if !isFieldColumn(metis) {
+			continue
+		}
+		if value, ok := raw[m.SourceFor(metis)]; ok {
+			fields[metis] = value
+		}
+	}
 	return fields
+}
+
+// FieldPrefix marks a mapping's target as one of the project's person
+// fields: "field.department" is read into the person's department.
+const FieldPrefix = "field."
+
+// fieldKeyPattern is a person field's key, as personfields allows it.
+var fieldKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
+
+// isFieldColumn reports whether a mapping target names a person field.
+// Whether the project has that field is the service's to say.
+func isFieldColumn(metis string) bool {
+	key, ok := strings.CutPrefix(metis, FieldPrefix)
+	return ok && fieldKeyPattern.MatchString(key)
 }
 
 // Fields are the names Metis imports, in the order a person reads them.

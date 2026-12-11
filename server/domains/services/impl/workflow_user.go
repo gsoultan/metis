@@ -18,11 +18,28 @@ import (
 
 type workflowUserService struct {
 	participants repocontracts.WorkflowUserRepository
+	// fields and directory are nil on a service built without
+	// WithPersonFields: it then keeps no person fields, and refuses to.
+	fields    repocontracts.PersonFieldRepository
+	directory repocontracts.PeopleDirectoryRepository
+}
+
+// WorkflowUserOption configures the participant service.
+type WorkflowUserOption func(*workflowUserService)
+
+// WithPersonFields gives the service the fields a project keeps about its
+// people, and the directory it reads a starter's teams from.
+func WithPersonFields(fields repocontracts.PersonFieldRepository, directory repocontracts.PeopleDirectoryRepository) WorkflowUserOption {
+	return func(s *workflowUserService) { s.fields, s.directory = fields, directory }
 }
 
 // NewWorkflowUserService returns the service that manages participants.
-func NewWorkflowUserService(participants repocontracts.WorkflowUserRepository) servicecontracts.WorkflowUserService {
-	return &workflowUserService{participants: participants}
+func NewWorkflowUserService(participants repocontracts.WorkflowUserRepository, options ...WorkflowUserOption) servicecontracts.WorkflowUserService {
+	s := &workflowUserService{participants: participants}
+	for _, option := range options {
+		option(s)
+	}
+	return s
 }
 
 func (s *workflowUserService) ListWorkflowUsers(ctx context.Context, projectID uuid.UUID, limit int) ([]entities.WorkflowUser, error) {

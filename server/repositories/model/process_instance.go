@@ -31,6 +31,12 @@ type ProcessInstance struct {
 	// operator searches by, so it should not be personal data.
 	BusinessKey *string
 
+	// StartedBy is the username of who started the run, taken from their
+	// sign-in and never from what the start sent. Empty for a run started by
+	// a timer, a message or a signal. A run started by another carries its
+	// caller's.
+	StartedBy *string
+
 	// Variables is the business data, encrypted by the repository:
 	// it holds whatever the process was started with, which is routinely
 	// personal or commercial.
@@ -79,6 +85,9 @@ func (i *ProcessInstance) Schema(t *storm.Table) {
 	t.Col(&i.ParentInstance).OnDelete(storm.SetNull).Index()
 	t.Col(&i.DeletedAt).Index()
 	t.Col(&i.BusinessKey).Size(255)
+	t.Col(&i.StartedBy).Size(255)
+	// A project's runs one person started: "my requests".
+	t.Index(&i.Project, &i.StartedBy).Named("ix_process_instances_started_by")
 	t.Col(&i.JoinArrivals).Named("joins")
 	// A project's instances of one case, which the instance list searches by.
 	t.Index(&i.Project, &i.BusinessKey).Named("ix_process_instances_business_key")

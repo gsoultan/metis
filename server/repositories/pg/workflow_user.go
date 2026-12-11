@@ -4,18 +4,21 @@ package pg
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/personfields"
 	"github.com/gsoultan/metis/server/repositories/contracts"
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroup"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroupmembership"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
 	"github.com/gsoultan/storm/v2/runtime"
+	"github.com/rs/zerolog/log"
 )
 
 type workflowUserRepository struct {
@@ -256,10 +259,98 @@ func (r *workflowUserRepository) Upsert(ctx context.Context, participant entitie
 	ins.SetDeletedAtNull()
 	ins.OnConflictProjectIDUsername()
 
-	if _, err := ins.Insert(ctx, ex); err != nil {
+	row, err := ins.Insert(ctx, ex)
+	if err != nil {
 		return false, fmt.Errorf("could not save participant %q: %w", participant.Username, err)
 	}
+	if len(participant.Fields) > 0 {
+		if _, err := r.SetFields(ctx, participant.Project.ID, row.ID, participant.Fields); err != nil {
+			return false, err
+		}
+	}
 	return !found, nil
+}
+
+// SetFields applies changes to a participant's person-field values.
+//
+// A read under lock and a write, in one transaction: two edits of the same
+// person at once, or an edit and a sync, would otherwise each read the old
+// values and the second write would silently undo the first.
+func (r *workflowUserRepository) SetFields(ctx context.Context, projectID, id uuid.UUID, changes map[string]string) (map[string]string, error) {
+	if err := r.scope.requireProjectInTenant(ctx, projectID); err != nil {
+		return nil, err
+	}
+	var fields map[string]string
+	err := r.conn.Transact(ctx, func(txCtx context.Context) error {
+		ex, err := r.conn.Executor(txCtx)
+		if err != nil {
+			return err
+		}
+		row, found, err := workflowuser.New().
+			Where(workflowuser.ID.Eq(id), workflowuser.ProjectID.Eq(projectID)).
+			ForNoKeyUpdate().
+			One(txCtx, ex)
+		if err != nil {
+			return fmt.Errorf("could not read the participant: %w", err)
+		}
+		if !found {
+			return fmt.Errorf("%w: no such participant in this project", apierr.ErrNotFound)
+		}
+		current, err := participantFieldsOf(row.Fields)
+		if err != nil {
+			return err
+		}
+		fields = personfields.Merge(current, changes)
+		encoded, err := json.Marshal(fields)
+		if err != nil {
+			return fmt.Errorf("could not encode the participant's fields: %w", err)
+		}
+		mut := workflowuser.Mutate(row)
+		mut.SetFields(encoded)
+		if err := mut.Update(txCtx, ex); err != nil {
+			return fmt.Errorf("could not set the participant's fields: %w", err)
+		}
+		return nil
+	})
+	return fields, err
+}
+
+// ClearField removes one field's value from everybody in a project who has
+// one, as deleting the field asks.
+func (r *workflowUserRepository) ClearField(ctx context.Context, projectID uuid.UUID, key string) error {
+	if err := r.scope.requireProjectInTenant(ctx, projectID); err != nil {
+		return err
+	}
+	return r.conn.Transact(ctx, func(txCtx context.Context) error {
+		ex, err := r.conn.Executor(txCtx)
+		if err != nil {
+			return err
+		}
+		rows, err := everyRow[workflowuser.Row](txCtx, ex, workflowuser.New().
+			Where(workflowuser.ProjectID.Eq(projectID), workflowuser.Fields.HasAnyKey(key)).
+			Order(workflowuser.ID.Asc()))
+		if err != nil {
+			return fmt.Errorf("could not find who has %q: %w", key, err)
+		}
+		for _, row := range rows {
+			if _, err := r.SetFields(txCtx, projectID, row.ID, map[string]string{key: ""}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// participantFieldsOf decodes a participant's fields column.
+func participantFieldsOf(raw runtime.JSON) (map[string]string, error) {
+	if len(raw) == 0 {
+		return map[string]string{}, nil
+	}
+	fields := map[string]string{}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, fmt.Errorf("could not decode a participant's fields: %w", err)
+	}
+	return fields, nil
 }
 
 // SetPassword gives a project's participant a new credential and ends every
@@ -345,7 +436,16 @@ func (r *workflowUserRepository) AddToGroup(ctx context.Context, participantID, 
 
 func participantFrom(row workflowuser.Row) entities.WorkflowUser {
 	hash, hasHash := row.PasswordHash.Get()
+	fields, err := participantFieldsOf(row.Fields)
+	if err != nil {
+		// Only this repository writes the column, as a JSON object of text.
+		// A row that does not decode is shown with no fields and said so,
+		// rather than taking the whole directory listing down with it.
+		log.Warn().Err(err).Str("participant", uuid.UUID(row.ID).String()).Msg("A participant's person fields could not be read")
+		fields = nil
+	}
 	return entities.WorkflowUser{
+		Fields:         fields,
 		ID:             row.ID,
 		Project:        &entities.Project{ID: row.ProjectID},
 		Username:       row.Username,

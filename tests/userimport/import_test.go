@@ -76,7 +76,8 @@ func fixture(t *testing.T) (context.Context, *impl.WorkflowUserServiceForTest, u
 		t.Fatalf("seed project: %v", err)
 	}
 
-	svc := impl.NewWorkflowUserService(pg.NewWorkflowUserRepository(conn))
+	svc := impl.NewWorkflowUserService(pg.NewWorkflowUserRepository(conn),
+		impl.WithPersonFields(pg.NewPersonFieldRepository(conn), pg.NewPeopleDirectoryRepository(conn)))
 	lastConn = conn
 	return ctx, &impl.WorkflowUserServiceForTest{WorkflowUserService: svc}, projectID
 }
