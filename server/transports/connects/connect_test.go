@@ -40,6 +40,7 @@ func TestEachRefusalGetsTheCodeRESTAnswersWith(t *testing.T) {
 		{fmt.Errorf("%w: this needs the ADMIN role", apierr.ErrForbidden), connect.CodePermissionDenied},
 		{fmt.Errorf("%w: name is required", apierr.ErrInvalidArgument), connect.CodeInvalidArgument},
 		{fmt.Errorf("%w: project", apierr.ErrNotFound), connect.CodeNotFound},
+		{apierr.Conflictf("saved by somebody else"), connect.CodeAborted},
 		{errors.New("the database went away"), connect.CodeInternal},
 	}
 	for _, c := range cases {

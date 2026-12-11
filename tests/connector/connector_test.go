@@ -125,6 +125,7 @@ func (m *MockRepository) InstallationSetting() contracts.InstallationSettingRepo
 	return nil
 }
 func (m *MockRepository) SimulationCase() contracts.SimulationCaseRepository         { return nil }
+func (m *MockRepository) DefinitionDraft() contracts.DefinitionDraftRepository       { return nil }
 func (m *MockRepository) Release() contracts.ReleaseRepository                       { return nil }
 func (m *MockRepository) ServerConnection() contracts.ServerConnectionRepository     { return nil }
 func (m *MockRepository) Machine() contracts.MachineRepository                       { return nil }

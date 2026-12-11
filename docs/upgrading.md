@@ -262,6 +262,21 @@ every organization's alike.
 administrator of every organization who is not on the team is now refused
 with 403: add the account to the team, or name it in `METIS_PLATFORM_ADMINS`.
 
+## Process drafts (migration 69)
+
+Migration 69 creates `definition_drafts`, empty: the processes being designed,
+saved on the server before anybody deploys them, one per process key in a
+project. Its foreign key waits at most two seconds for its lock on `projects`,
+and removing a project removes its drafts.
+
+Nothing a runtime runs changes on upgrade. Work the designer kept only in a
+browser before this release stays there; the designer offers it back as
+before, and saves it as a draft from then on.
+
+**Rolling back** to a release without the table leaves it in place and unread.
+Drafts saved meanwhile are not lost, but nothing shows them until the upgrade
+is made again.
+
 ## Platform assignments (migration 68)
 
 Migration 68 creates `platform_assignments`, empty: a platform team member let

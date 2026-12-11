@@ -104,5 +104,6 @@ func Steps() []Migration {
 		{Version: platformTeamVersion, Name: "platform team", Run: addPlatformTeam},
 		{Version: organizationSuspensionVersion, Name: "organization suspension", Run: addOrganizationSuspension},
 		{Version: platformAssignmentsVersion, Name: "platform assignments", Run: addPlatformAssignments},
+		{Version: definitionDraftsVersion, Name: "definition drafts", Run: addDefinitionDrafts},
 	}
 }

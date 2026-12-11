@@ -40,6 +40,8 @@ type Repository interface {
 	PlatformOverview() contracts.PlatformOverviewRepository
 	// SimulationCase is the simulation test cases each process keeps.
 	SimulationCase() contracts.SimulationCaseRepository
+	// DefinitionDraft is the processes being designed, saved before deploy.
+	DefinitionDraft() contracts.DefinitionDraftRepository
 	// Release is the releases a runtime holds: cut there, or imported into it.
 	Release() contracts.ReleaseRepository
 	// BatchOperation is the acts asked for on many instances at once, and
