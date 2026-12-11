@@ -309,6 +309,9 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// The tasks it moves are still moved under the hand-over rules.
 	participantEndpoints.ListHeldTasks = designer("ListParticipantHeldTasks")(participantEndpoints.ListHeldTasks)
 	participantEndpoints.SetParticipantActive = designer("SetParticipantActive")(participantEndpoints.SetParticipantActive)
+	// Putting somebody in a team or taking them out decides which tasks they
+	// can claim, as an import's teams column does, so it takes the same role.
+	participantEndpoints.SetParticipantGroups = designer("SetParticipantGroups")(participantEndpoints.SetParticipantGroups)
 	// Removing somebody takes the same role importing does — they are the same
 	// act in opposite directions, and the removal is reversible by an import.
 	participantEndpoints.RemoveParticipant = designer("RemoveParticipant")(participantEndpoints.RemoveParticipant)

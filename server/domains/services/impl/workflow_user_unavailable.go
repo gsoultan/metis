@@ -70,3 +70,7 @@ func (unavailableWorkflowUsers) RemoveWorkflowUser(context.Context, uuid.UUID, u
 func (unavailableWorkflowUsers) SetWorkflowUserPassword(context.Context, uuid.UUID, uuid.UUID, string) error {
 	return apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) SetWorkflowUserGroups(context.Context, uuid.UUID, uuid.UUID, []string) (entities.GroupsChange, error) {
+	return entities.GroupsChange{}, apierr.Invalidf("%s", unavailableReason)
+}

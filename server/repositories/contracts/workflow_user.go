@@ -59,6 +59,15 @@ type WorkflowUserRepository interface {
 	// second time.
 	AddToGroup(ctx context.Context, participantID, groupID uuid.UUID) error
 
+	// GroupNamesOf answers the teams each named participant is in, by name and
+	// alphabetically. Somebody in no team is absent from the map.
+	GroupNamesOf(ctx context.Context, projectID uuid.UUID, participantIDs []uuid.UUID) (map[uuid.UUID][]string, error)
+
+	// SetGroups makes a participant's teams exactly the named ones, creating
+	// any the project does not have yet, in one transaction. Returns how many
+	// teams were created. A participant outside the project is not found.
+	SetGroups(ctx context.Context, projectID, participantID uuid.UUID, names []string) (created int, err error)
+
 	// Delete removes somebody from a project's directory.
 	//
 	// The row is marked, not destroyed, and it keeps its key: an import naming
