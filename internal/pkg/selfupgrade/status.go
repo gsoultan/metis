@@ -28,15 +28,18 @@ const (
 // Status is written to status.json at every step, for the Upgrades page and
 // for whoever is reading the host afterwards.
 type Status struct {
-	From        string    `json:"from"`
-	To          string    `json:"to"`
-	RequestedBy string    `json:"requested_by,omitempty"`
-	Outcome     Outcome   `json:"outcome"`
-	Step        string    `json:"step"`
-	Detail      string    `json:"detail,omitempty"`
-	Backup      string    `json:"backup,omitempty"`
-	StartedAt   time.Time `json:"started_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	From        string  `json:"from"`
+	To          string  `json:"to"`
+	RequestedBy string  `json:"requested_by,omitempty"`
+	Outcome     Outcome `json:"outcome"`
+	Step        string  `json:"step"`
+	Detail      string  `json:"detail,omitempty"`
+	// Cause is the error behind a refusal, as the journal has it, for whoever
+	// diagnoses it; Detail says the same in words.
+	Cause     string    `json:"cause,omitempty"`
+	Backup    string    `json:"backup,omitempty"`
+	StartedAt time.Time `json:"started_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 	// Steps lists every step finished, in order, with how it went.
 	Steps []StepRecord `json:"steps"`
 }

@@ -92,6 +92,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **The Upgrades page stops reporting an upgrade the server has moved past,
+  and says why one was refused in words.** A refused or rolled-back upgrade
+  stayed on the page after the release it was going to had been installed
+  another way, so a server running v0.3.0 still said "The upgrade to v0.3.0
+  did not start". It is no longer shown once the running release is the one
+  it was going to, or later; one that left the database for a restore always
+  is. A refusal's detail is now a sentence for whoever asked for the upgrade,
+  such as "v0.2.7 was downloaded, but its signature could not be checked",
+  and the error behind it is kept as `cause` in the status, for diagnosis.
+
 - **An upgrade reads the signature releases were published with.** Every
   release up to metis v0.9.9 and metis-server v0.2.8 was signed into the
   legacy cosign bundle, which the upgrade's verifier could not parse, so
