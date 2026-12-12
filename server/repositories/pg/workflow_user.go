@@ -411,12 +411,11 @@ func (r *workflowUserRepository) SetAway(ctx context.Context, projectID, id uuid
 		return fmt.Errorf("%w: no such participant in this project", apierr.ErrNotFound)
 	}
 	mut := workflowuser.Mutate(row)
-	switch {
-	case away == nil:
+	if away == nil {
 		mut.SetAwayFromNull()
 		mut.SetAwayUntilNull()
 		mut.SetAwayNoteNull()
-	default:
+	} else {
 		if away.From.IsZero() {
 			mut.SetAwayFromNull()
 		} else {
