@@ -2,6 +2,7 @@ package people_test
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"os"
 	"strings"
@@ -113,7 +114,7 @@ func TestTheLeaveRequestExample(t *testing.T) {
 
 func readExample(t *testing.T, name string, into any) {
 	t.Helper()
-	raw, err := os.ReadFile("../../docs/examples/" + name)
+	raw, err := fs.ReadFile(os.DirFS("../../docs/examples"), name)
 	if err != nil {
 		t.Fatal(err)
 	}
