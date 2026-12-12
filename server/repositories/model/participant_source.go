@@ -17,6 +17,10 @@ type ParticipantSource struct {
 
 	Project Project
 
+	// Organization is the organization the directory source belongs to, and Project the
+	// one it was made in. Nullable for now; see WorkflowGroup.Organization.
+	Organization *Organization
+
 	Name string
 	// Kind is http or postgres. A source has to be something that can be read
 	// again without a person present.
@@ -58,6 +62,7 @@ type ParticipantSource struct {
 
 func (s *ParticipantSource) Schema(t *storm.Table) {
 	t.Col(&s.Name).Size(255)
+	t.Col(&s.Organization).OnDelete(storm.Cascade).Index()
 	// Live rows only: a removed source's name is available again.
 	t.Unique(&s.Project, &s.Name)
 	t.Col(&s.Kind).Size(32)

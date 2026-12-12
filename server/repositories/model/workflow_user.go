@@ -28,6 +28,10 @@ type WorkflowUser struct {
 
 	Project Project
 
+	// Organization is the organization the person belongs to, and Project the
+	// one it was made in. Nullable for now; see WorkflowGroup.Organization.
+	Organization *Organization
+
 	// Username is the name a process model refers to. Unique within the
 	// project, which is the population a process can address.
 	Username string
@@ -69,6 +73,7 @@ type WorkflowUser struct {
 
 func (u *WorkflowUser) Schema(t *storm.Table) {
 	t.Col(&u.Username).Size(255)
+	t.Col(&u.Organization).OnDelete(storm.Cascade).Index()
 	// Across the deleted rows: removing somebody marks their row, and an import
 	// naming them again is somebody saying they are back. Scoped to the live
 	// rows the upsert would stop conflicting and insert a second participant,

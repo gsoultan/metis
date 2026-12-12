@@ -22,18 +22,19 @@ var (
 // Row is what a full read returns: the model struct with relations
 // replaced by their scalar foreign keys and *T rewritten to Null[T].
 type Row struct {
-	ID        [16]byte
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	ProjectID [16]byte
-	Key       string
-	Label     string
-	Kind      string
-	Options   runtime.JSON
-	Position  int64
+	ID             [16]byte
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ProjectID      [16]byte
+	OrganizationID runtime.Null[[16]byte]
+	Key            string
+	Label          string
+	Kind           string
+	Options        runtime.JSON
+	Position       int64
 }
 
-const nCols = 9
+const nCols = 10
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -111,12 +112,14 @@ func (q *Query) cursor(col uint32, r Row) {
 	case 3:
 		ok = runtime.Stash(q.raws[:], &q.nr, r.ProjectID)
 	case 4:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.Key)
+		ok = runtime.Stash(q.raws[:], &q.nr, r.OrganizationID.V)
 	case 5:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.Label)
+		ok = runtime.Stash(q.strs[:], &q.ns, r.Key)
 	case 6:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.Label)
+	case 7:
 		ok = runtime.Stash(q.strs[:], &q.ns, r.Kind)
-	case 8:
+	case 9:
 		ok = runtime.Stash(q.nums[:], &q.nn, int64(r.Position))
 	}
 	q.over = q.over || !ok
@@ -266,15 +269,16 @@ func ord(dir uint32, c uint8) Sort { return Sort(runtime.MakeOrder(dir, uint32(c
 // Typed column handles. The type of the handle is what makes
 // Age.Like(...) fail to compile.
 var (
-	ID        = UUIDCol{0}
-	CreatedAt = TimeCol{1}
-	UpdatedAt = TimeCol{2}
-	ProjectID = UUIDCol{3}
-	Key       = TextCol{4}
-	Label     = TextCol{5}
-	Kind      = TextCol{6}
-	Options   = JSONCol{7}
-	Position  = Int64Col{8}
+	ID             = UUIDCol{0}
+	CreatedAt      = TimeCol{1}
+	UpdatedAt      = TimeCol{2}
+	ProjectID      = UUIDCol{3}
+	OrganizationID = NullUUIDCol{4}
+	Key            = TextCol{5}
+	Label          = TextCol{6}
+	Kind           = TextCol{7}
+	Options        = JSONCol{8}
+	Position       = Int64Col{9}
 )
 
 // UUIDCol addresses a uuid column.
@@ -310,6 +314,27 @@ func (h TimeCol) Gt(v time.Time) Pred    { return Pred{col: h.c, op: runtime.OpG
 func (h TimeCol) Gte(v time.Time) Pred   { return Pred{col: h.c, op: runtime.OpGte, tim: v} }
 func (h TimeCol) Lt(v time.Time) Pred    { return Pred{col: h.c, op: runtime.OpLt, tim: v} }
 func (h TimeCol) Lte(v time.Time) Pred   { return Pred{col: h.c, op: runtime.OpLte, tim: v} }
+
+// NullUUIDCol addresses a uuid column.
+type NullUUIDCol struct{ c uint8 }
+
+func (h NullUUIDCol) Asc() Sort           { return ord(runtime.Asc, h.c) }
+func (h NullUUIDCol) Desc() Sort          { return ord(runtime.Desc, h.c) }
+func (h NullUUIDCol) AscNullsFirst() Sort { return ord(runtime.AscNullsFirst, h.c) }
+func (h NullUUIDCol) DescNullsLast() Sort { return ord(runtime.DescNullsLast, h.c) }
+
+func (h NullUUIDCol) Eq(v [16]byte) Pred    { return Pred{col: h.c, op: runtime.OpEq, raw: v} }
+func (h NullUUIDCol) NotEq(v [16]byte) Pred { return Pred{col: h.c, op: runtime.OpNotEq, raw: v} }
+func (h NullUUIDCol) In(v ...[16]byte) Pred {
+	return Pred{col: h.c, op: runtime.OpIn, anyRaw: runtime.List(v)}
+}
+
+// NotIn is `<> ALL($1)`: a NULL in v matches no row, as NOT IN does.
+func (h NullUUIDCol) NotIn(v ...[16]byte) Pred {
+	return Pred{col: h.c, op: runtime.OpNotIn, anyRaw: runtime.List(v)}
+}
+func (h NullUUIDCol) IsNull() Pred    { return Pred{col: h.c, op: runtime.OpIsNull} }
+func (h NullUUIDCol) IsNotNull() Pred { return Pred{col: h.c, op: runtime.OpIsNotNull} }
 
 // TextCol addresses a varchar(40) column.
 type TextCol struct{ c uint8 }
@@ -514,24 +539,24 @@ func (q *Query) leaf(p Pred) {
 	case runtime.ArglessOp(p.op):
 	case runtime.ListOp(p.op):
 		switch p.col {
-		case 0, 3:
+		case 0, 3, 4:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 4, 5, 6, 7:
+		case 5, 6, 7, 8:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
-		case 8:
+		case 9:
 			ok = runtime.Stash(q.anyI64[:], &q.nai64, p.anyI64)
 		}
 	default:
 		switch p.col {
-		case 0, 3:
+		case 0, 3, 4:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
 		case 1, 2:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
-		case 4, 5, 6:
+		case 5, 6, 7:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
-		case 7:
-			ok = runtime.Stash(q.jsns[:], &q.njs, p.jsn)
 		case 8:
+			ok = runtime.Stash(q.jsns[:], &q.njs, p.jsn)
+		case 9:
 			ok = runtime.Stash(q.nums[:], &q.nn, p.num)
 		}
 	}
@@ -563,6 +588,12 @@ func (q Query) ProjectIDEq(v [16]byte) Query            { return q.Where(Project
 func (q Query) ProjectIDNotEq(v [16]byte) Query         { return q.Where(ProjectID.NotEq(v)) }
 func (q Query) ProjectIDIn(v ...[16]byte) Query         { return q.Where(ProjectID.In(v...)) }
 func (q Query) ProjectIDNotIn(v ...[16]byte) Query      { return q.Where(ProjectID.NotIn(v...)) }
+func (q Query) OrganizationIDEq(v [16]byte) Query       { return q.Where(OrganizationID.Eq(v)) }
+func (q Query) OrganizationIDNotEq(v [16]byte) Query    { return q.Where(OrganizationID.NotEq(v)) }
+func (q Query) OrganizationIDIn(v ...[16]byte) Query    { return q.Where(OrganizationID.In(v...)) }
+func (q Query) OrganizationIDNotIn(v ...[16]byte) Query { return q.Where(OrganizationID.NotIn(v...)) }
+func (q Query) OrganizationIDIsNull() Query             { return q.Where(OrganizationID.IsNull()) }
+func (q Query) OrganizationIDIsNotNull() Query          { return q.Where(OrganizationID.IsNotNull()) }
 func (q Query) KeyEq(v string) Query                    { return q.Where(Key.Eq(v)) }
 func (q Query) KeyNotEq(v string) Query                 { return q.Where(Key.NotEq(v)) }
 func (q Query) KeyGt(v string) Query                    { return q.Where(Key.Gt(v)) }
@@ -620,7 +651,7 @@ func (q Query) PositionLte(v int64) Query               { return q.Where(Positio
 func (q Query) PositionIn(v ...int64) Query             { return q.Where(Position.In(v...)) }
 func (q Query) PositionNotIn(v ...int64) Query          { return q.Where(Position.NotIn(v...)) }
 
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "key", "label", "kind", "options", "position" FROM "person_fields"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "organization_id", "key", "label", "kind", "options", "position" FROM "person_fields"`
 const countPrefix = `SELECT count(*) FROM "person_fields"`
 const existsPrefix = `SELECT 1 FROM "person_fields"`
 const existsSuffix = ` LIMIT 1`
@@ -659,6 +690,7 @@ var orderTable = [nCols][4]string{
 	{"\"created_at\"", "\"created_at\" DESC", "\"created_at\" ASC NULLS FIRST", "\"created_at\" DESC NULLS LAST"},
 	{"\"updated_at\"", "\"updated_at\" DESC", "\"updated_at\" ASC NULLS FIRST", "\"updated_at\" DESC NULLS LAST"},
 	{"\"project_id\"", "\"project_id\" DESC", "\"project_id\" ASC NULLS FIRST", "\"project_id\" DESC NULLS LAST"},
+	{"\"organization_id\"", "\"organization_id\" DESC", "\"organization_id\" ASC NULLS FIRST", "\"organization_id\" DESC NULLS LAST"},
 	{"\"key\"", "\"key\" DESC", "\"key\" ASC NULLS FIRST", "\"key\" DESC NULLS LAST"},
 	{"\"label\"", "\"label\" DESC", "\"label\" ASC NULLS FIRST", "\"label\" DESC NULLS LAST"},
 	{"\"kind\"", "\"kind\" DESC", "\"kind\" ASC NULLS FIRST", "\"kind\" DESC NULLS LAST"},
@@ -673,6 +705,7 @@ var identTable = [nCols]string{
 	"\"created_at\"",
 	"\"updated_at\"",
 	"\"project_id\"",
+	"\"organization_id\"",
 	"\"key\"",
 	"\"label\"",
 	"\"kind\"",
@@ -700,7 +733,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [9][34]runtime.Frag{
+var fragTable = [10][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -728,6 +761,14 @@ var fragTable = [9][34]runtime.Frag{
 		runtime.OpNotEq: {A: "\"project_id\" <> $"},
 		runtime.OpIn:    {A: "\"project_id\" = ANY($", B: ")"},
 		runtime.OpNotIn: {A: "\"project_id\" <> ALL($", B: ")"},
+	},
+	{ // organization_id
+		runtime.OpEq:        {A: "\"organization_id\" = $"},
+		runtime.OpNotEq:     {A: "\"organization_id\" <> $"},
+		runtime.OpIn:        {A: "\"organization_id\" = ANY($", B: ")"},
+		runtime.OpNotIn:     {A: "\"organization_id\" <> ALL($", B: ")"},
+		runtime.OpIsNull:    {A: "\"organization_id\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"organization_id\" IS NOT NULL"},
 	},
 	{ // key
 		runtime.OpEq:            {A: "\"key\" = $"},
@@ -876,7 +917,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"key\", \"label\", \"kind\", \"options\", \"position\" FROM \"person_fields\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"key\", \"label\", \"kind\", \"options\", \"position\" FROM \"person_fields\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1049,14 +1090,18 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("project_id", "uuid", 16, rv[3])
 	}
 	copy(r.ProjectID[:], rv[3])
-	r.Key = sl.Str(rv[4])
-	r.Label = sl.Str(rv[5])
-	r.Kind = sl.Str(rv[6])
-	r.Options = runtime.JSON(runtime.JSONB(rv[7], sl))
-	if len(rv[8]) != 8 {
-		return runtime.ShapeErr("position", "int8", 8, rv[8])
+	if b := rv[4]; b != nil && len(b) != 16 {
+		return runtime.ShapeErr("organization_id", "uuid", 16, b)
 	}
-	r.Position = runtime.Int8(rv[8])
+	r.OrganizationID = runtime.Nullable(rv[4], runtime.UUID)
+	r.Key = sl.Str(rv[5])
+	r.Label = sl.Str(rv[6])
+	r.Kind = sl.Str(rv[7])
+	r.Options = runtime.JSON(runtime.JSONB(rv[8], sl))
+	if len(rv[9]) != 8 {
+		return runtime.ShapeErr("position", "int8", 8, rv[9])
+	}
+	r.Position = runtime.Int8(rv[9])
 	return nil
 }
 
@@ -1109,25 +1154,25 @@ func (q Query) bindPreds(b *binder) []any {
 			continue
 		case runtime.ListOp(op):
 			switch t.Col() {
-			case 0, 3:
+			case 0, 3, 4:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 4, 5, 6, 7:
+			case 5, 6, 7, 8:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
-			case 8:
+			case 9:
 				v = runtime.Bind(v, b.anyI64[:], q.anyI64[:], &nai64)
 			}
 			continue
 		}
 		switch t.Col() {
-		case 0, 3:
+		case 0, 3, 4:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
 		case 1, 2:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
-		case 4, 5, 6:
+		case 5, 6, 7:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
-		case 7:
-			v = runtime.Bind(v, b.jsns[:], q.jsns[:], &njs)
 		case 8:
+			v = runtime.Bind(v, b.jsns[:], q.jsns[:], &njs)
+		case 9:
 			v = runtime.Bind(v, b.nums[:], q.nums[:], &nn)
 		}
 	}
@@ -1336,7 +1381,7 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "person_fields" ("id", "created_at", "updated_at", "project_id", "key", "label", "kind", "options", "position") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING "id", "created_at", "updated_at", "project_id", "key", "label", "kind", "options", "position"`
+const insertSQL = `INSERT INTO "person_fields" ("id", "created_at", "updated_at", "project_id", "organization_id", "key", "label", "kind", "options", "position") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING "id", "created_at", "updated_at", "project_id", "organization_id", "key", "label", "kind", "options", "position"`
 
 const updatePrefix = `UPDATE "person_fields" SET `
 const deletePrefix = `DELETE FROM "person_fields"`
@@ -1344,26 +1389,28 @@ const deletePrefix = `DELETE FROM "person_fields"`
 // Dirty bits. One per updatable column; the set of them is an UPDATE's
 // identity, exactly as a token stream is a SELECT's.
 const (
-	dUpdatedAt uint64 = 1 << 0
-	dProjectID uint64 = 1 << 1
-	dKey       uint64 = 1 << 2
-	dLabel     uint64 = 1 << 3
-	dKind      uint64 = 1 << 4
-	dOptions   uint64 = 1 << 5
-	dPosition  uint64 = 1 << 6
+	dUpdatedAt      uint64 = 1 << 0
+	dProjectID      uint64 = 1 << 1
+	dOrganizationID uint64 = 1 << 2
+	dKey            uint64 = 1 << 3
+	dLabel          uint64 = 1 << 4
+	dKind           uint64 = 1 << 5
+	dOptions        uint64 = 1 << 6
+	dPosition       uint64 = 1 << 7
 )
 
-const nUpdatable = 7
+const nUpdatable = 8
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
-	{A: "\"updated_at\" = $", B: ""}, // updated_at
-	{A: "\"project_id\" = $", B: ""}, // project_id
-	{A: "\"key\" = $", B: ""},        // key
-	{A: "\"label\" = $", B: ""},      // label
-	{A: "\"kind\" = $", B: ""},       // kind
-	{A: "\"options\" = $", B: ""},    // options
-	{A: "\"position\" = $", B: ""},   // position
+	{A: "\"updated_at\" = $", B: ""},      // updated_at
+	{A: "\"project_id\" = $", B: ""},      // project_id
+	{A: "\"organization_id\" = $", B: ""}, // organization_id
+	{A: "\"key\" = $", B: ""},             // key
+	{A: "\"label\" = $", B: ""},           // label
+	{A: "\"kind\" = $", B: ""},            // kind
+	{A: "\"options\" = $", B: ""},         // options
+	{A: "\"position\" = $", B: ""},        // position
 }
 
 // exprFrags is the SERVER-side assignment each column may take instead
@@ -1372,6 +1419,7 @@ var setFrags = [nUpdatable]runtime.Frag{
 var exprFrags = [nUpdatable]runtime.Frag{
 	{A: "\"updated_at\" = now()", B: ""}, // updated_at = the database's clock
 	{},                                   // project_id has no server-side form
+	{},                                   // organization_id has no server-side form
 	{},                                   // key has no server-side form
 	{},                                   // label has no server-side form
 	{},                                   // kind has no server-side form
@@ -1387,6 +1435,7 @@ var exprFrags = [nUpdatable]runtime.Frag{
 var addFrags = [nUpdatable]runtime.Frag{
 	{}, // updated_at cannot be added to
 	{}, // project_id cannot be added to
+	{}, // organization_id cannot be added to
 	{}, // key cannot be added to
 	{}, // label cannot be added to
 	{}, // kind cannot be added to
@@ -1403,18 +1452,19 @@ var pkFrags = [1]runtime.Frag{
 // assigned, so every other column takes its database default — which is
 // the only way a DEFAULT gen_random_uuid() can ever fire.
 const (
-	iID        uint64 = 1 << 0
-	iCreatedAt uint64 = 1 << 1
-	iUpdatedAt uint64 = 1 << 2
-	iProjectID uint64 = 1 << 3
-	iKey       uint64 = 1 << 4
-	iLabel     uint64 = 1 << 5
-	iKind      uint64 = 1 << 6
-	iOptions   uint64 = 1 << 7
-	iPosition  uint64 = 1 << 8
+	iID             uint64 = 1 << 0
+	iCreatedAt      uint64 = 1 << 1
+	iUpdatedAt      uint64 = 1 << 2
+	iProjectID      uint64 = 1 << 3
+	iOrganizationID uint64 = 1 << 4
+	iKey            uint64 = 1 << 5
+	iLabel          uint64 = 1 << 6
+	iKind           uint64 = 1 << 7
+	iOptions        uint64 = 1 << 8
+	iPosition       uint64 = 1 << 9
 )
 
-const nInsertable = 9
+const nInsertable = 10
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1422,6 +1472,7 @@ var insCols = [nInsertable]string{
 	"\"created_at\"",
 	"\"updated_at\"",
 	"\"project_id\"",
+	"\"organization_id\"",
 	"\"key\"",
 	"\"label\"",
 	"\"kind\"",
@@ -1435,7 +1486,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"person_fields\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"key\", \"label\", \"kind\", \"options\", \"position\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"key\", \"label\", \"kind\", \"options\", \"position\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1454,7 +1505,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"key\", \"label\", \"kind\", \"options\", \"position\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"key\", \"label\", \"kind\", \"options\", \"position\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1523,6 +1574,20 @@ func (m *Mut) SetProjectID(v [16]byte) {
 	m.row.ProjectID = v
 	m.dirty |= dProjectID
 	m.expr &^= dProjectID
+}
+
+func (m *Mut) SetOrganizationID(v [16]byte) {
+	m.row.OrganizationID = runtime.Null[[16]byte]{V: v, Valid: true}
+	m.dirty |= dOrganizationID
+	m.expr &^= dOrganizationID
+}
+
+// SetOrganizationIDNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetOrganizationIDNull() {
+	m.row.OrganizationID = runtime.Null[[16]byte]{}
+	m.dirty |= dOrganizationID
+	m.expr &^= dOrganizationID
 }
 
 func (m *Mut) SetKey(v string) {
@@ -1612,14 +1677,16 @@ func (n *Ins) insertArgs(args []any) []any {
 		case 3:
 			args = append(args, n.row.ProjectID)
 		case 4:
-			args = append(args, n.row.Key)
+			args = append(args, n.row.OrganizationID.Arg())
 		case 5:
-			args = append(args, n.row.Label)
+			args = append(args, n.row.Key)
 		case 6:
-			args = append(args, n.row.Kind)
+			args = append(args, n.row.Label)
 		case 7:
-			args = append(args, n.row.Options.OrNull())
+			args = append(args, n.row.Kind)
 		case 8:
+			args = append(args, n.row.Options.OrNull())
+		case 9:
 			args = append(args, n.row.Position)
 		}
 	}
@@ -1644,6 +1711,18 @@ func (n *Ins) SetUpdatedAt(v time.Time) {
 func (n *Ins) SetProjectID(v [16]byte) {
 	n.row.ProjectID = v
 	n.set |= iProjectID
+}
+
+func (n *Ins) SetOrganizationID(v [16]byte) {
+	n.row.OrganizationID = runtime.Null[[16]byte]{V: v, Valid: true}
+	n.set |= iOrganizationID
+}
+
+// SetOrganizationIDNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetOrganizationIDNull() {
+	n.row.OrganizationID = runtime.Null[[16]byte]{}
+	n.set |= iOrganizationID
 }
 
 func (n *Ins) SetKey(v string) {
@@ -1717,7 +1796,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 7)
+	set := make([]string, 0, 8)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -1730,13 +1809,13 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [2][]uint8{
-	{2, 3, 4, 5, 6, 7, 8},
-	{2, 5, 6, 7, 8},
+	{2, 3, 4, 5, 6, 7, 8, 9},
+	{2, 4, 6, 7, 8, 9},
 }
 
 var assignNames = [2][]string{
-	{"updated_at", "project_id", "key", "label", "kind", "options", "position"},
-	{"updated_at", "label", "kind", "options", "position"},
+	{"updated_at", "project_id", "organization_id", "key", "label", "kind", "options", "position"},
+	{"updated_at", "organization_id", "label", "kind", "options", "position"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -1795,13 +1874,14 @@ func assignAdded(c string, add uint64) (string, bool) {
 }
 
 var assignFor = map[string]string{
-	"updated_at": "\"updated_at\" = EXCLUDED.\"updated_at\"",
-	"project_id": "\"project_id\" = EXCLUDED.\"project_id\"",
-	"key":        "\"key\" = EXCLUDED.\"key\"",
-	"label":      "\"label\" = EXCLUDED.\"label\"",
-	"kind":       "\"kind\" = EXCLUDED.\"kind\"",
-	"options":    "\"options\" = EXCLUDED.\"options\"",
-	"position":   "\"position\" = EXCLUDED.\"position\"",
+	"updated_at":      "\"updated_at\" = EXCLUDED.\"updated_at\"",
+	"project_id":      "\"project_id\" = EXCLUDED.\"project_id\"",
+	"organization_id": "\"organization_id\" = EXCLUDED.\"organization_id\"",
+	"key":             "\"key\" = EXCLUDED.\"key\"",
+	"label":           "\"label\" = EXCLUDED.\"label\"",
+	"kind":            "\"kind\" = EXCLUDED.\"kind\"",
+	"options":         "\"options\" = EXCLUDED.\"options\"",
+	"position":        "\"position\" = EXCLUDED.\"position\"",
 }
 
 func assignExcluded(c string) string { return assignFor[c] }
@@ -1889,7 +1969,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x1ff}
+		n := Ins{row: *r, set: 0x3ff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -1902,11 +1982,12 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 9)
+	args := make([]any, 0, 10)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
 	args = append(args, r.ProjectID)
+	args = append(args, r.OrganizationID.Arg())
 	args = append(args, r.Key)
 	args = append(args, r.Label)
 	args = append(args, r.Kind)
@@ -1942,6 +2023,7 @@ var copyCols = []string{
 	"created_at",
 	"updated_at",
 	"project_id",
+	"organization_id",
 	"key",
 	"label",
 	"kind",
@@ -1953,7 +2035,7 @@ var copyCols = []string{
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [9]any
+	buf  [10]any
 }
 
 func (s *rowSource) Next() bool {
@@ -1969,11 +2051,12 @@ func (s *rowSource) Values() []any {
 	s.buf[1] = &r.CreatedAt
 	s.buf[2] = &r.UpdatedAt
 	s.buf[3] = &r.ProjectID
-	s.buf[4] = &r.Key
-	s.buf[5] = &r.Label
-	s.buf[6] = &r.Kind
-	s.buf[7] = &r.Options
-	s.buf[8] = &r.Position
+	s.buf[4] = r.OrganizationID.Ptr()
+	s.buf[5] = &r.Key
+	s.buf[6] = &r.Label
+	s.buf[7] = &r.Kind
+	s.buf[8] = &r.Options
+	s.buf[9] = &r.Position
 	return s.buf[:]
 }
 
@@ -1994,11 +2077,12 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0, 0)
-	args := make([]any, 0, 9)
+	args := make([]any, 0, 10)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
 	args = append(args, r.ProjectID)
+	args = append(args, r.OrganizationID.Arg())
 	args = append(args, r.Key)
 	args = append(args, r.Label)
 	args = append(args, r.Kind)
@@ -2248,14 +2332,16 @@ func (m Mut) updateArgs(args []any) []any {
 		case 1:
 			args = append(args, m.row.ProjectID)
 		case 2:
-			args = append(args, m.row.Key)
+			args = append(args, m.row.OrganizationID.Arg())
 		case 3:
-			args = append(args, m.row.Label)
+			args = append(args, m.row.Key)
 		case 4:
-			args = append(args, m.row.Kind)
+			args = append(args, m.row.Label)
 		case 5:
-			args = append(args, m.row.Options.OrNull())
+			args = append(args, m.row.Kind)
 		case 6:
+			args = append(args, m.row.Options.OrNull())
+		case 7:
 			args = append(args, m.row.Position)
 		}
 	}
