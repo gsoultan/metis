@@ -34,6 +34,9 @@ const organizationPeopleVersion = 75
 // was written in between, the same way this one does, before it makes them
 // required.
 //
+// A constraint is looked for on its own table, not by name alone: another
+// schema in the same database has constraints of the same names.
+//
 // The waits on locks are bounded, as in person_fields, so a long transaction
 // holding one of these tables fails the upgrade with a clear error instead of
 // queueing every request behind it.
@@ -50,19 +53,24 @@ ALTER TABLE "workflow_group_memberships" ADD COLUMN IF NOT EXISTS "main" boolean
 ALTER TABLE "person_fields" ADD COLUMN IF NOT EXISTS "organization_id" uuid;
 ALTER TABLE "participant_sources" ADD COLUMN IF NOT EXISTS "organization_id" uuid;
 
-IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_workflow_users_organization_id') THEN
+IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_workflow_users_organization_id'
+               AND conrelid = 'workflow_users'::regclass) THEN
 ALTER TABLE "workflow_users" ADD CONSTRAINT "fk_workflow_users_organization_id" FOREIGN KEY ("organization_id") REFERENCES "organizations" ("id") ON DELETE CASCADE;
 END IF;
-IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_workflow_groups_organization_id') THEN
+IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_workflow_groups_organization_id'
+               AND conrelid = 'workflow_groups'::regclass) THEN
 ALTER TABLE "workflow_groups" ADD CONSTRAINT "fk_workflow_groups_organization_id" FOREIGN KEY ("organization_id") REFERENCES "organizations" ("id") ON DELETE CASCADE;
 END IF;
-IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_workflow_groups_parent_id') THEN
+IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_workflow_groups_parent_id'
+               AND conrelid = 'workflow_groups'::regclass) THEN
 ALTER TABLE "workflow_groups" ADD CONSTRAINT "fk_workflow_groups_parent_id" FOREIGN KEY ("parent_id") REFERENCES "workflow_groups" ("id") ON DELETE SET NULL;
 END IF;
-IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_person_fields_organization_id') THEN
+IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_person_fields_organization_id'
+               AND conrelid = 'person_fields'::regclass) THEN
 ALTER TABLE "person_fields" ADD CONSTRAINT "fk_person_fields_organization_id" FOREIGN KEY ("organization_id") REFERENCES "organizations" ("id") ON DELETE CASCADE;
 END IF;
-IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_participant_sources_organization_id') THEN
+IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_participant_sources_organization_id'
+               AND conrelid = 'participant_sources'::regclass) THEN
 ALTER TABLE "participant_sources" ADD CONSTRAINT "fk_participant_sources_organization_id" FOREIGN KEY ("organization_id") REFERENCES "organizations" ("id") ON DELETE CASCADE;
 END IF;
 
