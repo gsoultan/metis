@@ -53,6 +53,9 @@ func All() []any {
 		&ParticipantSource{},
 		// What a project keeps about its people: department, location, grade.
 		&PersonField{},
+		&ProjectPeopleScope{},
+		&ProjectPeopleGroup{},
+		&ProjectPeopleMember{},
 
 		// The runtime: what is actually executing, and what it produced.
 		&ProcessInstance{},

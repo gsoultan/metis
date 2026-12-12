@@ -26,6 +26,7 @@ type Row struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	ProjectID       [16]byte
+	OrganizationID  runtime.Null[[16]byte]
 	Username        string
 	PasswordHash    runtime.Null[string]
 	TokensValidFrom runtime.Null[time.Time]
@@ -37,7 +38,7 @@ type Row struct {
 	DeletedAt       runtime.Null[time.Time]
 }
 
-const nCols = 13
+const nCols = 14
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -114,20 +115,22 @@ func (q *Query) cursor(col uint32, r Row) {
 	case 3:
 		ok = runtime.Stash(q.raws[:], &q.nr, r.ProjectID)
 	case 4:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.Username)
+		ok = runtime.Stash(q.raws[:], &q.nr, r.OrganizationID.V)
 	case 5:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.PasswordHash.V)
+		ok = runtime.Stash(q.strs[:], &q.ns, r.Username)
 	case 6:
-		ok = runtime.Stash(q.tims[:], &q.ntm, r.TokensValidFrom.V)
+		ok = runtime.Stash(q.strs[:], &q.ns, r.PasswordHash.V)
 	case 7:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.ExternalID.V)
+		ok = runtime.Stash(q.tims[:], &q.ntm, r.TokensValidFrom.V)
 	case 8:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.DisplayName.V)
+		ok = runtime.Stash(q.strs[:], &q.ns, r.ExternalID.V)
 	case 9:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.Email.V)
+		ok = runtime.Stash(q.strs[:], &q.ns, r.DisplayName.V)
 	case 10:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.Email.V)
+	case 11:
 		ok = runtime.Stash(q.bools[:], &q.nbo, r.Active)
-	case 12:
+	case 13:
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.DeletedAt.V)
 	}
 	q.over = q.over || !ok
@@ -288,15 +291,16 @@ var (
 	CreatedAt       = TimeCol{1}
 	UpdatedAt       = TimeCol{2}
 	ProjectID       = UUIDCol{3}
-	Username        = TextCol{4}
-	PasswordHash    = NullTextCol{5}
-	TokensValidFrom = NullTimeCol{6}
-	ExternalID      = NullTextCol{7}
-	DisplayName     = NullTextCol{8}
-	Email           = NullTextCol{9}
-	Active          = BoolCol{10}
-	Fields          = JSONCol{11}
-	DeletedAt       = NullTimeCol{12}
+	OrganizationID  = NullUUIDCol{4}
+	Username        = TextCol{5}
+	PasswordHash    = NullTextCol{6}
+	TokensValidFrom = NullTimeCol{7}
+	ExternalID      = NullTextCol{8}
+	DisplayName     = NullTextCol{9}
+	Email           = NullTextCol{10}
+	Active          = BoolCol{11}
+	Fields          = JSONCol{12}
+	DeletedAt       = NullTimeCol{13}
 )
 
 // UUIDCol addresses a uuid column.
@@ -332,6 +336,27 @@ func (h TimeCol) Gt(v time.Time) Pred    { return Pred{col: h.c, op: runtime.OpG
 func (h TimeCol) Gte(v time.Time) Pred   { return Pred{col: h.c, op: runtime.OpGte, tim: v} }
 func (h TimeCol) Lt(v time.Time) Pred    { return Pred{col: h.c, op: runtime.OpLt, tim: v} }
 func (h TimeCol) Lte(v time.Time) Pred   { return Pred{col: h.c, op: runtime.OpLte, tim: v} }
+
+// NullUUIDCol addresses a uuid column.
+type NullUUIDCol struct{ c uint8 }
+
+func (h NullUUIDCol) Asc() Sort           { return ord(runtime.Asc, h.c) }
+func (h NullUUIDCol) Desc() Sort          { return ord(runtime.Desc, h.c) }
+func (h NullUUIDCol) AscNullsFirst() Sort { return ord(runtime.AscNullsFirst, h.c) }
+func (h NullUUIDCol) DescNullsLast() Sort { return ord(runtime.DescNullsLast, h.c) }
+
+func (h NullUUIDCol) Eq(v [16]byte) Pred    { return Pred{col: h.c, op: runtime.OpEq, raw: v} }
+func (h NullUUIDCol) NotEq(v [16]byte) Pred { return Pred{col: h.c, op: runtime.OpNotEq, raw: v} }
+func (h NullUUIDCol) In(v ...[16]byte) Pred {
+	return Pred{col: h.c, op: runtime.OpIn, anyRaw: runtime.List(v)}
+}
+
+// NotIn is `<> ALL($1)`: a NULL in v matches no row, as NOT IN does.
+func (h NullUUIDCol) NotIn(v ...[16]byte) Pred {
+	return Pred{col: h.c, op: runtime.OpNotIn, anyRaw: runtime.List(v)}
+}
+func (h NullUUIDCol) IsNull() Pred    { return Pred{col: h.c, op: runtime.OpIsNull} }
+func (h NullUUIDCol) IsNotNull() Pred { return Pred{col: h.c, op: runtime.OpIsNotNull} }
 
 // TextCol addresses a varchar(255) column.
 type TextCol struct{ c uint8 }
@@ -582,22 +607,22 @@ func (q *Query) leaf(p Pred) {
 	case runtime.ArglessOp(p.op):
 	case runtime.ListOp(p.op):
 		switch p.col {
-		case 0, 3:
+		case 0, 3, 4:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 4, 5, 7, 8, 9, 11:
+		case 5, 6, 8, 9, 10, 12:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
 		}
 	default:
 		switch p.col {
-		case 0, 3:
+		case 0, 3, 4:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
-		case 1, 2, 6, 12:
+		case 1, 2, 7, 13:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
-		case 4, 5, 7, 8, 9:
+		case 5, 6, 8, 9, 10:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
-		case 10:
-			ok = runtime.Stash(q.bools[:], &q.nbo, p.bol)
 		case 11:
+			ok = runtime.Stash(q.bools[:], &q.nbo, p.bol)
+		case 12:
 			ok = runtime.Stash(q.jsns[:], &q.njs, p.jsn)
 		}
 	}
@@ -612,143 +637,149 @@ func (q *Query) leaf(p Pred) {
 // least one related row; HasNoPosts() matches the rest. Both compose
 // under Where/Any/Not like any predicate, because both lower to constant
 // fragments: no bound value, one compiled statement per structure.
-func HasGroups() Pred   { return Pred{col: 13, op: runtime.OpExists} }
-func HasNoGroups() Pred { return Pred{col: 13, op: runtime.OpNotExists} }
+func HasGroups() Pred   { return Pred{col: 14, op: runtime.OpExists} }
+func HasNoGroups() Pred { return Pred{col: 14, op: runtime.OpNotExists} }
 
 // Chained predicate sugar. Identical to Where(Col.Op(v)).
-func (q Query) IDEq(v [16]byte) Query                  { return q.Where(ID.Eq(v)) }
-func (q Query) IDNotEq(v [16]byte) Query               { return q.Where(ID.NotEq(v)) }
-func (q Query) IDIn(v ...[16]byte) Query               { return q.Where(ID.In(v...)) }
-func (q Query) IDNotIn(v ...[16]byte) Query            { return q.Where(ID.NotIn(v...)) }
-func (q Query) CreatedAtEq(v time.Time) Query          { return q.Where(CreatedAt.Eq(v)) }
-func (q Query) CreatedAtNotEq(v time.Time) Query       { return q.Where(CreatedAt.NotEq(v)) }
-func (q Query) CreatedAtGt(v time.Time) Query          { return q.Where(CreatedAt.Gt(v)) }
-func (q Query) CreatedAtGte(v time.Time) Query         { return q.Where(CreatedAt.Gte(v)) }
-func (q Query) CreatedAtLt(v time.Time) Query          { return q.Where(CreatedAt.Lt(v)) }
-func (q Query) CreatedAtLte(v time.Time) Query         { return q.Where(CreatedAt.Lte(v)) }
-func (q Query) UpdatedAtEq(v time.Time) Query          { return q.Where(UpdatedAt.Eq(v)) }
-func (q Query) UpdatedAtNotEq(v time.Time) Query       { return q.Where(UpdatedAt.NotEq(v)) }
-func (q Query) UpdatedAtGt(v time.Time) Query          { return q.Where(UpdatedAt.Gt(v)) }
-func (q Query) UpdatedAtGte(v time.Time) Query         { return q.Where(UpdatedAt.Gte(v)) }
-func (q Query) UpdatedAtLt(v time.Time) Query          { return q.Where(UpdatedAt.Lt(v)) }
-func (q Query) UpdatedAtLte(v time.Time) Query         { return q.Where(UpdatedAt.Lte(v)) }
-func (q Query) ProjectIDEq(v [16]byte) Query           { return q.Where(ProjectID.Eq(v)) }
-func (q Query) ProjectIDNotEq(v [16]byte) Query        { return q.Where(ProjectID.NotEq(v)) }
-func (q Query) ProjectIDIn(v ...[16]byte) Query        { return q.Where(ProjectID.In(v...)) }
-func (q Query) ProjectIDNotIn(v ...[16]byte) Query     { return q.Where(ProjectID.NotIn(v...)) }
-func (q Query) UsernameEq(v string) Query              { return q.Where(Username.Eq(v)) }
-func (q Query) UsernameNotEq(v string) Query           { return q.Where(Username.NotEq(v)) }
-func (q Query) UsernameGt(v string) Query              { return q.Where(Username.Gt(v)) }
-func (q Query) UsernameGte(v string) Query             { return q.Where(Username.Gte(v)) }
-func (q Query) UsernameLt(v string) Query              { return q.Where(Username.Lt(v)) }
-func (q Query) UsernameLte(v string) Query             { return q.Where(Username.Lte(v)) }
-func (q Query) UsernameEqLower(v string) Query         { return q.Where(Username.EqLower(v)) }
-func (q Query) UsernameLike(v string) Query            { return q.Where(Username.Like(v)) }
-func (q Query) UsernameILike(v string) Query           { return q.Where(Username.ILike(v)) }
-func (q Query) UsernameIn(v ...string) Query           { return q.Where(Username.In(v...)) }
-func (q Query) UsernameNotIn(v ...string) Query        { return q.Where(Username.NotIn(v...)) }
-func (q Query) UsernameHasPrefix(v string) Query       { return q.Where(Username.HasPrefix(v)) }
-func (q Query) UsernameHasSuffix(v string) Query       { return q.Where(Username.HasSuffix(v)) }
-func (q Query) UsernameContains(v string) Query        { return q.Where(Username.Contains(v)) }
-func (q Query) PasswordHashEq(v string) Query          { return q.Where(PasswordHash.Eq(v)) }
-func (q Query) PasswordHashNotEq(v string) Query       { return q.Where(PasswordHash.NotEq(v)) }
-func (q Query) PasswordHashGt(v string) Query          { return q.Where(PasswordHash.Gt(v)) }
-func (q Query) PasswordHashGte(v string) Query         { return q.Where(PasswordHash.Gte(v)) }
-func (q Query) PasswordHashLt(v string) Query          { return q.Where(PasswordHash.Lt(v)) }
-func (q Query) PasswordHashLte(v string) Query         { return q.Where(PasswordHash.Lte(v)) }
-func (q Query) PasswordHashEqLower(v string) Query     { return q.Where(PasswordHash.EqLower(v)) }
-func (q Query) PasswordHashLike(v string) Query        { return q.Where(PasswordHash.Like(v)) }
-func (q Query) PasswordHashILike(v string) Query       { return q.Where(PasswordHash.ILike(v)) }
-func (q Query) PasswordHashIn(v ...string) Query       { return q.Where(PasswordHash.In(v...)) }
-func (q Query) PasswordHashNotIn(v ...string) Query    { return q.Where(PasswordHash.NotIn(v...)) }
-func (q Query) PasswordHashHasPrefix(v string) Query   { return q.Where(PasswordHash.HasPrefix(v)) }
-func (q Query) PasswordHashHasSuffix(v string) Query   { return q.Where(PasswordHash.HasSuffix(v)) }
-func (q Query) PasswordHashContains(v string) Query    { return q.Where(PasswordHash.Contains(v)) }
-func (q Query) PasswordHashIsNull() Query              { return q.Where(PasswordHash.IsNull()) }
-func (q Query) PasswordHashIsNotNull() Query           { return q.Where(PasswordHash.IsNotNull()) }
-func (q Query) PasswordHashIsNullOrEmpty() Query       { return q.Where(PasswordHash.IsNullOrEmpty()) }
-func (q Query) TokensValidFromEq(v time.Time) Query    { return q.Where(TokensValidFrom.Eq(v)) }
-func (q Query) TokensValidFromNotEq(v time.Time) Query { return q.Where(TokensValidFrom.NotEq(v)) }
-func (q Query) TokensValidFromGt(v time.Time) Query    { return q.Where(TokensValidFrom.Gt(v)) }
-func (q Query) TokensValidFromGte(v time.Time) Query   { return q.Where(TokensValidFrom.Gte(v)) }
-func (q Query) TokensValidFromLt(v time.Time) Query    { return q.Where(TokensValidFrom.Lt(v)) }
-func (q Query) TokensValidFromLte(v time.Time) Query   { return q.Where(TokensValidFrom.Lte(v)) }
-func (q Query) TokensValidFromIsNull() Query           { return q.Where(TokensValidFrom.IsNull()) }
-func (q Query) TokensValidFromIsNotNull() Query        { return q.Where(TokensValidFrom.IsNotNull()) }
-func (q Query) ExternalIDEq(v string) Query            { return q.Where(ExternalID.Eq(v)) }
-func (q Query) ExternalIDNotEq(v string) Query         { return q.Where(ExternalID.NotEq(v)) }
-func (q Query) ExternalIDGt(v string) Query            { return q.Where(ExternalID.Gt(v)) }
-func (q Query) ExternalIDGte(v string) Query           { return q.Where(ExternalID.Gte(v)) }
-func (q Query) ExternalIDLt(v string) Query            { return q.Where(ExternalID.Lt(v)) }
-func (q Query) ExternalIDLte(v string) Query           { return q.Where(ExternalID.Lte(v)) }
-func (q Query) ExternalIDEqLower(v string) Query       { return q.Where(ExternalID.EqLower(v)) }
-func (q Query) ExternalIDLike(v string) Query          { return q.Where(ExternalID.Like(v)) }
-func (q Query) ExternalIDILike(v string) Query         { return q.Where(ExternalID.ILike(v)) }
-func (q Query) ExternalIDIn(v ...string) Query         { return q.Where(ExternalID.In(v...)) }
-func (q Query) ExternalIDNotIn(v ...string) Query      { return q.Where(ExternalID.NotIn(v...)) }
-func (q Query) ExternalIDHasPrefix(v string) Query     { return q.Where(ExternalID.HasPrefix(v)) }
-func (q Query) ExternalIDHasSuffix(v string) Query     { return q.Where(ExternalID.HasSuffix(v)) }
-func (q Query) ExternalIDContains(v string) Query      { return q.Where(ExternalID.Contains(v)) }
-func (q Query) ExternalIDIsNull() Query                { return q.Where(ExternalID.IsNull()) }
-func (q Query) ExternalIDIsNotNull() Query             { return q.Where(ExternalID.IsNotNull()) }
-func (q Query) ExternalIDIsNullOrEmpty() Query         { return q.Where(ExternalID.IsNullOrEmpty()) }
-func (q Query) DisplayNameEq(v string) Query           { return q.Where(DisplayName.Eq(v)) }
-func (q Query) DisplayNameNotEq(v string) Query        { return q.Where(DisplayName.NotEq(v)) }
-func (q Query) DisplayNameGt(v string) Query           { return q.Where(DisplayName.Gt(v)) }
-func (q Query) DisplayNameGte(v string) Query          { return q.Where(DisplayName.Gte(v)) }
-func (q Query) DisplayNameLt(v string) Query           { return q.Where(DisplayName.Lt(v)) }
-func (q Query) DisplayNameLte(v string) Query          { return q.Where(DisplayName.Lte(v)) }
-func (q Query) DisplayNameEqLower(v string) Query      { return q.Where(DisplayName.EqLower(v)) }
-func (q Query) DisplayNameLike(v string) Query         { return q.Where(DisplayName.Like(v)) }
-func (q Query) DisplayNameILike(v string) Query        { return q.Where(DisplayName.ILike(v)) }
-func (q Query) DisplayNameIn(v ...string) Query        { return q.Where(DisplayName.In(v...)) }
-func (q Query) DisplayNameNotIn(v ...string) Query     { return q.Where(DisplayName.NotIn(v...)) }
-func (q Query) DisplayNameHasPrefix(v string) Query    { return q.Where(DisplayName.HasPrefix(v)) }
-func (q Query) DisplayNameHasSuffix(v string) Query    { return q.Where(DisplayName.HasSuffix(v)) }
-func (q Query) DisplayNameContains(v string) Query     { return q.Where(DisplayName.Contains(v)) }
-func (q Query) DisplayNameIsNull() Query               { return q.Where(DisplayName.IsNull()) }
-func (q Query) DisplayNameIsNotNull() Query            { return q.Where(DisplayName.IsNotNull()) }
-func (q Query) DisplayNameIsNullOrEmpty() Query        { return q.Where(DisplayName.IsNullOrEmpty()) }
-func (q Query) EmailEq(v string) Query                 { return q.Where(Email.Eq(v)) }
-func (q Query) EmailNotEq(v string) Query              { return q.Where(Email.NotEq(v)) }
-func (q Query) EmailGt(v string) Query                 { return q.Where(Email.Gt(v)) }
-func (q Query) EmailGte(v string) Query                { return q.Where(Email.Gte(v)) }
-func (q Query) EmailLt(v string) Query                 { return q.Where(Email.Lt(v)) }
-func (q Query) EmailLte(v string) Query                { return q.Where(Email.Lte(v)) }
-func (q Query) EmailEqLower(v string) Query            { return q.Where(Email.EqLower(v)) }
-func (q Query) EmailLike(v string) Query               { return q.Where(Email.Like(v)) }
-func (q Query) EmailILike(v string) Query              { return q.Where(Email.ILike(v)) }
-func (q Query) EmailIn(v ...string) Query              { return q.Where(Email.In(v...)) }
-func (q Query) EmailNotIn(v ...string) Query           { return q.Where(Email.NotIn(v...)) }
-func (q Query) EmailHasPrefix(v string) Query          { return q.Where(Email.HasPrefix(v)) }
-func (q Query) EmailHasSuffix(v string) Query          { return q.Where(Email.HasSuffix(v)) }
-func (q Query) EmailContains(v string) Query           { return q.Where(Email.Contains(v)) }
-func (q Query) EmailIsNull() Query                     { return q.Where(Email.IsNull()) }
-func (q Query) EmailIsNotNull() Query                  { return q.Where(Email.IsNotNull()) }
-func (q Query) EmailIsNullOrEmpty() Query              { return q.Where(Email.IsNullOrEmpty()) }
-func (q Query) ActiveEq(v bool) Query                  { return q.Where(Active.Eq(v)) }
-func (q Query) ActiveNotEq(v bool) Query               { return q.Where(Active.NotEq(v)) }
-func (q Query) FieldsContains(v runtime.JSON) Query    { return q.Where(Fields.Contains(v)) }
-func (q Query) FieldsContainedBy(v runtime.JSON) Query { return q.Where(Fields.ContainedBy(v)) }
-func (q Query) FieldsHasAnyKey(v ...string) Query      { return q.Where(Fields.HasAnyKey(v...)) }
-func (q Query) FieldsHasAllKeys(v ...string) Query     { return q.Where(Fields.HasAllKeys(v...)) }
-func (q Query) FieldsTextLikeAny(v ...string) Query    { return q.Where(Fields.TextLikeAny(v...)) }
-func (q Query) FieldsIsEmpty() Query                   { return q.Where(Fields.IsEmpty()) }
-func (q Query) DeletedAtEq(v time.Time) Query          { return q.Where(DeletedAt.Eq(v)) }
-func (q Query) DeletedAtNotEq(v time.Time) Query       { return q.Where(DeletedAt.NotEq(v)) }
-func (q Query) DeletedAtGt(v time.Time) Query          { return q.Where(DeletedAt.Gt(v)) }
-func (q Query) DeletedAtGte(v time.Time) Query         { return q.Where(DeletedAt.Gte(v)) }
-func (q Query) DeletedAtLt(v time.Time) Query          { return q.Where(DeletedAt.Lt(v)) }
-func (q Query) DeletedAtLte(v time.Time) Query         { return q.Where(DeletedAt.Lte(v)) }
-func (q Query) DeletedAtIsNull() Query                 { return q.Where(DeletedAt.IsNull()) }
-func (q Query) DeletedAtIsNotNull() Query              { return q.Where(DeletedAt.IsNotNull()) }
+func (q Query) IDEq(v [16]byte) Query                   { return q.Where(ID.Eq(v)) }
+func (q Query) IDNotEq(v [16]byte) Query                { return q.Where(ID.NotEq(v)) }
+func (q Query) IDIn(v ...[16]byte) Query                { return q.Where(ID.In(v...)) }
+func (q Query) IDNotIn(v ...[16]byte) Query             { return q.Where(ID.NotIn(v...)) }
+func (q Query) CreatedAtEq(v time.Time) Query           { return q.Where(CreatedAt.Eq(v)) }
+func (q Query) CreatedAtNotEq(v time.Time) Query        { return q.Where(CreatedAt.NotEq(v)) }
+func (q Query) CreatedAtGt(v time.Time) Query           { return q.Where(CreatedAt.Gt(v)) }
+func (q Query) CreatedAtGte(v time.Time) Query          { return q.Where(CreatedAt.Gte(v)) }
+func (q Query) CreatedAtLt(v time.Time) Query           { return q.Where(CreatedAt.Lt(v)) }
+func (q Query) CreatedAtLte(v time.Time) Query          { return q.Where(CreatedAt.Lte(v)) }
+func (q Query) UpdatedAtEq(v time.Time) Query           { return q.Where(UpdatedAt.Eq(v)) }
+func (q Query) UpdatedAtNotEq(v time.Time) Query        { return q.Where(UpdatedAt.NotEq(v)) }
+func (q Query) UpdatedAtGt(v time.Time) Query           { return q.Where(UpdatedAt.Gt(v)) }
+func (q Query) UpdatedAtGte(v time.Time) Query          { return q.Where(UpdatedAt.Gte(v)) }
+func (q Query) UpdatedAtLt(v time.Time) Query           { return q.Where(UpdatedAt.Lt(v)) }
+func (q Query) UpdatedAtLte(v time.Time) Query          { return q.Where(UpdatedAt.Lte(v)) }
+func (q Query) ProjectIDEq(v [16]byte) Query            { return q.Where(ProjectID.Eq(v)) }
+func (q Query) ProjectIDNotEq(v [16]byte) Query         { return q.Where(ProjectID.NotEq(v)) }
+func (q Query) ProjectIDIn(v ...[16]byte) Query         { return q.Where(ProjectID.In(v...)) }
+func (q Query) ProjectIDNotIn(v ...[16]byte) Query      { return q.Where(ProjectID.NotIn(v...)) }
+func (q Query) OrganizationIDEq(v [16]byte) Query       { return q.Where(OrganizationID.Eq(v)) }
+func (q Query) OrganizationIDNotEq(v [16]byte) Query    { return q.Where(OrganizationID.NotEq(v)) }
+func (q Query) OrganizationIDIn(v ...[16]byte) Query    { return q.Where(OrganizationID.In(v...)) }
+func (q Query) OrganizationIDNotIn(v ...[16]byte) Query { return q.Where(OrganizationID.NotIn(v...)) }
+func (q Query) OrganizationIDIsNull() Query             { return q.Where(OrganizationID.IsNull()) }
+func (q Query) OrganizationIDIsNotNull() Query          { return q.Where(OrganizationID.IsNotNull()) }
+func (q Query) UsernameEq(v string) Query               { return q.Where(Username.Eq(v)) }
+func (q Query) UsernameNotEq(v string) Query            { return q.Where(Username.NotEq(v)) }
+func (q Query) UsernameGt(v string) Query               { return q.Where(Username.Gt(v)) }
+func (q Query) UsernameGte(v string) Query              { return q.Where(Username.Gte(v)) }
+func (q Query) UsernameLt(v string) Query               { return q.Where(Username.Lt(v)) }
+func (q Query) UsernameLte(v string) Query              { return q.Where(Username.Lte(v)) }
+func (q Query) UsernameEqLower(v string) Query          { return q.Where(Username.EqLower(v)) }
+func (q Query) UsernameLike(v string) Query             { return q.Where(Username.Like(v)) }
+func (q Query) UsernameILike(v string) Query            { return q.Where(Username.ILike(v)) }
+func (q Query) UsernameIn(v ...string) Query            { return q.Where(Username.In(v...)) }
+func (q Query) UsernameNotIn(v ...string) Query         { return q.Where(Username.NotIn(v...)) }
+func (q Query) UsernameHasPrefix(v string) Query        { return q.Where(Username.HasPrefix(v)) }
+func (q Query) UsernameHasSuffix(v string) Query        { return q.Where(Username.HasSuffix(v)) }
+func (q Query) UsernameContains(v string) Query         { return q.Where(Username.Contains(v)) }
+func (q Query) PasswordHashEq(v string) Query           { return q.Where(PasswordHash.Eq(v)) }
+func (q Query) PasswordHashNotEq(v string) Query        { return q.Where(PasswordHash.NotEq(v)) }
+func (q Query) PasswordHashGt(v string) Query           { return q.Where(PasswordHash.Gt(v)) }
+func (q Query) PasswordHashGte(v string) Query          { return q.Where(PasswordHash.Gte(v)) }
+func (q Query) PasswordHashLt(v string) Query           { return q.Where(PasswordHash.Lt(v)) }
+func (q Query) PasswordHashLte(v string) Query          { return q.Where(PasswordHash.Lte(v)) }
+func (q Query) PasswordHashEqLower(v string) Query      { return q.Where(PasswordHash.EqLower(v)) }
+func (q Query) PasswordHashLike(v string) Query         { return q.Where(PasswordHash.Like(v)) }
+func (q Query) PasswordHashILike(v string) Query        { return q.Where(PasswordHash.ILike(v)) }
+func (q Query) PasswordHashIn(v ...string) Query        { return q.Where(PasswordHash.In(v...)) }
+func (q Query) PasswordHashNotIn(v ...string) Query     { return q.Where(PasswordHash.NotIn(v...)) }
+func (q Query) PasswordHashHasPrefix(v string) Query    { return q.Where(PasswordHash.HasPrefix(v)) }
+func (q Query) PasswordHashHasSuffix(v string) Query    { return q.Where(PasswordHash.HasSuffix(v)) }
+func (q Query) PasswordHashContains(v string) Query     { return q.Where(PasswordHash.Contains(v)) }
+func (q Query) PasswordHashIsNull() Query               { return q.Where(PasswordHash.IsNull()) }
+func (q Query) PasswordHashIsNotNull() Query            { return q.Where(PasswordHash.IsNotNull()) }
+func (q Query) PasswordHashIsNullOrEmpty() Query        { return q.Where(PasswordHash.IsNullOrEmpty()) }
+func (q Query) TokensValidFromEq(v time.Time) Query     { return q.Where(TokensValidFrom.Eq(v)) }
+func (q Query) TokensValidFromNotEq(v time.Time) Query  { return q.Where(TokensValidFrom.NotEq(v)) }
+func (q Query) TokensValidFromGt(v time.Time) Query     { return q.Where(TokensValidFrom.Gt(v)) }
+func (q Query) TokensValidFromGte(v time.Time) Query    { return q.Where(TokensValidFrom.Gte(v)) }
+func (q Query) TokensValidFromLt(v time.Time) Query     { return q.Where(TokensValidFrom.Lt(v)) }
+func (q Query) TokensValidFromLte(v time.Time) Query    { return q.Where(TokensValidFrom.Lte(v)) }
+func (q Query) TokensValidFromIsNull() Query            { return q.Where(TokensValidFrom.IsNull()) }
+func (q Query) TokensValidFromIsNotNull() Query         { return q.Where(TokensValidFrom.IsNotNull()) }
+func (q Query) ExternalIDEq(v string) Query             { return q.Where(ExternalID.Eq(v)) }
+func (q Query) ExternalIDNotEq(v string) Query          { return q.Where(ExternalID.NotEq(v)) }
+func (q Query) ExternalIDGt(v string) Query             { return q.Where(ExternalID.Gt(v)) }
+func (q Query) ExternalIDGte(v string) Query            { return q.Where(ExternalID.Gte(v)) }
+func (q Query) ExternalIDLt(v string) Query             { return q.Where(ExternalID.Lt(v)) }
+func (q Query) ExternalIDLte(v string) Query            { return q.Where(ExternalID.Lte(v)) }
+func (q Query) ExternalIDEqLower(v string) Query        { return q.Where(ExternalID.EqLower(v)) }
+func (q Query) ExternalIDLike(v string) Query           { return q.Where(ExternalID.Like(v)) }
+func (q Query) ExternalIDILike(v string) Query          { return q.Where(ExternalID.ILike(v)) }
+func (q Query) ExternalIDIn(v ...string) Query          { return q.Where(ExternalID.In(v...)) }
+func (q Query) ExternalIDNotIn(v ...string) Query       { return q.Where(ExternalID.NotIn(v...)) }
+func (q Query) ExternalIDHasPrefix(v string) Query      { return q.Where(ExternalID.HasPrefix(v)) }
+func (q Query) ExternalIDHasSuffix(v string) Query      { return q.Where(ExternalID.HasSuffix(v)) }
+func (q Query) ExternalIDContains(v string) Query       { return q.Where(ExternalID.Contains(v)) }
+func (q Query) ExternalIDIsNull() Query                 { return q.Where(ExternalID.IsNull()) }
+func (q Query) ExternalIDIsNotNull() Query              { return q.Where(ExternalID.IsNotNull()) }
+func (q Query) ExternalIDIsNullOrEmpty() Query          { return q.Where(ExternalID.IsNullOrEmpty()) }
+func (q Query) DisplayNameEq(v string) Query            { return q.Where(DisplayName.Eq(v)) }
+func (q Query) DisplayNameNotEq(v string) Query         { return q.Where(DisplayName.NotEq(v)) }
+func (q Query) DisplayNameGt(v string) Query            { return q.Where(DisplayName.Gt(v)) }
+func (q Query) DisplayNameGte(v string) Query           { return q.Where(DisplayName.Gte(v)) }
+func (q Query) DisplayNameLt(v string) Query            { return q.Where(DisplayName.Lt(v)) }
+func (q Query) DisplayNameLte(v string) Query           { return q.Where(DisplayName.Lte(v)) }
+func (q Query) DisplayNameEqLower(v string) Query       { return q.Where(DisplayName.EqLower(v)) }
+func (q Query) DisplayNameLike(v string) Query          { return q.Where(DisplayName.Like(v)) }
+func (q Query) DisplayNameILike(v string) Query         { return q.Where(DisplayName.ILike(v)) }
+func (q Query) DisplayNameIn(v ...string) Query         { return q.Where(DisplayName.In(v...)) }
+func (q Query) DisplayNameNotIn(v ...string) Query      { return q.Where(DisplayName.NotIn(v...)) }
+func (q Query) DisplayNameHasPrefix(v string) Query     { return q.Where(DisplayName.HasPrefix(v)) }
+func (q Query) DisplayNameHasSuffix(v string) Query     { return q.Where(DisplayName.HasSuffix(v)) }
+func (q Query) DisplayNameContains(v string) Query      { return q.Where(DisplayName.Contains(v)) }
+func (q Query) DisplayNameIsNull() Query                { return q.Where(DisplayName.IsNull()) }
+func (q Query) DisplayNameIsNotNull() Query             { return q.Where(DisplayName.IsNotNull()) }
+func (q Query) DisplayNameIsNullOrEmpty() Query         { return q.Where(DisplayName.IsNullOrEmpty()) }
+func (q Query) EmailEq(v string) Query                  { return q.Where(Email.Eq(v)) }
+func (q Query) EmailNotEq(v string) Query               { return q.Where(Email.NotEq(v)) }
+func (q Query) EmailGt(v string) Query                  { return q.Where(Email.Gt(v)) }
+func (q Query) EmailGte(v string) Query                 { return q.Where(Email.Gte(v)) }
+func (q Query) EmailLt(v string) Query                  { return q.Where(Email.Lt(v)) }
+func (q Query) EmailLte(v string) Query                 { return q.Where(Email.Lte(v)) }
+func (q Query) EmailEqLower(v string) Query             { return q.Where(Email.EqLower(v)) }
+func (q Query) EmailLike(v string) Query                { return q.Where(Email.Like(v)) }
+func (q Query) EmailILike(v string) Query               { return q.Where(Email.ILike(v)) }
+func (q Query) EmailIn(v ...string) Query               { return q.Where(Email.In(v...)) }
+func (q Query) EmailNotIn(v ...string) Query            { return q.Where(Email.NotIn(v...)) }
+func (q Query) EmailHasPrefix(v string) Query           { return q.Where(Email.HasPrefix(v)) }
+func (q Query) EmailHasSuffix(v string) Query           { return q.Where(Email.HasSuffix(v)) }
+func (q Query) EmailContains(v string) Query            { return q.Where(Email.Contains(v)) }
+func (q Query) EmailIsNull() Query                      { return q.Where(Email.IsNull()) }
+func (q Query) EmailIsNotNull() Query                   { return q.Where(Email.IsNotNull()) }
+func (q Query) EmailIsNullOrEmpty() Query               { return q.Where(Email.IsNullOrEmpty()) }
+func (q Query) ActiveEq(v bool) Query                   { return q.Where(Active.Eq(v)) }
+func (q Query) ActiveNotEq(v bool) Query                { return q.Where(Active.NotEq(v)) }
+func (q Query) FieldsContains(v runtime.JSON) Query     { return q.Where(Fields.Contains(v)) }
+func (q Query) FieldsContainedBy(v runtime.JSON) Query  { return q.Where(Fields.ContainedBy(v)) }
+func (q Query) FieldsHasAnyKey(v ...string) Query       { return q.Where(Fields.HasAnyKey(v...)) }
+func (q Query) FieldsHasAllKeys(v ...string) Query      { return q.Where(Fields.HasAllKeys(v...)) }
+func (q Query) FieldsTextLikeAny(v ...string) Query     { return q.Where(Fields.TextLikeAny(v...)) }
+func (q Query) FieldsIsEmpty() Query                    { return q.Where(Fields.IsEmpty()) }
+func (q Query) DeletedAtEq(v time.Time) Query           { return q.Where(DeletedAt.Eq(v)) }
+func (q Query) DeletedAtNotEq(v time.Time) Query        { return q.Where(DeletedAt.NotEq(v)) }
+func (q Query) DeletedAtGt(v time.Time) Query           { return q.Where(DeletedAt.Gt(v)) }
+func (q Query) DeletedAtGte(v time.Time) Query          { return q.Where(DeletedAt.Gte(v)) }
+func (q Query) DeletedAtLt(v time.Time) Query           { return q.Where(DeletedAt.Lt(v)) }
+func (q Query) DeletedAtLte(v time.Time) Query          { return q.Where(DeletedAt.Lte(v)) }
+func (q Query) DeletedAtIsNull() Query                  { return q.Where(DeletedAt.IsNull()) }
+func (q Query) DeletedAtIsNotNull() Query               { return q.Where(DeletedAt.IsNotNull()) }
 
 // softDeleteWhere keeps marked rows out of every read in this package.
 // The splice ANDs it AHEAD of the caller's predicates, so a call site
 // can narrow what it sees and cannot widen it. Reaching the deleted
 // rows is a different function, and visibly so.
 const softDeleteWhere = `"deleted_at" IS NULL`
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at" FROM "workflow_users"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at" FROM "workflow_users"`
 const countPrefix = `SELECT count(*) FROM "workflow_users"`
 const existsPrefix = `SELECT 1 FROM "workflow_users"`
 const existsSuffix = ` LIMIT 1`
@@ -787,6 +818,7 @@ var orderTable = [nCols][4]string{
 	{"\"created_at\"", "\"created_at\" DESC", "\"created_at\" ASC NULLS FIRST", "\"created_at\" DESC NULLS LAST"},
 	{"\"updated_at\"", "\"updated_at\" DESC", "\"updated_at\" ASC NULLS FIRST", "\"updated_at\" DESC NULLS LAST"},
 	{"\"project_id\"", "\"project_id\" DESC", "\"project_id\" ASC NULLS FIRST", "\"project_id\" DESC NULLS LAST"},
+	{"\"organization_id\"", "\"organization_id\" DESC", "\"organization_id\" ASC NULLS FIRST", "\"organization_id\" DESC NULLS LAST"},
 	{"\"username\"", "\"username\" DESC", "\"username\" ASC NULLS FIRST", "\"username\" DESC NULLS LAST"},
 	{"\"password_hash\"", "\"password_hash\" DESC", "\"password_hash\" ASC NULLS FIRST", "\"password_hash\" DESC NULLS LAST"},
 	{"\"tokens_valid_from\"", "\"tokens_valid_from\" DESC", "\"tokens_valid_from\" ASC NULLS FIRST", "\"tokens_valid_from\" DESC NULLS LAST"},
@@ -805,6 +837,7 @@ var identTable = [nCols]string{
 	"\"created_at\"",
 	"\"updated_at\"",
 	"\"project_id\"",
+	"\"organization_id\"",
 	"\"username\"",
 	"\"password_hash\"",
 	"\"tokens_valid_from\"",
@@ -836,7 +869,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [14][34]runtime.Frag{
+var fragTable = [15][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -864,6 +897,14 @@ var fragTable = [14][34]runtime.Frag{
 		runtime.OpNotEq: {A: "\"project_id\" <> $"},
 		runtime.OpIn:    {A: "\"project_id\" = ANY($", B: ")"},
 		runtime.OpNotIn: {A: "\"project_id\" <> ALL($", B: ")"},
+	},
+	{ // organization_id
+		runtime.OpEq:        {A: "\"organization_id\" = $"},
+		runtime.OpNotEq:     {A: "\"organization_id\" <> $"},
+		runtime.OpIn:        {A: "\"organization_id\" = ANY($", B: ")"},
+		runtime.OpNotIn:     {A: "\"organization_id\" <> ALL($", B: ")"},
+		runtime.OpIsNull:    {A: "\"organization_id\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"organization_id\" IS NOT NULL"},
 	},
 	{ // username
 		runtime.OpEq:            {A: "\"username\" = $"},
@@ -1074,7 +1115,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"deleted_at\" FROM \"workflow_users\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"deleted_at\" FROM \"workflow_users\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1247,24 +1288,28 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("project_id", "uuid", 16, rv[3])
 	}
 	copy(r.ProjectID[:], rv[3])
-	r.Username = sl.Str(rv[4])
-	r.PasswordHash = runtime.NullText(rv[5], sl)
-	if b := rv[6]; b != nil && len(b) != 8 {
+	if b := rv[4]; b != nil && len(b) != 16 {
+		return runtime.ShapeErr("organization_id", "uuid", 16, b)
+	}
+	r.OrganizationID = runtime.Nullable(rv[4], runtime.UUID)
+	r.Username = sl.Str(rv[5])
+	r.PasswordHash = runtime.NullText(rv[6], sl)
+	if b := rv[7]; b != nil && len(b) != 8 {
 		return runtime.ShapeErr("tokens_valid_from", "timestamptz", 8, b)
 	}
-	r.TokensValidFrom = runtime.Nullable(rv[6], runtime.Timestamptz)
-	r.ExternalID = runtime.NullText(rv[7], sl)
-	r.DisplayName = runtime.NullText(rv[8], sl)
-	r.Email = runtime.NullText(rv[9], sl)
-	if len(rv[10]) != 1 {
-		return runtime.ShapeErr("active", "bool", 1, rv[10])
+	r.TokensValidFrom = runtime.Nullable(rv[7], runtime.Timestamptz)
+	r.ExternalID = runtime.NullText(rv[8], sl)
+	r.DisplayName = runtime.NullText(rv[9], sl)
+	r.Email = runtime.NullText(rv[10], sl)
+	if len(rv[11]) != 1 {
+		return runtime.ShapeErr("active", "bool", 1, rv[11])
 	}
-	r.Active = runtime.Bool(rv[10])
-	r.Fields = runtime.JSON(runtime.JSONB(rv[11], sl))
-	if b := rv[12]; b != nil && len(b) != 8 {
+	r.Active = runtime.Bool(rv[11])
+	r.Fields = runtime.JSON(runtime.JSONB(rv[12], sl))
+	if b := rv[13]; b != nil && len(b) != 8 {
 		return runtime.ShapeErr("deleted_at", "timestamptz", 8, b)
 	}
-	r.DeletedAt = runtime.Nullable(rv[12], runtime.Timestamptz)
+	r.DeletedAt = runtime.Nullable(rv[13], runtime.Timestamptz)
 	return nil
 }
 
@@ -1315,23 +1360,23 @@ func (q Query) bindPreds(b *binder) []any {
 			continue
 		case runtime.ListOp(op):
 			switch t.Col() {
-			case 0, 3:
+			case 0, 3, 4:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 4, 5, 7, 8, 9, 11:
+			case 5, 6, 8, 9, 10, 12:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
 			}
 			continue
 		}
 		switch t.Col() {
-		case 0, 3:
+		case 0, 3, 4:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
-		case 1, 2, 6, 12:
+		case 1, 2, 7, 13:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
-		case 4, 5, 7, 8, 9:
+		case 5, 6, 8, 9, 10:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
-		case 10:
-			v = runtime.Bind(v, b.bools[:], q.bools[:], &nbo)
 		case 11:
+			v = runtime.Bind(v, b.bools[:], q.bools[:], &nbo)
+		case 12:
 			v = runtime.Bind(v, b.jsns[:], q.jsns[:], &njs)
 		}
 	}
@@ -1540,7 +1585,7 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "workflow_users" ("id", "created_at", "updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING "id", "created_at", "updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at"`
+const insertSQL = `INSERT INTO "workflow_users" ("id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING "id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at"`
 
 const updatePrefix = `UPDATE "workflow_users" SET `
 const deletePrefix = `DELETE FROM "workflow_users"`
@@ -1550,23 +1595,25 @@ const deletePrefix = `DELETE FROM "workflow_users"`
 const (
 	dUpdatedAt       uint64 = 1 << 0
 	dProjectID       uint64 = 1 << 1
-	dUsername        uint64 = 1 << 2
-	dPasswordHash    uint64 = 1 << 3
-	dTokensValidFrom uint64 = 1 << 4
-	dExternalID      uint64 = 1 << 5
-	dDisplayName     uint64 = 1 << 6
-	dEmail           uint64 = 1 << 7
-	dActive          uint64 = 1 << 8
-	dFields          uint64 = 1 << 9
-	dDeletedAt       uint64 = 1 << 10
+	dOrganizationID  uint64 = 1 << 2
+	dUsername        uint64 = 1 << 3
+	dPasswordHash    uint64 = 1 << 4
+	dTokensValidFrom uint64 = 1 << 5
+	dExternalID      uint64 = 1 << 6
+	dDisplayName     uint64 = 1 << 7
+	dEmail           uint64 = 1 << 8
+	dActive          uint64 = 1 << 9
+	dFields          uint64 = 1 << 10
+	dDeletedAt       uint64 = 1 << 11
 )
 
-const nUpdatable = 11
+const nUpdatable = 12
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
 	{A: "\"updated_at\" = $", B: ""},        // updated_at
 	{A: "\"project_id\" = $", B: ""},        // project_id
+	{A: "\"organization_id\" = $", B: ""},   // organization_id
 	{A: "\"username\" = $", B: ""},          // username
 	{A: "\"password_hash\" = $", B: ""},     // password_hash
 	{A: "\"tokens_valid_from\" = $", B: ""}, // tokens_valid_from
@@ -1584,6 +1631,7 @@ var setFrags = [nUpdatable]runtime.Frag{
 var exprFrags = [nUpdatable]runtime.Frag{
 	{A: "\"updated_at\" = now()", B: ""}, // updated_at = the database's clock
 	{},                                   // project_id has no server-side form
+	{},                                   // organization_id has no server-side form
 	{},                                   // username has no server-side form
 	{},                                   // password_hash has no server-side form
 	{A: "\"tokens_valid_from\" = now()", B: ""}, // tokens_valid_from = the database's clock
@@ -1608,18 +1656,19 @@ const (
 	iCreatedAt       uint64 = 1 << 1
 	iUpdatedAt       uint64 = 1 << 2
 	iProjectID       uint64 = 1 << 3
-	iUsername        uint64 = 1 << 4
-	iPasswordHash    uint64 = 1 << 5
-	iTokensValidFrom uint64 = 1 << 6
-	iExternalID      uint64 = 1 << 7
-	iDisplayName     uint64 = 1 << 8
-	iEmail           uint64 = 1 << 9
-	iActive          uint64 = 1 << 10
-	iFields          uint64 = 1 << 11
-	iDeletedAt       uint64 = 1 << 12
+	iOrganizationID  uint64 = 1 << 4
+	iUsername        uint64 = 1 << 5
+	iPasswordHash    uint64 = 1 << 6
+	iTokensValidFrom uint64 = 1 << 7
+	iExternalID      uint64 = 1 << 8
+	iDisplayName     uint64 = 1 << 9
+	iEmail           uint64 = 1 << 10
+	iActive          uint64 = 1 << 11
+	iFields          uint64 = 1 << 12
+	iDeletedAt       uint64 = 1 << 13
 )
 
-const nInsertable = 13
+const nInsertable = 14
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1627,6 +1676,7 @@ var insCols = [nInsertable]string{
 	"\"created_at\"",
 	"\"updated_at\"",
 	"\"project_id\"",
+	"\"organization_id\"",
 	"\"username\"",
 	"\"password_hash\"",
 	"\"tokens_valid_from\"",
@@ -1644,7 +1694,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"workflow_users\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"deleted_at\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"deleted_at\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1663,7 +1713,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"deleted_at\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"deleted_at\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1732,6 +1782,20 @@ func (m *Mut) SetProjectID(v [16]byte) {
 	m.row.ProjectID = v
 	m.dirty |= dProjectID
 	m.expr &^= dProjectID
+}
+
+func (m *Mut) SetOrganizationID(v [16]byte) {
+	m.row.OrganizationID = runtime.Null[[16]byte]{V: v, Valid: true}
+	m.dirty |= dOrganizationID
+	m.expr &^= dOrganizationID
+}
+
+// SetOrganizationIDNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetOrganizationIDNull() {
+	m.row.OrganizationID = runtime.Null[[16]byte]{}
+	m.dirty |= dOrganizationID
+	m.expr &^= dOrganizationID
 }
 
 func (m *Mut) SetUsername(v string) {
@@ -1884,22 +1948,24 @@ func (n *Ins) insertArgs(args []any) []any {
 		case 3:
 			args = append(args, n.row.ProjectID)
 		case 4:
-			args = append(args, n.row.Username)
+			args = append(args, n.row.OrganizationID.Arg())
 		case 5:
-			args = append(args, n.row.PasswordHash.Arg())
+			args = append(args, n.row.Username)
 		case 6:
-			args = append(args, n.row.TokensValidFrom.Arg())
+			args = append(args, n.row.PasswordHash.Arg())
 		case 7:
-			args = append(args, n.row.ExternalID.Arg())
+			args = append(args, n.row.TokensValidFrom.Arg())
 		case 8:
-			args = append(args, n.row.DisplayName.Arg())
+			args = append(args, n.row.ExternalID.Arg())
 		case 9:
-			args = append(args, n.row.Email.Arg())
+			args = append(args, n.row.DisplayName.Arg())
 		case 10:
-			args = append(args, n.row.Active)
+			args = append(args, n.row.Email.Arg())
 		case 11:
-			args = append(args, n.row.Fields.OrNull())
+			args = append(args, n.row.Active)
 		case 12:
+			args = append(args, n.row.Fields.OrNull())
+		case 13:
 			args = append(args, n.row.DeletedAt.Arg())
 		}
 	}
@@ -1924,6 +1990,18 @@ func (n *Ins) SetUpdatedAt(v time.Time) {
 func (n *Ins) SetProjectID(v [16]byte) {
 	n.row.ProjectID = v
 	n.set |= iProjectID
+}
+
+func (n *Ins) SetOrganizationID(v [16]byte) {
+	n.row.OrganizationID = runtime.Null[[16]byte]{V: v, Valid: true}
+	n.set |= iOrganizationID
+}
+
+// SetOrganizationIDNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetOrganizationIDNull() {
+	n.row.OrganizationID = runtime.Null[[16]byte]{}
+	n.set |= iOrganizationID
 }
 
 func (n *Ins) SetUsername(v string) {
@@ -2046,7 +2124,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 11)
+	set := make([]string, 0, 12)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -2059,15 +2137,15 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [3][]uint8{
-	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12},
-	{2, 4, 5, 6, 8, 9, 10, 11, 12},
-	{2, 5, 6, 7, 8, 9, 10, 11, 12},
+	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13},
+	{2, 4, 5, 6, 7, 9, 10, 11, 12, 13},
+	{2, 4, 6, 7, 8, 9, 10, 11, 12, 13},
 }
 
 var assignNames = [3][]string{
-	{"updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at"},
-	{"updated_at", "username", "password_hash", "tokens_valid_from", "display_name", "email", "active", "fields", "deleted_at"},
-	{"updated_at", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at"},
+	{"updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at"},
+	{"updated_at", "organization_id", "username", "password_hash", "tokens_valid_from", "display_name", "email", "active", "fields", "deleted_at"},
+	{"updated_at", "organization_id", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -2119,6 +2197,7 @@ func joinAssign(set []string) string {
 var assignFor = map[string]string{
 	"updated_at":        "\"updated_at\" = EXCLUDED.\"updated_at\"",
 	"project_id":        "\"project_id\" = EXCLUDED.\"project_id\"",
+	"organization_id":   "\"organization_id\" = EXCLUDED.\"organization_id\"",
 	"username":          "\"username\" = EXCLUDED.\"username\"",
 	"password_hash":     "\"password_hash\" = EXCLUDED.\"password_hash\"",
 	"tokens_valid_from": "\"tokens_valid_from\" = EXCLUDED.\"tokens_valid_from\"",
@@ -2208,7 +2287,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x1fff}
+		n := Ins{row: *r, set: 0x3fff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -2221,11 +2300,12 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 13)
+	args := make([]any, 0, 14)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
 	args = append(args, r.ProjectID)
+	args = append(args, r.OrganizationID.Arg())
 	args = append(args, r.Username)
 	args = append(args, r.PasswordHash.Arg())
 	args = append(args, r.TokensValidFrom.Arg())
@@ -2265,6 +2345,7 @@ var copyCols = []string{
 	"created_at",
 	"updated_at",
 	"project_id",
+	"organization_id",
 	"username",
 	"password_hash",
 	"tokens_valid_from",
@@ -2280,7 +2361,7 @@ var copyCols = []string{
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [13]any
+	buf  [14]any
 }
 
 func (s *rowSource) Next() bool {
@@ -2296,15 +2377,16 @@ func (s *rowSource) Values() []any {
 	s.buf[1] = &r.CreatedAt
 	s.buf[2] = &r.UpdatedAt
 	s.buf[3] = &r.ProjectID
-	s.buf[4] = &r.Username
-	s.buf[5] = r.PasswordHash.Ptr()
-	s.buf[6] = r.TokensValidFrom.Ptr()
-	s.buf[7] = r.ExternalID.Ptr()
-	s.buf[8] = r.DisplayName.Ptr()
-	s.buf[9] = r.Email.Ptr()
-	s.buf[10] = &r.Active
-	s.buf[11] = &r.Fields
-	s.buf[12] = r.DeletedAt.Ptr()
+	s.buf[4] = r.OrganizationID.Ptr()
+	s.buf[5] = &r.Username
+	s.buf[6] = r.PasswordHash.Ptr()
+	s.buf[7] = r.TokensValidFrom.Ptr()
+	s.buf[8] = r.ExternalID.Ptr()
+	s.buf[9] = r.DisplayName.Ptr()
+	s.buf[10] = r.Email.Ptr()
+	s.buf[11] = &r.Active
+	s.buf[12] = &r.Fields
+	s.buf[13] = r.DeletedAt.Ptr()
 	return s.buf[:]
 }
 
@@ -2325,11 +2407,12 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 13)
+	args := make([]any, 0, 14)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
 	args = append(args, r.ProjectID)
+	args = append(args, r.OrganizationID.Arg())
 	args = append(args, r.Username)
 	args = append(args, r.PasswordHash.Arg())
 	args = append(args, r.TokensValidFrom.Arg())
@@ -2642,22 +2725,24 @@ func (m Mut) updateArgs(args []any) []any {
 		case 1:
 			args = append(args, m.row.ProjectID)
 		case 2:
-			args = append(args, m.row.Username)
+			args = append(args, m.row.OrganizationID.Arg())
 		case 3:
-			args = append(args, m.row.PasswordHash.Arg())
+			args = append(args, m.row.Username)
 		case 4:
-			args = append(args, m.row.TokensValidFrom.Arg())
+			args = append(args, m.row.PasswordHash.Arg())
 		case 5:
-			args = append(args, m.row.ExternalID.Arg())
+			args = append(args, m.row.TokensValidFrom.Arg())
 		case 6:
-			args = append(args, m.row.DisplayName.Arg())
+			args = append(args, m.row.ExternalID.Arg())
 		case 7:
-			args = append(args, m.row.Email.Arg())
+			args = append(args, m.row.DisplayName.Arg())
 		case 8:
-			args = append(args, m.row.Active)
+			args = append(args, m.row.Email.Arg())
 		case 9:
-			args = append(args, m.row.Fields.OrNull())
+			args = append(args, m.row.Active)
 		case 10:
+			args = append(args, m.row.Fields.OrNull())
+		case 11:
 			args = append(args, m.row.DeletedAt.Arg())
 		}
 	}

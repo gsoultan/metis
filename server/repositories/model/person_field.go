@@ -13,6 +13,10 @@ type PersonField struct {
 
 	Project Project
 
+	// Organization is the organization the field belongs to, and Project the
+	// one it was made in. Nullable for now; see WorkflowGroup.Organization.
+	Organization *Organization
+
 	// Key is what a process and a decision table refer to: starter.department.
 	Key   string
 	Label string
@@ -27,6 +31,7 @@ type PersonField struct {
 
 func (f *PersonField) Schema(t *storm.Table) {
 	t.Col(&f.Key).Size(40)
+	t.Col(&f.Organization).OnDelete(storm.Cascade).Index()
 	t.Col(&f.Label).Size(100)
 	t.Col(&f.Kind).Size(16)
 	t.Col(&f.Options).Default(emptyJSONList)
