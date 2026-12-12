@@ -64,6 +64,15 @@ type WorkflowUser struct {
 
 	Groups []WorkflowGroupMembership
 
+	// AwayFrom and AwayUntil are a time the person is away: on leave, out
+	// sick, travelling. A rule that skips people who are away leaves them out
+	// of a task made inside it. Both null, they are not away. AwayFrom null
+	// means from now; AwayUntil is required when either is set.
+	AwayFrom  *time.Time
+	AwayUntil *time.Time
+	// AwayNote says why, for whoever reads People. Never routed on.
+	AwayNote *string
+
 	DeletedAt *time.Time
 }
 
@@ -74,6 +83,7 @@ func (u *WorkflowUser) Schema(t *storm.Table) {
 	// rows the upsert would stop conflicting and insert a second participant,
 	// leaving their tasks and group memberships attached to the first.
 	t.UniqueAcrossDeleted(&u.Project, &u.Username)
+	t.Col(&u.AwayNote).Size(500)
 	t.Col(&u.ExternalID).Size(255)
 	// Across the deleted rows for the same reason as the username: somebody
 	// the source names again is the same person coming back, not a new one.

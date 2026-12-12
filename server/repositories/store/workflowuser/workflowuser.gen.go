@@ -34,10 +34,13 @@ type Row struct {
 	Email           runtime.Null[string]
 	Active          bool
 	Fields          runtime.JSON
+	AwayFrom        runtime.Null[time.Time]
+	AwayUntil       runtime.Null[time.Time]
+	AwayNote        runtime.Null[string]
 	DeletedAt       runtime.Null[time.Time]
 }
 
-const nCols = 13
+const nCols = 16
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -128,6 +131,12 @@ func (q *Query) cursor(col uint32, r Row) {
 	case 10:
 		ok = runtime.Stash(q.bools[:], &q.nbo, r.Active)
 	case 12:
+		ok = runtime.Stash(q.tims[:], &q.ntm, r.AwayFrom.V)
+	case 13:
+		ok = runtime.Stash(q.tims[:], &q.ntm, r.AwayUntil.V)
+	case 14:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.AwayNote.V)
+	case 15:
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.DeletedAt.V)
 	}
 	q.over = q.over || !ok
@@ -296,7 +305,10 @@ var (
 	Email           = NullTextCol{9}
 	Active          = BoolCol{10}
 	Fields          = JSONCol{11}
-	DeletedAt       = NullTimeCol{12}
+	AwayFrom        = NullTimeCol{12}
+	AwayUntil       = NullTimeCol{13}
+	AwayNote        = NullTextCol{14}
+	DeletedAt       = NullTimeCol{15}
 )
 
 // UUIDCol addresses a uuid column.
@@ -584,16 +596,16 @@ func (q *Query) leaf(p Pred) {
 		switch p.col {
 		case 0, 3:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 4, 5, 7, 8, 9, 11:
+		case 4, 5, 7, 8, 9, 11, 14:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
 		}
 	default:
 		switch p.col {
 		case 0, 3:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
-		case 1, 2, 6, 12:
+		case 1, 2, 6, 12, 13, 15:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
-		case 4, 5, 7, 8, 9:
+		case 4, 5, 7, 8, 9, 14:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
 		case 10:
 			ok = runtime.Stash(q.bools[:], &q.nbo, p.bol)
@@ -612,8 +624,8 @@ func (q *Query) leaf(p Pred) {
 // least one related row; HasNoPosts() matches the rest. Both compose
 // under Where/Any/Not like any predicate, because both lower to constant
 // fragments: no bound value, one compiled statement per structure.
-func HasGroups() Pred   { return Pred{col: 13, op: runtime.OpExists} }
-func HasNoGroups() Pred { return Pred{col: 13, op: runtime.OpNotExists} }
+func HasGroups() Pred   { return Pred{col: 16, op: runtime.OpExists} }
+func HasNoGroups() Pred { return Pred{col: 16, op: runtime.OpNotExists} }
 
 // Chained predicate sugar. Identical to Where(Col.Op(v)).
 func (q Query) IDEq(v [16]byte) Query                  { return q.Where(ID.Eq(v)) }
@@ -734,6 +746,39 @@ func (q Query) FieldsHasAnyKey(v ...string) Query      { return q.Where(Fields.H
 func (q Query) FieldsHasAllKeys(v ...string) Query     { return q.Where(Fields.HasAllKeys(v...)) }
 func (q Query) FieldsTextLikeAny(v ...string) Query    { return q.Where(Fields.TextLikeAny(v...)) }
 func (q Query) FieldsIsEmpty() Query                   { return q.Where(Fields.IsEmpty()) }
+func (q Query) AwayFromEq(v time.Time) Query           { return q.Where(AwayFrom.Eq(v)) }
+func (q Query) AwayFromNotEq(v time.Time) Query        { return q.Where(AwayFrom.NotEq(v)) }
+func (q Query) AwayFromGt(v time.Time) Query           { return q.Where(AwayFrom.Gt(v)) }
+func (q Query) AwayFromGte(v time.Time) Query          { return q.Where(AwayFrom.Gte(v)) }
+func (q Query) AwayFromLt(v time.Time) Query           { return q.Where(AwayFrom.Lt(v)) }
+func (q Query) AwayFromLte(v time.Time) Query          { return q.Where(AwayFrom.Lte(v)) }
+func (q Query) AwayFromIsNull() Query                  { return q.Where(AwayFrom.IsNull()) }
+func (q Query) AwayFromIsNotNull() Query               { return q.Where(AwayFrom.IsNotNull()) }
+func (q Query) AwayUntilEq(v time.Time) Query          { return q.Where(AwayUntil.Eq(v)) }
+func (q Query) AwayUntilNotEq(v time.Time) Query       { return q.Where(AwayUntil.NotEq(v)) }
+func (q Query) AwayUntilGt(v time.Time) Query          { return q.Where(AwayUntil.Gt(v)) }
+func (q Query) AwayUntilGte(v time.Time) Query         { return q.Where(AwayUntil.Gte(v)) }
+func (q Query) AwayUntilLt(v time.Time) Query          { return q.Where(AwayUntil.Lt(v)) }
+func (q Query) AwayUntilLte(v time.Time) Query         { return q.Where(AwayUntil.Lte(v)) }
+func (q Query) AwayUntilIsNull() Query                 { return q.Where(AwayUntil.IsNull()) }
+func (q Query) AwayUntilIsNotNull() Query              { return q.Where(AwayUntil.IsNotNull()) }
+func (q Query) AwayNoteEq(v string) Query              { return q.Where(AwayNote.Eq(v)) }
+func (q Query) AwayNoteNotEq(v string) Query           { return q.Where(AwayNote.NotEq(v)) }
+func (q Query) AwayNoteGt(v string) Query              { return q.Where(AwayNote.Gt(v)) }
+func (q Query) AwayNoteGte(v string) Query             { return q.Where(AwayNote.Gte(v)) }
+func (q Query) AwayNoteLt(v string) Query              { return q.Where(AwayNote.Lt(v)) }
+func (q Query) AwayNoteLte(v string) Query             { return q.Where(AwayNote.Lte(v)) }
+func (q Query) AwayNoteEqLower(v string) Query         { return q.Where(AwayNote.EqLower(v)) }
+func (q Query) AwayNoteLike(v string) Query            { return q.Where(AwayNote.Like(v)) }
+func (q Query) AwayNoteILike(v string) Query           { return q.Where(AwayNote.ILike(v)) }
+func (q Query) AwayNoteIn(v ...string) Query           { return q.Where(AwayNote.In(v...)) }
+func (q Query) AwayNoteNotIn(v ...string) Query        { return q.Where(AwayNote.NotIn(v...)) }
+func (q Query) AwayNoteHasPrefix(v string) Query       { return q.Where(AwayNote.HasPrefix(v)) }
+func (q Query) AwayNoteHasSuffix(v string) Query       { return q.Where(AwayNote.HasSuffix(v)) }
+func (q Query) AwayNoteContains(v string) Query        { return q.Where(AwayNote.Contains(v)) }
+func (q Query) AwayNoteIsNull() Query                  { return q.Where(AwayNote.IsNull()) }
+func (q Query) AwayNoteIsNotNull() Query               { return q.Where(AwayNote.IsNotNull()) }
+func (q Query) AwayNoteIsNullOrEmpty() Query           { return q.Where(AwayNote.IsNullOrEmpty()) }
 func (q Query) DeletedAtEq(v time.Time) Query          { return q.Where(DeletedAt.Eq(v)) }
 func (q Query) DeletedAtNotEq(v time.Time) Query       { return q.Where(DeletedAt.NotEq(v)) }
 func (q Query) DeletedAtGt(v time.Time) Query          { return q.Where(DeletedAt.Gt(v)) }
@@ -748,7 +793,7 @@ func (q Query) DeletedAtIsNotNull() Query              { return q.Where(DeletedA
 // can narrow what it sees and cannot widen it. Reaching the deleted
 // rows is a different function, and visibly so.
 const softDeleteWhere = `"deleted_at" IS NULL`
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at" FROM "workflow_users"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at" FROM "workflow_users"`
 const countPrefix = `SELECT count(*) FROM "workflow_users"`
 const existsPrefix = `SELECT 1 FROM "workflow_users"`
 const existsSuffix = ` LIMIT 1`
@@ -795,6 +840,9 @@ var orderTable = [nCols][4]string{
 	{"\"email\"", "\"email\" DESC", "\"email\" ASC NULLS FIRST", "\"email\" DESC NULLS LAST"},
 	{"\"active\"", "\"active\" DESC", "\"active\" ASC NULLS FIRST", "\"active\" DESC NULLS LAST"},
 	{"\"fields\"", "\"fields\" DESC", "\"fields\" ASC NULLS FIRST", "\"fields\" DESC NULLS LAST"},
+	{"\"away_from\"", "\"away_from\" DESC", "\"away_from\" ASC NULLS FIRST", "\"away_from\" DESC NULLS LAST"},
+	{"\"away_until\"", "\"away_until\" DESC", "\"away_until\" ASC NULLS FIRST", "\"away_until\" DESC NULLS LAST"},
+	{"\"away_note\"", "\"away_note\" DESC", "\"away_note\" ASC NULLS FIRST", "\"away_note\" DESC NULLS LAST"},
 	{"\"deleted_at\"", "\"deleted_at\" DESC", "\"deleted_at\" ASC NULLS FIRST", "\"deleted_at\" DESC NULLS LAST"},
 }
 
@@ -813,6 +861,9 @@ var identTable = [nCols]string{
 	"\"email\"",
 	"\"active\"",
 	"\"fields\"",
+	"\"away_from\"",
+	"\"away_until\"",
+	"\"away_note\"",
 	"\"deleted_at\"",
 }
 
@@ -836,7 +887,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [14][34]runtime.Frag{
+var fragTable = [17][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -979,6 +1030,45 @@ var fragTable = [14][34]runtime.Frag{
 		runtime.OpJSONTextLikeAny: {A: "COALESCE(\"fields\"::text, '') LIKE ANY($", B: ")"},
 		runtime.OpJSONIsEmpty:     {A: "COALESCE(\"fields\"::text, '') IN ('', 'null', '[]', '{}')"},
 	},
+	{ // away_from
+		runtime.OpEq:        {A: "\"away_from\" = $"},
+		runtime.OpNotEq:     {A: "\"away_from\" <> $"},
+		runtime.OpGt:        {A: "\"away_from\" > $"},
+		runtime.OpGte:       {A: "\"away_from\" >= $"},
+		runtime.OpLt:        {A: "\"away_from\" < $"},
+		runtime.OpLte:       {A: "\"away_from\" <= $"},
+		runtime.OpIsNull:    {A: "\"away_from\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"away_from\" IS NOT NULL"},
+	},
+	{ // away_until
+		runtime.OpEq:        {A: "\"away_until\" = $"},
+		runtime.OpNotEq:     {A: "\"away_until\" <> $"},
+		runtime.OpGt:        {A: "\"away_until\" > $"},
+		runtime.OpGte:       {A: "\"away_until\" >= $"},
+		runtime.OpLt:        {A: "\"away_until\" < $"},
+		runtime.OpLte:       {A: "\"away_until\" <= $"},
+		runtime.OpIsNull:    {A: "\"away_until\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"away_until\" IS NOT NULL"},
+	},
+	{ // away_note
+		runtime.OpEq:            {A: "\"away_note\" = $"},
+		runtime.OpNotEq:         {A: "\"away_note\" <> $"},
+		runtime.OpGt:            {A: "\"away_note\" > $"},
+		runtime.OpGte:           {A: "\"away_note\" >= $"},
+		runtime.OpLt:            {A: "\"away_note\" < $"},
+		runtime.OpLte:           {A: "\"away_note\" <= $"},
+		runtime.OpEqLower:       {A: "lower(\"away_note\") = lower($", B: ")"},
+		runtime.OpLike:          {A: "\"away_note\" LIKE $"},
+		runtime.OpILike:         {A: "\"away_note\" ILIKE $"},
+		runtime.OpIn:            {A: "\"away_note\" = ANY($", B: ")"},
+		runtime.OpNotIn:         {A: "\"away_note\" <> ALL($", B: ")"},
+		runtime.OpTextHasPrefix: {A: "\"away_note\" LIKE (replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpTextHasSuffix: {A: "\"away_note\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_')) ESCAPE '!'"},
+		runtime.OpTextContains:  {A: "\"away_note\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpIsNull:        {A: "\"away_note\" IS NULL"},
+		runtime.OpIsNotNull:     {A: "\"away_note\" IS NOT NULL"},
+		runtime.OpNullOrEmpty:   {A: "COALESCE(\"away_note\", '') = ''"},
+	},
 	{ // deleted_at
 		runtime.OpEq:        {A: "\"deleted_at\" = $"},
 		runtime.OpNotEq:     {A: "\"deleted_at\" <> $"},
@@ -1074,7 +1164,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"deleted_at\" FROM \"workflow_users\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"away_from\", \"away_until\", \"away_note\", \"deleted_at\" FROM \"workflow_users\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1262,9 +1352,18 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 	r.Active = runtime.Bool(rv[10])
 	r.Fields = runtime.JSON(runtime.JSONB(rv[11], sl))
 	if b := rv[12]; b != nil && len(b) != 8 {
+		return runtime.ShapeErr("away_from", "timestamptz", 8, b)
+	}
+	r.AwayFrom = runtime.Nullable(rv[12], runtime.Timestamptz)
+	if b := rv[13]; b != nil && len(b) != 8 {
+		return runtime.ShapeErr("away_until", "timestamptz", 8, b)
+	}
+	r.AwayUntil = runtime.Nullable(rv[13], runtime.Timestamptz)
+	r.AwayNote = runtime.NullText(rv[14], sl)
+	if b := rv[15]; b != nil && len(b) != 8 {
 		return runtime.ShapeErr("deleted_at", "timestamptz", 8, b)
 	}
-	r.DeletedAt = runtime.Nullable(rv[12], runtime.Timestamptz)
+	r.DeletedAt = runtime.Nullable(rv[15], runtime.Timestamptz)
 	return nil
 }
 
@@ -1317,7 +1416,7 @@ func (q Query) bindPreds(b *binder) []any {
 			switch t.Col() {
 			case 0, 3:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 4, 5, 7, 8, 9, 11:
+			case 4, 5, 7, 8, 9, 11, 14:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
 			}
 			continue
@@ -1325,9 +1424,9 @@ func (q Query) bindPreds(b *binder) []any {
 		switch t.Col() {
 		case 0, 3:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
-		case 1, 2, 6, 12:
+		case 1, 2, 6, 12, 13, 15:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
-		case 4, 5, 7, 8, 9:
+		case 4, 5, 7, 8, 9, 14:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
 		case 10:
 			v = runtime.Bind(v, b.bools[:], q.bools[:], &nbo)
@@ -1540,7 +1639,7 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "workflow_users" ("id", "created_at", "updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING "id", "created_at", "updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at"`
+const insertSQL = `INSERT INTO "workflow_users" ("id", "created_at", "updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING "id", "created_at", "updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at"`
 
 const updatePrefix = `UPDATE "workflow_users" SET `
 const deletePrefix = `DELETE FROM "workflow_users"`
@@ -1558,10 +1657,13 @@ const (
 	dEmail           uint64 = 1 << 7
 	dActive          uint64 = 1 << 8
 	dFields          uint64 = 1 << 9
-	dDeletedAt       uint64 = 1 << 10
+	dAwayFrom        uint64 = 1 << 10
+	dAwayUntil       uint64 = 1 << 11
+	dAwayNote        uint64 = 1 << 12
+	dDeletedAt       uint64 = 1 << 13
 )
 
-const nUpdatable = 11
+const nUpdatable = 14
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
@@ -1575,6 +1677,9 @@ var setFrags = [nUpdatable]runtime.Frag{
 	{A: "\"email\" = $", B: ""},             // email
 	{A: "\"active\" = $", B: ""},            // active
 	{A: "\"fields\" = $", B: ""},            // fields
+	{A: "\"away_from\" = $", B: ""},         // away_from
+	{A: "\"away_until\" = $", B: ""},        // away_until
+	{A: "\"away_note\" = $", B: ""},         // away_note
 	{A: "\"deleted_at\" = $", B: ""},        // deleted_at
 }
 
@@ -1592,6 +1697,9 @@ var exprFrags = [nUpdatable]runtime.Frag{
 	{},                                   // email has no server-side form
 	{},                                   // active has no server-side form
 	{},                                   // fields has no server-side form
+	{A: "\"away_from\" = now()", B: ""},  // away_from = the database's clock
+	{A: "\"away_until\" = now()", B: ""}, // away_until = the database's clock
+	{},                                   // away_note has no server-side form
 	{A: "\"deleted_at\" = now()", B: ""}, // deleted_at = the database's clock
 }
 
@@ -1616,10 +1724,13 @@ const (
 	iEmail           uint64 = 1 << 9
 	iActive          uint64 = 1 << 10
 	iFields          uint64 = 1 << 11
-	iDeletedAt       uint64 = 1 << 12
+	iAwayFrom        uint64 = 1 << 12
+	iAwayUntil       uint64 = 1 << 13
+	iAwayNote        uint64 = 1 << 14
+	iDeletedAt       uint64 = 1 << 15
 )
 
-const nInsertable = 13
+const nInsertable = 16
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1635,6 +1746,9 @@ var insCols = [nInsertable]string{
 	"\"email\"",
 	"\"active\"",
 	"\"fields\"",
+	"\"away_from\"",
+	"\"away_until\"",
+	"\"away_note\"",
 	"\"deleted_at\"",
 }
 
@@ -1644,7 +1758,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"workflow_users\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"deleted_at\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"away_from\", \"away_until\", \"away_note\", \"deleted_at\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1663,7 +1777,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"deleted_at\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"away_from\", \"away_until\", \"away_note\", \"deleted_at\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1828,6 +1942,60 @@ func (m *Mut) SetFields(v runtime.JSON) {
 	m.expr &^= dFields
 }
 
+func (m *Mut) SetAwayFrom(v time.Time) {
+	m.row.AwayFrom = runtime.Null[time.Time]{V: v, Valid: true}
+	m.dirty |= dAwayFrom
+	m.expr &^= dAwayFrom
+}
+
+// SetAwayFromNow assigns the database's clock, not this process's.
+func (m *Mut) SetAwayFromNow() {
+	m.expr |= dAwayFrom
+	m.dirty &^= dAwayFrom
+}
+
+// SetAwayFromNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetAwayFromNull() {
+	m.row.AwayFrom = runtime.Null[time.Time]{}
+	m.dirty |= dAwayFrom
+	m.expr &^= dAwayFrom
+}
+
+func (m *Mut) SetAwayUntil(v time.Time) {
+	m.row.AwayUntil = runtime.Null[time.Time]{V: v, Valid: true}
+	m.dirty |= dAwayUntil
+	m.expr &^= dAwayUntil
+}
+
+// SetAwayUntilNow assigns the database's clock, not this process's.
+func (m *Mut) SetAwayUntilNow() {
+	m.expr |= dAwayUntil
+	m.dirty &^= dAwayUntil
+}
+
+// SetAwayUntilNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetAwayUntilNull() {
+	m.row.AwayUntil = runtime.Null[time.Time]{}
+	m.dirty |= dAwayUntil
+	m.expr &^= dAwayUntil
+}
+
+func (m *Mut) SetAwayNote(v string) {
+	m.row.AwayNote = runtime.Null[string]{V: v, Valid: true}
+	m.dirty |= dAwayNote
+	m.expr &^= dAwayNote
+}
+
+// SetAwayNoteNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetAwayNoteNull() {
+	m.row.AwayNote = runtime.Null[string]{}
+	m.dirty |= dAwayNote
+	m.expr &^= dAwayNote
+}
+
 func (m *Mut) SetDeletedAt(v time.Time) {
 	m.row.DeletedAt = runtime.Null[time.Time]{V: v, Valid: true}
 	m.dirty |= dDeletedAt
@@ -1900,6 +2068,12 @@ func (n *Ins) insertArgs(args []any) []any {
 		case 11:
 			args = append(args, n.row.Fields.OrNull())
 		case 12:
+			args = append(args, n.row.AwayFrom.Arg())
+		case 13:
+			args = append(args, n.row.AwayUntil.Arg())
+		case 14:
+			args = append(args, n.row.AwayNote.Arg())
+		case 15:
 			args = append(args, n.row.DeletedAt.Arg())
 		}
 	}
@@ -2001,6 +2175,42 @@ func (n *Ins) SetFields(v runtime.JSON) {
 	n.set |= iFields
 }
 
+func (n *Ins) SetAwayFrom(v time.Time) {
+	n.row.AwayFrom = runtime.Null[time.Time]{V: v, Valid: true}
+	n.set |= iAwayFrom
+}
+
+// SetAwayFromNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetAwayFromNull() {
+	n.row.AwayFrom = runtime.Null[time.Time]{}
+	n.set |= iAwayFrom
+}
+
+func (n *Ins) SetAwayUntil(v time.Time) {
+	n.row.AwayUntil = runtime.Null[time.Time]{V: v, Valid: true}
+	n.set |= iAwayUntil
+}
+
+// SetAwayUntilNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetAwayUntilNull() {
+	n.row.AwayUntil = runtime.Null[time.Time]{}
+	n.set |= iAwayUntil
+}
+
+func (n *Ins) SetAwayNote(v string) {
+	n.row.AwayNote = runtime.Null[string]{V: v, Valid: true}
+	n.set |= iAwayNote
+}
+
+// SetAwayNoteNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetAwayNoteNull() {
+	n.row.AwayNote = runtime.Null[string]{}
+	n.set |= iAwayNote
+}
+
 func (n *Ins) SetDeletedAt(v time.Time) {
 	n.row.DeletedAt = runtime.Null[time.Time]{V: v, Valid: true}
 	n.set |= iDeletedAt
@@ -2046,7 +2256,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 11)
+	set := make([]string, 0, 14)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -2059,15 +2269,15 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [3][]uint8{
-	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12},
-	{2, 4, 5, 6, 8, 9, 10, 11, 12},
-	{2, 5, 6, 7, 8, 9, 10, 11, 12},
+	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+	{2, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15},
+	{2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
 }
 
 var assignNames = [3][]string{
-	{"updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at"},
-	{"updated_at", "username", "password_hash", "tokens_valid_from", "display_name", "email", "active", "fields", "deleted_at"},
-	{"updated_at", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "deleted_at"},
+	{"updated_at", "project_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at"},
+	{"updated_at", "username", "password_hash", "tokens_valid_from", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at"},
+	{"updated_at", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -2127,6 +2337,9 @@ var assignFor = map[string]string{
 	"email":             "\"email\" = EXCLUDED.\"email\"",
 	"active":            "\"active\" = EXCLUDED.\"active\"",
 	"fields":            "\"fields\" = EXCLUDED.\"fields\"",
+	"away_from":         "\"away_from\" = EXCLUDED.\"away_from\"",
+	"away_until":        "\"away_until\" = EXCLUDED.\"away_until\"",
+	"away_note":         "\"away_note\" = EXCLUDED.\"away_note\"",
 	"deleted_at":        "\"deleted_at\" = EXCLUDED.\"deleted_at\"",
 }
 
@@ -2208,7 +2421,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x1fff}
+		n := Ins{row: *r, set: 0xffff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -2221,7 +2434,7 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 13)
+	args := make([]any, 0, 16)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -2234,6 +2447,9 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 	args = append(args, r.Email.Arg())
 	args = append(args, r.Active)
 	args = append(args, r.Fields.OrNull())
+	args = append(args, r.AwayFrom.Arg())
+	args = append(args, r.AwayUntil.Arg())
+	args = append(args, r.AwayNote.Arg())
 	args = append(args, r.DeletedAt.Arg())
 	rows, err := ex.Query(ctx, insertSQL, args)
 	if err != nil {
@@ -2273,6 +2489,9 @@ var copyCols = []string{
 	"email",
 	"active",
 	"fields",
+	"away_from",
+	"away_until",
+	"away_note",
 	"deleted_at",
 }
 
@@ -2280,7 +2499,7 @@ var copyCols = []string{
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [13]any
+	buf  [16]any
 }
 
 func (s *rowSource) Next() bool {
@@ -2304,7 +2523,10 @@ func (s *rowSource) Values() []any {
 	s.buf[9] = r.Email.Ptr()
 	s.buf[10] = &r.Active
 	s.buf[11] = &r.Fields
-	s.buf[12] = r.DeletedAt.Ptr()
+	s.buf[12] = r.AwayFrom.Ptr()
+	s.buf[13] = r.AwayUntil.Ptr()
+	s.buf[14] = r.AwayNote.Ptr()
+	s.buf[15] = r.DeletedAt.Ptr()
 	return s.buf[:]
 }
 
@@ -2325,7 +2547,7 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 13)
+	args := make([]any, 0, 16)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -2338,6 +2560,9 @@ func InsertOp(r Row) runtime.BatchOp {
 	args = append(args, r.Email.Arg())
 	args = append(args, r.Active)
 	args = append(args, r.Fields.OrNull())
+	args = append(args, r.AwayFrom.Arg())
+	args = append(args, r.AwayUntil.Arg())
+	args = append(args, r.AwayNote.Arg())
 	args = append(args, r.DeletedAt.Arg())
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
 }
@@ -2658,6 +2883,12 @@ func (m Mut) updateArgs(args []any) []any {
 		case 9:
 			args = append(args, m.row.Fields.OrNull())
 		case 10:
+			args = append(args, m.row.AwayFrom.Arg())
+		case 11:
+			args = append(args, m.row.AwayUntil.Arg())
+		case 12:
+			args = append(args, m.row.AwayNote.Arg())
+		case 13:
 			args = append(args, m.row.DeletedAt.Arg())
 		}
 	}

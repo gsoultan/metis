@@ -94,7 +94,40 @@ print(d.get("error") or d.get("err") or "")' 2>/dev/null || true)"
 }
 
 failed=0
-for example in expense-approval supplier-check; do
+
+# --- people for the leave-request example ------------------------------------
+# Its HR step is offered to people by their fields, so the fields and the
+# people come first: a deploy refuses a rule naming a field the project does
+# not keep. The people arrive as a CSV import, the same as from the People
+# page, with each field mapped as field.<key> and the HR team as groups.
+echo
+echo "leave-request people"
+people_file="$HERE/leave-request.people.json"
+for key in $(python3 -c 'import json,sys; print(" ".join(f["key"] for f in json.load(open(sys.argv[1]))["fields"]))' "$people_file"); do
+  body="$(python3 -c 'import json,sys
+for f in json.load(open(sys.argv[1]))["fields"]:
+    if f["key"] == sys.argv[2]:
+        print(json.dumps({k: v for k, v in f.items() if k != "key"}))' "$people_file" "$key")"
+  report "person field $key" "$(curl -sS -m 30 -X PUT "$API/person-fields/$key?project_id=$PROJECT" \
+    -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$body")" || failed=1
+done
+csv="$(mktemp)"
+mapping="$(python3 -c 'import csv,json,sys
+d = json.load(open(sys.argv[1]))
+keys = [f["key"] for f in d["fields"]]
+w = csv.writer(open(sys.argv[2], "w", newline=""))
+w.writerow(["username", "email", "groups"] + keys)
+for p in d["people"]:
+    w.writerow([p["username"], p["username"] + "@example.com", ";".join(p["teams"])] + [p["fields"].get(k, "") for k in keys])
+m = {"username": "username", "email": "email", "groups": "groups"}
+m.update({"field." + k: k for k in keys})
+print(json.dumps(m))' "$people_file" "$csv")"
+report "people" "$(curl -sS -m 60 -X POST "$API/participants/import" \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "project_id=$PROJECT" -F "file=@$csv;type=text/csv" --form-string "mapping=$mapping")" || failed=1
+rm -f "$csv"
+
+for example in expense-approval supplier-check leave-request; do
   echo
   echo "$example"
 
@@ -124,6 +157,10 @@ Imported. Start the first one with:
 
 An amount of 2400 needs a director, 500 a manager, and 40 is approved without
 anyone being asked. docs/data-flow.md traces all three.
+
+The leave request routes its HR approval by People fields: one HR team
+for every office. docs/people-routing.md walks through who each request
+goes to, and how to ask before the run gets there.
 
 The supplier check calls https://api.example.com, which does not exist, so its
 service task will fail and raise an incident — that is the intended lesson.

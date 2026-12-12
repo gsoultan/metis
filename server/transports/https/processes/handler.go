@@ -31,6 +31,14 @@ func RegisterHandlers(m *http.ServeMux, eps process.Endpoints, options []httptra
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("GET /api/v1/instances/{id}/steps/{step}/candidates", httptransport.NewServer(
+		eps.GetInstanceStepCandidates,
+		func(_ context.Context, r *http.Request) (any, error) {
+			return process.GetInstanceStepCandidatesRequest{ID: r.PathValue("id"), Step: r.PathValue("step")}, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("GET /api/v1/instances/{id}/path", httptransport.NewServer(
 		eps.GetExecutionPath,
 		decodeGetExecutionPathRequest,

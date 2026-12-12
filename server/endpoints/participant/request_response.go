@@ -221,11 +221,17 @@ type SetParticipantGroupsRequest struct {
 	ProjectID string    `json:"-"`
 	ID        string    `json:"-"`
 	Groups    *[]string `json:"groups"`
+	// Work says what becomes of the open tasks the person holds through a
+	// team they are taken out of. Left out, they keep them.
+	Work entities.HeldWork `json:"work,omitzero"`
 }
 
 type SetParticipantGroupsResponse struct {
 	entities.GroupsChange
-	Err error `json:"err,omitzero"`
+	// TeamWork is what was done with the tasks held through a team left,
+	// when Work asked for something.
+	TeamWork *entities.TeamWorkResult `json:"team_work,omitzero"`
+	Err      error                    `json:"err,omitzero"`
 }
 
 func (r SetParticipantGroupsResponse) Failed() error { return r.Err }
@@ -267,3 +273,34 @@ type RemoveParticipantDeviceResponse struct {
 }
 
 func (r RemoveParticipantDeviceResponse) Failed() error { return r.Err }
+
+// SetParticipantAwayRequest sets, or with away null clears, when a person is
+// away.
+type SetParticipantAwayRequest struct {
+	ProjectID string         `json:"-"`
+	ID        string         `json:"-"`
+	Away      *entities.Away `json:"away"`
+}
+
+type SetParticipantAwayResponse struct {
+	Err error `json:"err,omitzero"`
+}
+
+func (r SetParticipantAwayResponse) Failed() error { return r.Err }
+
+// ParticipantChainRequest asks for the people above or below one person by a
+// person field such as reports_to.
+type ParticipantChainRequest struct {
+	ProjectID string `json:"-"`
+	ID        string `json:"-"`
+	Field     string `json:"-"`
+	// Depth is for reports: how many levels down, 0 for every one.
+	Depth string `json:"-"`
+}
+
+type ParticipantChainResponse struct {
+	entities.PeopleChain
+	Err error `json:"err,omitzero"`
+}
+
+func (r ParticipantChainResponse) Failed() error { return r.Err }

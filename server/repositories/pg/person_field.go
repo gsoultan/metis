@@ -79,6 +79,11 @@ func (r *personFieldRepository) Save(ctx context.Context, field entities.PersonF
 	ins.SetKind(field.Kind)
 	ins.SetOptions(options)
 	ins.SetPosition(int64(field.Position))
+	visibility, err := json.Marshal(field.Visibility)
+	if err != nil {
+		return entities.PersonField{}, fmt.Errorf("could not encode who may read %q: %w", field.Key, err)
+	}
+	ins.SetVisibility(visibility)
 	ins.OnConflictProjectIDKey()
 	row, err := ins.Insert(ctx, ex)
 	if err != nil {
@@ -134,6 +139,11 @@ func personFieldFrom(row personfield.Row) (entities.PersonField, error) {
 	if len(row.Options) > 0 {
 		if err := json.Unmarshal(row.Options, &field.Options); err != nil {
 			return entities.PersonField{}, fmt.Errorf("could not decode the options of %q: %w", row.Key, err)
+		}
+	}
+	if len(row.Visibility) > 0 {
+		if err := json.Unmarshal(row.Visibility, &field.Visibility); err != nil {
+			return entities.PersonField{}, fmt.Errorf("could not decode who may read %q: %w", row.Key, err)
 		}
 	}
 	return field, nil

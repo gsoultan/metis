@@ -22,18 +22,19 @@ var (
 // Row is what a full read returns: the model struct with relations
 // replaced by their scalar foreign keys and *T rewritten to Null[T].
 type Row struct {
-	ID        [16]byte
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	ProjectID [16]byte
-	Key       string
-	Label     string
-	Kind      string
-	Options   runtime.JSON
-	Position  int64
+	ID         [16]byte
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	ProjectID  [16]byte
+	Key        string
+	Label      string
+	Kind       string
+	Options    runtime.JSON
+	Position   int64
+	Visibility runtime.JSON
 }
 
-const nCols = 9
+const nCols = 10
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -266,15 +267,16 @@ func ord(dir uint32, c uint8) Sort { return Sort(runtime.MakeOrder(dir, uint32(c
 // Typed column handles. The type of the handle is what makes
 // Age.Like(...) fail to compile.
 var (
-	ID        = UUIDCol{0}
-	CreatedAt = TimeCol{1}
-	UpdatedAt = TimeCol{2}
-	ProjectID = UUIDCol{3}
-	Key       = TextCol{4}
-	Label     = TextCol{5}
-	Kind      = TextCol{6}
-	Options   = JSONCol{7}
-	Position  = Int64Col{8}
+	ID         = UUIDCol{0}
+	CreatedAt  = TimeCol{1}
+	UpdatedAt  = TimeCol{2}
+	ProjectID  = UUIDCol{3}
+	Key        = TextCol{4}
+	Label      = TextCol{5}
+	Kind       = TextCol{6}
+	Options    = JSONCol{7}
+	Position   = Int64Col{8}
+	Visibility = JSONCol{9}
 )
 
 // UUIDCol addresses a uuid column.
@@ -516,7 +518,7 @@ func (q *Query) leaf(p Pred) {
 		switch p.col {
 		case 0, 3:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 4, 5, 6, 7:
+		case 4, 5, 6, 7, 9:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
 		case 8:
 			ok = runtime.Stash(q.anyI64[:], &q.nai64, p.anyI64)
@@ -529,7 +531,7 @@ func (q *Query) leaf(p Pred) {
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
 		case 4, 5, 6:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
-		case 7:
+		case 7, 9:
 			ok = runtime.Stash(q.jsns[:], &q.njs, p.jsn)
 		case 8:
 			ok = runtime.Stash(q.nums[:], &q.nn, p.num)
@@ -543,84 +545,90 @@ func (q *Query) leaf(p Pred) {
 }
 
 // Chained predicate sugar. Identical to Where(Col.Op(v)).
-func (q Query) IDEq(v [16]byte) Query                   { return q.Where(ID.Eq(v)) }
-func (q Query) IDNotEq(v [16]byte) Query                { return q.Where(ID.NotEq(v)) }
-func (q Query) IDIn(v ...[16]byte) Query                { return q.Where(ID.In(v...)) }
-func (q Query) IDNotIn(v ...[16]byte) Query             { return q.Where(ID.NotIn(v...)) }
-func (q Query) CreatedAtEq(v time.Time) Query           { return q.Where(CreatedAt.Eq(v)) }
-func (q Query) CreatedAtNotEq(v time.Time) Query        { return q.Where(CreatedAt.NotEq(v)) }
-func (q Query) CreatedAtGt(v time.Time) Query           { return q.Where(CreatedAt.Gt(v)) }
-func (q Query) CreatedAtGte(v time.Time) Query          { return q.Where(CreatedAt.Gte(v)) }
-func (q Query) CreatedAtLt(v time.Time) Query           { return q.Where(CreatedAt.Lt(v)) }
-func (q Query) CreatedAtLte(v time.Time) Query          { return q.Where(CreatedAt.Lte(v)) }
-func (q Query) UpdatedAtEq(v time.Time) Query           { return q.Where(UpdatedAt.Eq(v)) }
-func (q Query) UpdatedAtNotEq(v time.Time) Query        { return q.Where(UpdatedAt.NotEq(v)) }
-func (q Query) UpdatedAtGt(v time.Time) Query           { return q.Where(UpdatedAt.Gt(v)) }
-func (q Query) UpdatedAtGte(v time.Time) Query          { return q.Where(UpdatedAt.Gte(v)) }
-func (q Query) UpdatedAtLt(v time.Time) Query           { return q.Where(UpdatedAt.Lt(v)) }
-func (q Query) UpdatedAtLte(v time.Time) Query          { return q.Where(UpdatedAt.Lte(v)) }
-func (q Query) ProjectIDEq(v [16]byte) Query            { return q.Where(ProjectID.Eq(v)) }
-func (q Query) ProjectIDNotEq(v [16]byte) Query         { return q.Where(ProjectID.NotEq(v)) }
-func (q Query) ProjectIDIn(v ...[16]byte) Query         { return q.Where(ProjectID.In(v...)) }
-func (q Query) ProjectIDNotIn(v ...[16]byte) Query      { return q.Where(ProjectID.NotIn(v...)) }
-func (q Query) KeyEq(v string) Query                    { return q.Where(Key.Eq(v)) }
-func (q Query) KeyNotEq(v string) Query                 { return q.Where(Key.NotEq(v)) }
-func (q Query) KeyGt(v string) Query                    { return q.Where(Key.Gt(v)) }
-func (q Query) KeyGte(v string) Query                   { return q.Where(Key.Gte(v)) }
-func (q Query) KeyLt(v string) Query                    { return q.Where(Key.Lt(v)) }
-func (q Query) KeyLte(v string) Query                   { return q.Where(Key.Lte(v)) }
-func (q Query) KeyEqLower(v string) Query               { return q.Where(Key.EqLower(v)) }
-func (q Query) KeyLike(v string) Query                  { return q.Where(Key.Like(v)) }
-func (q Query) KeyILike(v string) Query                 { return q.Where(Key.ILike(v)) }
-func (q Query) KeyIn(v ...string) Query                 { return q.Where(Key.In(v...)) }
-func (q Query) KeyNotIn(v ...string) Query              { return q.Where(Key.NotIn(v...)) }
-func (q Query) KeyHasPrefix(v string) Query             { return q.Where(Key.HasPrefix(v)) }
-func (q Query) KeyHasSuffix(v string) Query             { return q.Where(Key.HasSuffix(v)) }
-func (q Query) KeyContains(v string) Query              { return q.Where(Key.Contains(v)) }
-func (q Query) LabelEq(v string) Query                  { return q.Where(Label.Eq(v)) }
-func (q Query) LabelNotEq(v string) Query               { return q.Where(Label.NotEq(v)) }
-func (q Query) LabelGt(v string) Query                  { return q.Where(Label.Gt(v)) }
-func (q Query) LabelGte(v string) Query                 { return q.Where(Label.Gte(v)) }
-func (q Query) LabelLt(v string) Query                  { return q.Where(Label.Lt(v)) }
-func (q Query) LabelLte(v string) Query                 { return q.Where(Label.Lte(v)) }
-func (q Query) LabelEqLower(v string) Query             { return q.Where(Label.EqLower(v)) }
-func (q Query) LabelLike(v string) Query                { return q.Where(Label.Like(v)) }
-func (q Query) LabelILike(v string) Query               { return q.Where(Label.ILike(v)) }
-func (q Query) LabelIn(v ...string) Query               { return q.Where(Label.In(v...)) }
-func (q Query) LabelNotIn(v ...string) Query            { return q.Where(Label.NotIn(v...)) }
-func (q Query) LabelHasPrefix(v string) Query           { return q.Where(Label.HasPrefix(v)) }
-func (q Query) LabelHasSuffix(v string) Query           { return q.Where(Label.HasSuffix(v)) }
-func (q Query) LabelContains(v string) Query            { return q.Where(Label.Contains(v)) }
-func (q Query) KindEq(v string) Query                   { return q.Where(Kind.Eq(v)) }
-func (q Query) KindNotEq(v string) Query                { return q.Where(Kind.NotEq(v)) }
-func (q Query) KindGt(v string) Query                   { return q.Where(Kind.Gt(v)) }
-func (q Query) KindGte(v string) Query                  { return q.Where(Kind.Gte(v)) }
-func (q Query) KindLt(v string) Query                   { return q.Where(Kind.Lt(v)) }
-func (q Query) KindLte(v string) Query                  { return q.Where(Kind.Lte(v)) }
-func (q Query) KindEqLower(v string) Query              { return q.Where(Kind.EqLower(v)) }
-func (q Query) KindLike(v string) Query                 { return q.Where(Kind.Like(v)) }
-func (q Query) KindILike(v string) Query                { return q.Where(Kind.ILike(v)) }
-func (q Query) KindIn(v ...string) Query                { return q.Where(Kind.In(v...)) }
-func (q Query) KindNotIn(v ...string) Query             { return q.Where(Kind.NotIn(v...)) }
-func (q Query) KindHasPrefix(v string) Query            { return q.Where(Kind.HasPrefix(v)) }
-func (q Query) KindHasSuffix(v string) Query            { return q.Where(Kind.HasSuffix(v)) }
-func (q Query) KindContains(v string) Query             { return q.Where(Kind.Contains(v)) }
-func (q Query) OptionsContains(v runtime.JSON) Query    { return q.Where(Options.Contains(v)) }
-func (q Query) OptionsContainedBy(v runtime.JSON) Query { return q.Where(Options.ContainedBy(v)) }
-func (q Query) OptionsHasAnyKey(v ...string) Query      { return q.Where(Options.HasAnyKey(v...)) }
-func (q Query) OptionsHasAllKeys(v ...string) Query     { return q.Where(Options.HasAllKeys(v...)) }
-func (q Query) OptionsTextLikeAny(v ...string) Query    { return q.Where(Options.TextLikeAny(v...)) }
-func (q Query) OptionsIsEmpty() Query                   { return q.Where(Options.IsEmpty()) }
-func (q Query) PositionEq(v int64) Query                { return q.Where(Position.Eq(v)) }
-func (q Query) PositionNotEq(v int64) Query             { return q.Where(Position.NotEq(v)) }
-func (q Query) PositionGt(v int64) Query                { return q.Where(Position.Gt(v)) }
-func (q Query) PositionGte(v int64) Query               { return q.Where(Position.Gte(v)) }
-func (q Query) PositionLt(v int64) Query                { return q.Where(Position.Lt(v)) }
-func (q Query) PositionLte(v int64) Query               { return q.Where(Position.Lte(v)) }
-func (q Query) PositionIn(v ...int64) Query             { return q.Where(Position.In(v...)) }
-func (q Query) PositionNotIn(v ...int64) Query          { return q.Where(Position.NotIn(v...)) }
+func (q Query) IDEq(v [16]byte) Query                      { return q.Where(ID.Eq(v)) }
+func (q Query) IDNotEq(v [16]byte) Query                   { return q.Where(ID.NotEq(v)) }
+func (q Query) IDIn(v ...[16]byte) Query                   { return q.Where(ID.In(v...)) }
+func (q Query) IDNotIn(v ...[16]byte) Query                { return q.Where(ID.NotIn(v...)) }
+func (q Query) CreatedAtEq(v time.Time) Query              { return q.Where(CreatedAt.Eq(v)) }
+func (q Query) CreatedAtNotEq(v time.Time) Query           { return q.Where(CreatedAt.NotEq(v)) }
+func (q Query) CreatedAtGt(v time.Time) Query              { return q.Where(CreatedAt.Gt(v)) }
+func (q Query) CreatedAtGte(v time.Time) Query             { return q.Where(CreatedAt.Gte(v)) }
+func (q Query) CreatedAtLt(v time.Time) Query              { return q.Where(CreatedAt.Lt(v)) }
+func (q Query) CreatedAtLte(v time.Time) Query             { return q.Where(CreatedAt.Lte(v)) }
+func (q Query) UpdatedAtEq(v time.Time) Query              { return q.Where(UpdatedAt.Eq(v)) }
+func (q Query) UpdatedAtNotEq(v time.Time) Query           { return q.Where(UpdatedAt.NotEq(v)) }
+func (q Query) UpdatedAtGt(v time.Time) Query              { return q.Where(UpdatedAt.Gt(v)) }
+func (q Query) UpdatedAtGte(v time.Time) Query             { return q.Where(UpdatedAt.Gte(v)) }
+func (q Query) UpdatedAtLt(v time.Time) Query              { return q.Where(UpdatedAt.Lt(v)) }
+func (q Query) UpdatedAtLte(v time.Time) Query             { return q.Where(UpdatedAt.Lte(v)) }
+func (q Query) ProjectIDEq(v [16]byte) Query               { return q.Where(ProjectID.Eq(v)) }
+func (q Query) ProjectIDNotEq(v [16]byte) Query            { return q.Where(ProjectID.NotEq(v)) }
+func (q Query) ProjectIDIn(v ...[16]byte) Query            { return q.Where(ProjectID.In(v...)) }
+func (q Query) ProjectIDNotIn(v ...[16]byte) Query         { return q.Where(ProjectID.NotIn(v...)) }
+func (q Query) KeyEq(v string) Query                       { return q.Where(Key.Eq(v)) }
+func (q Query) KeyNotEq(v string) Query                    { return q.Where(Key.NotEq(v)) }
+func (q Query) KeyGt(v string) Query                       { return q.Where(Key.Gt(v)) }
+func (q Query) KeyGte(v string) Query                      { return q.Where(Key.Gte(v)) }
+func (q Query) KeyLt(v string) Query                       { return q.Where(Key.Lt(v)) }
+func (q Query) KeyLte(v string) Query                      { return q.Where(Key.Lte(v)) }
+func (q Query) KeyEqLower(v string) Query                  { return q.Where(Key.EqLower(v)) }
+func (q Query) KeyLike(v string) Query                     { return q.Where(Key.Like(v)) }
+func (q Query) KeyILike(v string) Query                    { return q.Where(Key.ILike(v)) }
+func (q Query) KeyIn(v ...string) Query                    { return q.Where(Key.In(v...)) }
+func (q Query) KeyNotIn(v ...string) Query                 { return q.Where(Key.NotIn(v...)) }
+func (q Query) KeyHasPrefix(v string) Query                { return q.Where(Key.HasPrefix(v)) }
+func (q Query) KeyHasSuffix(v string) Query                { return q.Where(Key.HasSuffix(v)) }
+func (q Query) KeyContains(v string) Query                 { return q.Where(Key.Contains(v)) }
+func (q Query) LabelEq(v string) Query                     { return q.Where(Label.Eq(v)) }
+func (q Query) LabelNotEq(v string) Query                  { return q.Where(Label.NotEq(v)) }
+func (q Query) LabelGt(v string) Query                     { return q.Where(Label.Gt(v)) }
+func (q Query) LabelGte(v string) Query                    { return q.Where(Label.Gte(v)) }
+func (q Query) LabelLt(v string) Query                     { return q.Where(Label.Lt(v)) }
+func (q Query) LabelLte(v string) Query                    { return q.Where(Label.Lte(v)) }
+func (q Query) LabelEqLower(v string) Query                { return q.Where(Label.EqLower(v)) }
+func (q Query) LabelLike(v string) Query                   { return q.Where(Label.Like(v)) }
+func (q Query) LabelILike(v string) Query                  { return q.Where(Label.ILike(v)) }
+func (q Query) LabelIn(v ...string) Query                  { return q.Where(Label.In(v...)) }
+func (q Query) LabelNotIn(v ...string) Query               { return q.Where(Label.NotIn(v...)) }
+func (q Query) LabelHasPrefix(v string) Query              { return q.Where(Label.HasPrefix(v)) }
+func (q Query) LabelHasSuffix(v string) Query              { return q.Where(Label.HasSuffix(v)) }
+func (q Query) LabelContains(v string) Query               { return q.Where(Label.Contains(v)) }
+func (q Query) KindEq(v string) Query                      { return q.Where(Kind.Eq(v)) }
+func (q Query) KindNotEq(v string) Query                   { return q.Where(Kind.NotEq(v)) }
+func (q Query) KindGt(v string) Query                      { return q.Where(Kind.Gt(v)) }
+func (q Query) KindGte(v string) Query                     { return q.Where(Kind.Gte(v)) }
+func (q Query) KindLt(v string) Query                      { return q.Where(Kind.Lt(v)) }
+func (q Query) KindLte(v string) Query                     { return q.Where(Kind.Lte(v)) }
+func (q Query) KindEqLower(v string) Query                 { return q.Where(Kind.EqLower(v)) }
+func (q Query) KindLike(v string) Query                    { return q.Where(Kind.Like(v)) }
+func (q Query) KindILike(v string) Query                   { return q.Where(Kind.ILike(v)) }
+func (q Query) KindIn(v ...string) Query                   { return q.Where(Kind.In(v...)) }
+func (q Query) KindNotIn(v ...string) Query                { return q.Where(Kind.NotIn(v...)) }
+func (q Query) KindHasPrefix(v string) Query               { return q.Where(Kind.HasPrefix(v)) }
+func (q Query) KindHasSuffix(v string) Query               { return q.Where(Kind.HasSuffix(v)) }
+func (q Query) KindContains(v string) Query                { return q.Where(Kind.Contains(v)) }
+func (q Query) OptionsContains(v runtime.JSON) Query       { return q.Where(Options.Contains(v)) }
+func (q Query) OptionsContainedBy(v runtime.JSON) Query    { return q.Where(Options.ContainedBy(v)) }
+func (q Query) OptionsHasAnyKey(v ...string) Query         { return q.Where(Options.HasAnyKey(v...)) }
+func (q Query) OptionsHasAllKeys(v ...string) Query        { return q.Where(Options.HasAllKeys(v...)) }
+func (q Query) OptionsTextLikeAny(v ...string) Query       { return q.Where(Options.TextLikeAny(v...)) }
+func (q Query) OptionsIsEmpty() Query                      { return q.Where(Options.IsEmpty()) }
+func (q Query) PositionEq(v int64) Query                   { return q.Where(Position.Eq(v)) }
+func (q Query) PositionNotEq(v int64) Query                { return q.Where(Position.NotEq(v)) }
+func (q Query) PositionGt(v int64) Query                   { return q.Where(Position.Gt(v)) }
+func (q Query) PositionGte(v int64) Query                  { return q.Where(Position.Gte(v)) }
+func (q Query) PositionLt(v int64) Query                   { return q.Where(Position.Lt(v)) }
+func (q Query) PositionLte(v int64) Query                  { return q.Where(Position.Lte(v)) }
+func (q Query) PositionIn(v ...int64) Query                { return q.Where(Position.In(v...)) }
+func (q Query) PositionNotIn(v ...int64) Query             { return q.Where(Position.NotIn(v...)) }
+func (q Query) VisibilityContains(v runtime.JSON) Query    { return q.Where(Visibility.Contains(v)) }
+func (q Query) VisibilityContainedBy(v runtime.JSON) Query { return q.Where(Visibility.ContainedBy(v)) }
+func (q Query) VisibilityHasAnyKey(v ...string) Query      { return q.Where(Visibility.HasAnyKey(v...)) }
+func (q Query) VisibilityHasAllKeys(v ...string) Query     { return q.Where(Visibility.HasAllKeys(v...)) }
+func (q Query) VisibilityTextLikeAny(v ...string) Query    { return q.Where(Visibility.TextLikeAny(v...)) }
+func (q Query) VisibilityIsEmpty() Query                   { return q.Where(Visibility.IsEmpty()) }
 
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "key", "label", "kind", "options", "position" FROM "person_fields"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "key", "label", "kind", "options", "position", "visibility" FROM "person_fields"`
 const countPrefix = `SELECT count(*) FROM "person_fields"`
 const existsPrefix = `SELECT 1 FROM "person_fields"`
 const existsSuffix = ` LIMIT 1`
@@ -664,6 +672,7 @@ var orderTable = [nCols][4]string{
 	{"\"kind\"", "\"kind\" DESC", "\"kind\" ASC NULLS FIRST", "\"kind\" DESC NULLS LAST"},
 	{"\"options\"", "\"options\" DESC", "\"options\" ASC NULLS FIRST", "\"options\" DESC NULLS LAST"},
 	{"\"position\"", "\"position\" DESC", "\"position\" ASC NULLS FIRST", "\"position\" DESC NULLS LAST"},
+	{"\"visibility\"", "\"visibility\" DESC", "\"visibility\" ASC NULLS FIRST", "\"visibility\" DESC NULLS LAST"},
 }
 
 // identTable is each column's bare quoted name, for the left side of a
@@ -678,6 +687,7 @@ var identTable = [nCols]string{
 	"\"kind\"",
 	"\"options\"",
 	"\"position\"",
+	"\"visibility\"",
 }
 
 var lowering = runtime.Lowering{
@@ -700,7 +710,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [9][34]runtime.Frag{
+var fragTable = [10][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -795,6 +805,14 @@ var fragTable = [9][34]runtime.Frag{
 		runtime.OpIn:    {A: "\"position\" = ANY($", B: ")"},
 		runtime.OpNotIn: {A: "\"position\" <> ALL($", B: ")"},
 	},
+	{ // visibility
+		runtime.OpJSONContains:    {A: "\"visibility\" @> $"},
+		runtime.OpJSONContainedBy: {A: "\"visibility\" <@ $"},
+		runtime.OpHasAnyKey:       {A: "\"visibility\" ?| $"},
+		runtime.OpHasAllKeys:      {A: "\"visibility\" ?& $"},
+		runtime.OpJSONTextLikeAny: {A: "COALESCE(\"visibility\"::text, '') LIKE ANY($", B: ")"},
+		runtime.OpJSONIsEmpty:     {A: "COALESCE(\"visibility\"::text, '') IN ('', 'null', '[]', '{}')"},
+	},
 }
 
 func fragOf(op, col uint32) runtime.Frag {
@@ -876,7 +894,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"key\", \"label\", \"kind\", \"options\", \"position\" FROM \"person_fields\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"key\", \"label\", \"kind\", \"options\", \"position\", \"visibility\" FROM \"person_fields\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1057,6 +1075,7 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("position", "int8", 8, rv[8])
 	}
 	r.Position = runtime.Int8(rv[8])
+	r.Visibility = runtime.JSON(runtime.JSONB(rv[9], sl))
 	return nil
 }
 
@@ -1111,7 +1130,7 @@ func (q Query) bindPreds(b *binder) []any {
 			switch t.Col() {
 			case 0, 3:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 4, 5, 6, 7:
+			case 4, 5, 6, 7, 9:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
 			case 8:
 				v = runtime.Bind(v, b.anyI64[:], q.anyI64[:], &nai64)
@@ -1125,7 +1144,7 @@ func (q Query) bindPreds(b *binder) []any {
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
 		case 4, 5, 6:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
-		case 7:
+		case 7, 9:
 			v = runtime.Bind(v, b.jsns[:], q.jsns[:], &njs)
 		case 8:
 			v = runtime.Bind(v, b.nums[:], q.nums[:], &nn)
@@ -1336,7 +1355,7 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "person_fields" ("id", "created_at", "updated_at", "project_id", "key", "label", "kind", "options", "position") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING "id", "created_at", "updated_at", "project_id", "key", "label", "kind", "options", "position"`
+const insertSQL = `INSERT INTO "person_fields" ("id", "created_at", "updated_at", "project_id", "key", "label", "kind", "options", "position", "visibility") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING "id", "created_at", "updated_at", "project_id", "key", "label", "kind", "options", "position", "visibility"`
 
 const updatePrefix = `UPDATE "person_fields" SET `
 const deletePrefix = `DELETE FROM "person_fields"`
@@ -1344,16 +1363,17 @@ const deletePrefix = `DELETE FROM "person_fields"`
 // Dirty bits. One per updatable column; the set of them is an UPDATE's
 // identity, exactly as a token stream is a SELECT's.
 const (
-	dUpdatedAt uint64 = 1 << 0
-	dProjectID uint64 = 1 << 1
-	dKey       uint64 = 1 << 2
-	dLabel     uint64 = 1 << 3
-	dKind      uint64 = 1 << 4
-	dOptions   uint64 = 1 << 5
-	dPosition  uint64 = 1 << 6
+	dUpdatedAt  uint64 = 1 << 0
+	dProjectID  uint64 = 1 << 1
+	dKey        uint64 = 1 << 2
+	dLabel      uint64 = 1 << 3
+	dKind       uint64 = 1 << 4
+	dOptions    uint64 = 1 << 5
+	dPosition   uint64 = 1 << 6
+	dVisibility uint64 = 1 << 7
 )
 
-const nUpdatable = 7
+const nUpdatable = 8
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
@@ -1364,6 +1384,7 @@ var setFrags = [nUpdatable]runtime.Frag{
 	{A: "\"kind\" = $", B: ""},       // kind
 	{A: "\"options\" = $", B: ""},    // options
 	{A: "\"position\" = $", B: ""},   // position
+	{A: "\"visibility\" = $", B: ""}, // visibility
 }
 
 // exprFrags is the SERVER-side assignment each column may take instead
@@ -1377,6 +1398,7 @@ var exprFrags = [nUpdatable]runtime.Frag{
 	{},                                   // kind has no server-side form
 	{},                                   // options has no server-side form
 	{A: "\"position\" = \"position\" + 1", B: ""}, // position = its own value plus one
+	{}, // visibility has no server-side form
 }
 
 // addFrags adds a bound amount to a counter's own value. A column set
@@ -1392,6 +1414,7 @@ var addFrags = [nUpdatable]runtime.Frag{
 	{}, // kind cannot be added to
 	{}, // options cannot be added to
 	{A: "\"position\" = \"position\" + $", B: ""}, // position = its own value plus an amount
+	{}, // visibility cannot be added to
 }
 
 // pkFrags addresses one row.
@@ -1403,18 +1426,19 @@ var pkFrags = [1]runtime.Frag{
 // assigned, so every other column takes its database default — which is
 // the only way a DEFAULT gen_random_uuid() can ever fire.
 const (
-	iID        uint64 = 1 << 0
-	iCreatedAt uint64 = 1 << 1
-	iUpdatedAt uint64 = 1 << 2
-	iProjectID uint64 = 1 << 3
-	iKey       uint64 = 1 << 4
-	iLabel     uint64 = 1 << 5
-	iKind      uint64 = 1 << 6
-	iOptions   uint64 = 1 << 7
-	iPosition  uint64 = 1 << 8
+	iID         uint64 = 1 << 0
+	iCreatedAt  uint64 = 1 << 1
+	iUpdatedAt  uint64 = 1 << 2
+	iProjectID  uint64 = 1 << 3
+	iKey        uint64 = 1 << 4
+	iLabel      uint64 = 1 << 5
+	iKind       uint64 = 1 << 6
+	iOptions    uint64 = 1 << 7
+	iPosition   uint64 = 1 << 8
+	iVisibility uint64 = 1 << 9
 )
 
-const nInsertable = 9
+const nInsertable = 10
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1427,6 +1451,7 @@ var insCols = [nInsertable]string{
 	"\"kind\"",
 	"\"options\"",
 	"\"position\"",
+	"\"visibility\"",
 }
 
 // insParts and insPlaceholder come from the back end at build time; the
@@ -1435,7 +1460,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"person_fields\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"key\", \"label\", \"kind\", \"options\", \"position\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"key\", \"label\", \"kind\", \"options\", \"position\", \"visibility\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1454,7 +1479,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"key\", \"label\", \"kind\", \"options\", \"position\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"key\", \"label\", \"kind\", \"options\", \"position\", \"visibility\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1572,6 +1597,12 @@ func (m *Mut) AddPosition(n int64) {
 	m.expr |= dPosition
 }
 
+func (m *Mut) SetVisibility(v runtime.JSON) {
+	m.row.Visibility = v
+	m.dirty |= dVisibility
+	m.expr &^= dVisibility
+}
+
 // Ins stages a new row, with a setter for every insertable column. A column
 // left unset is absent from the statement, so the database default applies;
 // a zero value that was set is written.
@@ -1621,6 +1652,8 @@ func (n *Ins) insertArgs(args []any) []any {
 			args = append(args, n.row.Options.OrNull())
 		case 8:
 			args = append(args, n.row.Position)
+		case 9:
+			args = append(args, n.row.Visibility.OrNull())
 		}
 	}
 	return args
@@ -1681,6 +1714,11 @@ func (n *Ins) AddPositionOnConflict(v int64) {
 	n.add |= iPosition
 }
 
+func (n *Ins) SetVisibility(v runtime.JSON) {
+	n.row.Visibility = v
+	n.set |= iVisibility
+}
+
 // The conflict encoding: 0 none, 1 DO NOTHING on any unique index,
 // 2+2*i target i DO UPDATE, 3+2*i target i DO NOTHING.
 const conflictAny = 1
@@ -1717,7 +1755,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 7)
+	set := make([]string, 0, 8)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -1730,13 +1768,13 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [2][]uint8{
-	{2, 3, 4, 5, 6, 7, 8},
-	{2, 5, 6, 7, 8},
+	{2, 3, 4, 5, 6, 7, 8, 9},
+	{2, 5, 6, 7, 8, 9},
 }
 
 var assignNames = [2][]string{
-	{"updated_at", "project_id", "key", "label", "kind", "options", "position"},
-	{"updated_at", "label", "kind", "options", "position"},
+	{"updated_at", "project_id", "key", "label", "kind", "options", "position", "visibility"},
+	{"updated_at", "label", "kind", "options", "position", "visibility"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -1802,6 +1840,7 @@ var assignFor = map[string]string{
 	"kind":       "\"kind\" = EXCLUDED.\"kind\"",
 	"options":    "\"options\" = EXCLUDED.\"options\"",
 	"position":   "\"position\" = EXCLUDED.\"position\"",
+	"visibility": "\"visibility\" = EXCLUDED.\"visibility\"",
 }
 
 func assignExcluded(c string) string { return assignFor[c] }
@@ -1889,7 +1928,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x1ff}
+		n := Ins{row: *r, set: 0x3ff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -1902,7 +1941,7 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 9)
+	args := make([]any, 0, 10)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -1912,6 +1951,7 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 	args = append(args, r.Kind)
 	args = append(args, r.Options.OrNull())
 	args = append(args, r.Position)
+	args = append(args, r.Visibility.OrNull())
 	rows, err := ex.Query(ctx, insertSQL, args)
 	if err != nil {
 		return err
@@ -1947,13 +1987,14 @@ var copyCols = []string{
 	"kind",
 	"options",
 	"position",
+	"visibility",
 }
 
 // rowSource walks a []Row for CopyFrom without copying any of it.
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [9]any
+	buf  [10]any
 }
 
 func (s *rowSource) Next() bool {
@@ -1974,6 +2015,7 @@ func (s *rowSource) Values() []any {
 	s.buf[6] = &r.Kind
 	s.buf[7] = &r.Options
 	s.buf[8] = &r.Position
+	s.buf[9] = &r.Visibility
 	return s.buf[:]
 }
 
@@ -1994,7 +2036,7 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0, 0)
-	args := make([]any, 0, 9)
+	args := make([]any, 0, 10)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -2004,6 +2046,7 @@ func InsertOp(r Row) runtime.BatchOp {
 	args = append(args, r.Kind)
 	args = append(args, r.Options.OrNull())
 	args = append(args, r.Position)
+	args = append(args, r.Visibility.OrNull())
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
 }
 
@@ -2257,6 +2300,8 @@ func (m Mut) updateArgs(args []any) []any {
 			args = append(args, m.row.Options.OrNull())
 		case 6:
 			args = append(args, m.row.Position)
+		case 7:
+			args = append(args, m.row.Visibility.OrNull())
 		}
 	}
 	return args
