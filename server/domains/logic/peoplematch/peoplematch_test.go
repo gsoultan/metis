@@ -94,6 +94,40 @@ func TestTheStartersManager(t *testing.T) {
 	}
 }
 
+func TestUpTheChain(t *testing.T) {
+	managers := map[string]string{"agus": "tono", "tono": "rina", "rina": "agus"}
+	facts := Facts{
+		Starter: map[string]string{"username": "budi", "reports_to": "agus"},
+		Person: func(username string) (map[string]string, bool) {
+			return map[string]string{"reports_to": managers[username]}, true
+		},
+	}
+	up := func(levels int) Plan {
+		return Resolve([]entities.MatchCondition{{Field: "username", Op: entities.MatchSameAsStarter, StarterField: "reports_to", Levels: levels}}, testFields, facts)
+	}
+	if plan := up(2); plan.Username != "tono" {
+		t.Errorf("two up is %+v; want tono", plan)
+	}
+	if plan := up(3); plan.Username != "rina" {
+		t.Errorf("three up is %+v; want rina", plan)
+	}
+	if plan := up(4); plan.Nobody == "" {
+		t.Errorf("a chain that comes back to agus found %q", plan.Username)
+	}
+	for name, c := range map[string]entities.MatchCondition{
+		"levels on a fixed value":    {Field: "grade", Op: entities.MatchIs, Value: "Manager", Levels: 2},
+		"too many levels":            {Field: "username", Op: entities.MatchSameAsStarter, StarterField: "reports_to", Levels: MaxLevels + 1},
+		"levels on a field of words": {Field: "department", Op: entities.MatchSameAsStarter, Levels: 2},
+	} {
+		if err := Validate(where(c), testFields); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := Validate(where(entities.MatchCondition{Field: "username", Op: entities.MatchSameAsStarter, StarterField: "reports_to", Levels: 2}), testFields); err != nil {
+		t.Errorf("two up: %v", err)
+	}
+}
+
 func TestExactValuesNarrowTheLookup(t *testing.T) {
 	rule := where(
 		entities.MatchCondition{Field: "grade", Op: entities.MatchIs, Value: "head"},

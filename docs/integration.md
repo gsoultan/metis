@@ -2217,6 +2217,19 @@ active in the project whose fields satisfy every condition:
 `field` may be `username`: `{"field": "username", "op": "same_as_starter",
 "starter_field": "reports_to"}` is the starter's manager. Text compares
 ignoring case.
+Add `"levels": 2` to go further up the same field: the starter's manager's
+manager (at most 10). A chain that ends early, or comes back on itself,
+finds nobody, and the timeline says where it stopped.
+
+**Who is above and below somebody.**
+`GET /api/v1/participants/{id}/managers?project_id=…&field=reports_to` lists
+their manager, their manager's manager and so on up to the top.
+`GET /api/v1/participants/{id}/reports?project_id=…&field=reports_to&depth=1`
+lists their direct reports, and `depth=all` (or a number) goes further down.
+Each person comes with `level`, 1 being nearest. `field` defaults to
+`reports_to` and must be a field of the kind `person`. A chain that loops, or
+names somebody not in People, stops and says why in `ends`. A field whose
+values the caller may not read is refused with 403.
 
 | Option | Default |
 | :-- | :-- |

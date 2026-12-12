@@ -92,6 +92,9 @@ func TestRulesInOrderSurviveTheRoundTrip(t *testing.T) {
           <metis:rule>
             <metis:where field="location" op="from_variable" variable="hrLocation"/>
           </metis:rule>
+          <metis:rule name="Two up">
+            <metis:where field="username" op="same_as_starter" starterField="reports_to" levels="2"/>
+          </metis:rule>
         </metis:match>
       </extensionElements>
     </userTask>
@@ -112,6 +115,7 @@ func TestRulesInOrderSurviveTheRoundTrip(t *testing.T) {
 				Where: []entities.MatchCondition{{Field: "grade", Op: entities.MatchAtLeast, Value: "Director"}},
 			},
 			{Where: []entities.MatchCondition{{Field: "location", Op: entities.MatchFromVariable, Variable: "hrLocation"}}},
+			{Name: "Two up", Where: []entities.MatchCondition{{Field: "username", Op: entities.MatchSameAsStarter, StarterField: "reports_to", Levels: 2}}},
 		},
 	}
 

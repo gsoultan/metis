@@ -287,3 +287,20 @@ type SetParticipantAwayResponse struct {
 }
 
 func (r SetParticipantAwayResponse) Failed() error { return r.Err }
+
+// ParticipantChainRequest asks for the people above or below one person by a
+// person field such as reports_to.
+type ParticipantChainRequest struct {
+	ProjectID string `json:"-"`
+	ID        string `json:"-"`
+	Field     string `json:"-"`
+	// Depth is for reports: how many levels down, 0 for every one.
+	Depth string `json:"-"`
+}
+
+type ParticipantChainResponse struct {
+	entities.PeopleChain
+	Err error `json:"err,omitzero"`
+}
+
+func (r ParticipantChainResponse) Failed() error { return r.Err }

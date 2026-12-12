@@ -147,6 +147,9 @@ func allowedValues(c entities.MatchCondition, field entities.PersonField, kind, 
 		if value == "" {
 			return nil, "", fmt.Sprintf("the starter has no %s", key)
 		}
+		if c.Levels > 1 {
+			return upTheChain(label, key, value, c.Levels, facts, byKey)
+		}
 		return []string{value}, fmt.Sprintf("%s is the starter's %s (%s)", label, key, shown(byKey[key], value)), ""
 	case entities.MatchSameAsPerson:
 		username, isText := facts.Variables[c.Variable].(string)
@@ -328,4 +331,31 @@ func labelOf(field entities.PersonField, key string) string {
 		return field.Label
 	}
 	return key
+}
+
+// upTheChain follows a person field such as reports_to from first, the
+// starter's own value, up to levels in all: 2 is the starter's manager's
+// manager. A chain that ends early, or comes back on itself, finds nobody.
+func upTheChain(label, key, first string, levels int, facts Facts, byKey map[string]entities.PersonField) (allowed []string, described, nobody string) {
+	if facts.Person == nil {
+		return nil, "", fmt.Sprintf("the %s chain cannot be read", key)
+	}
+	seen := []string{strings.ToLower(first)}
+	value := first
+	for level := 2; level <= levels; level++ {
+		person, ok := facts.Person(value)
+		if !ok {
+			return nil, "", fmt.Sprintf("%s, %d up the starter's %s, is not an active person of this project", value, level-1, key)
+		}
+		next := person[key]
+		if next == "" {
+			return nil, "", fmt.Sprintf("the starter's %s chain ends at %s, %d up", key, value, level-1)
+		}
+		if slices.Contains(seen, strings.ToLower(next)) {
+			return nil, "", fmt.Sprintf("the starter's %s chain comes back to %s", key, next)
+		}
+		seen = append(seen, strings.ToLower(next))
+		value = next
+	}
+	return []string{value}, fmt.Sprintf("%s is the starter's %s, %d up (%s)", label, key, levels, shown(byKey[key], value)), ""
 }

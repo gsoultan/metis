@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -35,6 +37,8 @@ type Endpoints struct {
 	SetParticipantActive    endpoint.Endpoint
 	SetParticipantGroups    endpoint.Endpoint
 	SetParticipantAway      endpoint.Endpoint
+	ParticipantManagers     endpoint.Endpoint
+	ParticipantReports      endpoint.Endpoint
 	ListParticipantDevices  endpoint.Endpoint
 	DeviceCounts            endpoint.Endpoint
 	RemoveParticipantDevice endpoint.Endpoint
@@ -60,6 +64,8 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		SetParticipantActive:    MakeSetParticipantActiveEndpoint(s),
 		SetParticipantGroups:    MakeSetParticipantGroupsEndpoint(s),
 		SetParticipantAway:      MakeSetParticipantAwayEndpoint(s),
+		ParticipantManagers:     MakeParticipantChainEndpoint(s, false),
+		ParticipantReports:      MakeParticipantChainEndpoint(s, true),
 		ListParticipantDevices:  MakeListParticipantDevicesEndpoint(s),
 		DeviceCounts:            MakeDeviceCountsEndpoint(s),
 		RemoveParticipantDevice: MakeRemoveParticipantDeviceEndpoint(s),
@@ -424,5 +430,47 @@ func MakeSetParticipantAwayEndpoint(s services.ServiceFacade) endpoint.Endpoint 
 			return SetParticipantAwayResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
 		}
 		return SetParticipantAwayResponse{Err: s.SetWorkflowUserAway(ctx, projectID, id, req.Away)}, nil
+	}
+}
+
+// MakeParticipantChainEndpoint lists the people above one person (reports
+// false) or below them (reports true) by a person field such as reports_to.
+// A field whose values the caller may not read is refused: the chain would
+// show them.
+func MakeParticipantChainEndpoint(s services.ServiceFacade, reports bool) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(ParticipantChainRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected a ParticipantChainRequest, got %T", request)
+		}
+		projectID, err := uuid.Parse(req.ProjectID)
+		if err != nil {
+			return ParticipantChainResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier: %v", req.ProjectID, err)}, nil
+		}
+		id, err := uuid.Parse(req.ID)
+		if err != nil {
+			return ParticipantChainResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
+		}
+		field := strings.TrimSpace(req.Field)
+		if field == "" {
+			field = "reports_to"
+		}
+		if hidden, all := hiddenFields(ctx, s, projectID); all || slices.Contains(hidden, field) {
+			return ParticipantChainResponse{Err: apierr.Forbiddenf("you may not read the values of %s", field)}, nil
+		}
+		if !reports {
+			chain, err := s.ManagersOf(ctx, projectID, id, field)
+			return ParticipantChainResponse{PeopleChain: chain, Err: err}, nil
+		}
+		depth := 1
+		if raw := strings.TrimSpace(req.Depth); raw == "all" {
+			depth = 0
+		} else if raw != "" {
+			if depth, err = strconv.Atoi(raw); err != nil {
+				return ParticipantChainResponse{Err: apierr.Invalidf("depth is a number of levels, or all, not %q", raw)}, nil
+			}
+		}
+		chain, err := s.ReportsOf(ctx, projectID, id, field, depth)
+		return ParticipantChainResponse{PeopleChain: chain, Err: err}, nil
 	}
 }

@@ -49,6 +49,9 @@ var requestOps = []string{
 	entities.MatchAbove, entities.MatchBelow, entities.MatchBetween,
 }
 
+// MaxLevels is how far up a chain such as reports_to a condition may go.
+const MaxLevels = 10
+
 // Validate checks a match against the project's fields. It is what a deploy
 // asks, so a process naming a field the project does not have, or a grade
 // that is not one of the grades, is refused before any run reaches it.
@@ -168,8 +171,18 @@ func validateCondition(c entities.MatchCondition, byKey map[string]entities.Pers
 	if c.Field == entities.MatchUsername {
 		kind = entities.PersonFieldPerson
 	}
+	if c.Levels != 0 && (c.Op != entities.MatchSameAsStarter || c.Levels < 1 || c.Levels > MaxLevels) {
+		return fmt.Errorf("levels go up a chain such as reports_to with same_as_starter, from 1 to %d", MaxLevels)
+	}
 	switch c.Op {
 	case entities.MatchSameAsStarter:
+		key := c.StarterField
+		if key == "" {
+			key = c.Field
+		}
+		if c.Levels > 1 && byKey[key].Kind != entities.PersonFieldPerson {
+			return fmt.Errorf("levels go up a field that names a person, such as reports_to; %q does not", key)
+		}
 		if c.StarterField == "" || c.StarterField == c.Field {
 			return nil
 		}

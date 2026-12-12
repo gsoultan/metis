@@ -128,6 +128,10 @@ type MatchCondition struct {
 	Variable     string   `json:"variable,omitzero"`
 	// To is the upper end of between, with Value the lower.
 	To string `json:"to,omitzero"`
+	// Levels, with same_as_starter on a person field such as reports_to,
+	// follows that field up so many times: 2 is the starter's manager's
+	// manager. Zero and one are the starter's own value.
+	Levels int `json:"levels,omitzero"`
 }
 
 // RequestCondition is one test of the request a task is made for: a

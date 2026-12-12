@@ -165,6 +165,13 @@ up to date, by hand or with a scheduled sync that maps columns as
   they submitted. Set `starter_details` to `now` to read them as People has
   them when the task is made.
 
+### Higher up the chain
+
+`{"field": "username", "op": "same_as_starter", "starter_field": "reports_to",
+"levels": 2}` offers a step to the requester's manager's manager, for
+example for leave longer than 20 days. To see the chain itself, use
+`GET /api/v1/participants/{id}/managers` and `.../reports?depth=all`.
+
 ### Leave, and a task nobody takes
 
 - **Someone is on leave.** Mark them away with

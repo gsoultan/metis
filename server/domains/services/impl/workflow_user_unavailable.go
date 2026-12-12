@@ -110,3 +110,11 @@ func (unavailableWorkflowUsers) PreviewPeopleMatch(context.Context, uuid.UUID, e
 func (unavailableWorkflowUsers) SetWorkflowUserAway(context.Context, uuid.UUID, uuid.UUID, *entities.Away) error {
 	return apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) ManagersOf(context.Context, uuid.UUID, uuid.UUID, string) (entities.PeopleChain, error) {
+	return entities.PeopleChain{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) ReportsOf(context.Context, uuid.UUID, uuid.UUID, string, int) (entities.PeopleChain, error) {
+	return entities.PeopleChain{}, apierr.Invalidf("%s", unavailableReason)
+}

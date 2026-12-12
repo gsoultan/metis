@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/go-kit/kit/endpoint"
 	httptransport "github.com/go-kit/kit/transport/http"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/endpoints/participant"
@@ -121,6 +122,22 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	for path, ep := range map[string]endpoint.Endpoint{
+		"GET /api/v1/participants/{id}/managers": eps.ParticipantManagers,
+		"GET /api/v1/participants/{id}/reports":  eps.ParticipantReports,
+	} {
+		m.Handle(path, httptransport.NewServer(
+			ep,
+			func(_ context.Context, r *http.Request) (any, error) {
+				q := r.URL.Query()
+				return participant.ParticipantChainRequest{
+					ProjectID: q.Get("project_id"), ID: r.PathValue("id"), Field: q.Get("field"), Depth: q.Get("depth"),
+				}, nil
+			},
+			common.EncodeResponse,
+			options...,
+		))
+	}
 	m.Handle("PUT /api/v1/participants/{id}/away", httptransport.NewServer(
 		eps.SetParticipantAway,
 		func(_ context.Context, r *http.Request) (any, error) {

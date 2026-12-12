@@ -77,6 +77,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and the words of a match say "hidden" in their place. Database migration 71
   adds `person_fields.visibility`, defaulting every existing field to
   everyone.
+- **Who is above and below somebody.**
+  `GET /api/v1/participants/{id}/managers` follows a person field such as
+  `reports_to` up to the top, and `GET /api/v1/participants/{id}/reports`
+  lists the people below, one level or every level, stopping on a loop. A
+  people match condition `same_as_starter` takes `levels`, so a step can go
+  to the starter's manager's manager (`levels` on `<metis:where>` too).
+
 - **Skip people who are away, and escalate a task nobody takes.**
   `PUT /api/v1/participants/{id}/away` marks somebody away until a time,
   with an optional start and note; `{"away": null}` clears it. A people

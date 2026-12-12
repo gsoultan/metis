@@ -313,6 +313,8 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// can claim, as an import's teams column does, so it takes the same role.
 	participantEndpoints.SetParticipantGroups = designer("SetParticipantGroups")(participantEndpoints.SetParticipantGroups)
 	participantEndpoints.SetParticipantAway = designer("SetParticipantAway")(participantEndpoints.SetParticipantAway)
+	participantEndpoints.ParticipantManagers = protected("ListParticipantManagers")(participantEndpoints.ParticipantManagers)
+	participantEndpoints.ParticipantReports = protected("ListParticipantReports")(participantEndpoints.ParticipantReports)
 	// Removing somebody takes the same role importing does — they are the same
 	// act in opposite directions, and the removal is reversible by an import.
 	participantEndpoints.RemoveParticipant = designer("RemoveParticipant")(participantEndpoints.RemoveParticipant)

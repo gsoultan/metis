@@ -70,6 +70,7 @@ type bpmnMatchWhere struct {
 	StarterField string           `xml:"starterField,attr,omitempty"`
 	Variable     string           `xml:"variable,attr,omitempty"`
 	To           string           `xml:"to,attr,omitempty"`
+	Levels       int              `xml:"levels,attr,omitempty"`
 	Values       []bpmnMatchValue `xml:"value"`
 	MetisValues  []bpmnMatchValue `xml:"metis:value"`
 }
@@ -116,7 +117,7 @@ func importedWhere(where []bpmnMatchWhere) []entities.MatchCondition {
 		out = append(out, entities.MatchCondition{
 			Field: strings.TrimSpace(w.Field), Op: strings.TrimSpace(w.Op), Value: w.Value, To: w.To,
 			StarterField: strings.TrimSpace(w.StarterField), Variable: strings.TrimSpace(w.Variable),
-			Values: valueTexts(w.Values),
+			Levels: w.Levels, Values: valueTexts(w.Values),
 		})
 	}
 	return out
@@ -135,7 +136,7 @@ func exportedWhere(conditions []entities.MatchCondition) []bpmnMatchWhere {
 	for _, c := range conditions {
 		out = append(out, bpmnMatchWhere{
 			Field: c.Field, Op: c.Op, Value: c.Value, To: c.To,
-			StarterField: c.StarterField, Variable: c.Variable, MetisValues: exportedValues(c.Values),
+			StarterField: c.StarterField, Variable: c.Variable, Levels: c.Levels, MetisValues: exportedValues(c.Values),
 		})
 	}
 	return out
