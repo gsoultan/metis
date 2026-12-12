@@ -359,6 +359,13 @@ For approvals routed by People rather than by team, `docs/examples/import.sh`
 also imports a leave request whose HR step reaches one HR team by office,
 grade and the number of days asked for. [`docs/people-routing.md`](docs/people-routing.md)
 shows who each request reaches, and how to ask before the run gets there.
+A step's People rules run in order: each says which requests it is for and
+which people it offers the task to, by text, choice, yes/no, number or person
+fields, a team, or the starter's manager several levels up. A step can skip
+people who are away and move a task nobody takes to the next rule after a
+time; a task can be offered again to whoever its rules find now. The same
+document covers who may read which field and how to ask who is above and
+below somebody.
 
 To seed an installation that is already set up, give it the password you chose:
 
