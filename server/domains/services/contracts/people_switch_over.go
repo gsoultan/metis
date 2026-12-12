@@ -41,4 +41,11 @@ type PeopleSwitchOverService interface {
 	// a hand-over by actor with work's reason. The result names every task
 	// still with them.
 	SetParticipantActive(ctx context.Context, projectID, participantID uuid.UUID, active bool, work entities.HeldWork, actor string) (entities.ActivationResult, error)
+
+	// ParticipantTeams names the teams one of the project's people is in now.
+	ParticipantTeams(ctx context.Context, projectID, participantID uuid.UUID) ([]string, error)
+
+	// MoveTeamWork does what work says with the open tasks the person holds
+	// that were offered to one of the teams left. Their other tasks stay.
+	MoveTeamWork(ctx context.Context, projectID, participantID uuid.UUID, left []string, work entities.HeldWork, actor string) (entities.TeamWorkResult, error)
 }

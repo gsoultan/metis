@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/go-kit/kit/endpoint"
@@ -364,7 +365,43 @@ func MakeSetParticipantGroupsEndpoint(s services.ServiceFacade) endpoint.Endpoin
 		if req.Groups == nil {
 			return SetParticipantGroupsResponse{Err: apierr.Invalidf("name the person's teams: {\"groups\": [\"finance\", \"approvers\"]}, or [] for none")}, nil
 		}
+		if req.Work.Do == "" || req.Work.Do == entities.HeldWorkKeep {
+			change, err := s.SetWorkflowUserGroups(ctx, projectID, id, *req.Groups)
+			return SetParticipantGroupsResponse{GroupsChange: change, Err: err}, nil
+		}
+		actor, err := principal.Username(ctx)
+		if err != nil {
+			return SetParticipantGroupsResponse{Err: err}, nil
+		}
+		// Asking with no team left checks the plan for the work before the
+		// teams change, so a plan that cannot be carried out changes nothing.
+		if _, err := s.MoveTeamWork(ctx, projectID, id, nil, req.Work, actor); err != nil {
+			return SetParticipantGroupsResponse{Err: err}, nil
+		}
+		before, err := s.ParticipantTeams(ctx, projectID, id)
+		if err != nil {
+			return SetParticipantGroupsResponse{Err: err}, nil
+		}
 		change, err := s.SetWorkflowUserGroups(ctx, projectID, id, *req.Groups)
-		return SetParticipantGroupsResponse{GroupsChange: change, Err: err}, nil
+		if err != nil {
+			return SetParticipantGroupsResponse{Err: err}, nil
+		}
+		moved, err := s.MoveTeamWork(ctx, projectID, id, teamsLeft(before, change.Groups), req.Work, actor)
+		return SetParticipantGroupsResponse{GroupsChange: change, TeamWork: &moved, Err: err}, nil
 	}
+}
+
+// teamsLeft names the teams in before that are not in after, case aside.
+func teamsLeft(before, after []string) []string {
+	stays := make(map[string]bool, len(after))
+	for _, g := range after {
+		stays[strings.ToLower(g)] = true
+	}
+	var left []string
+	for _, g := range before {
+		if !stays[strings.ToLower(g)] {
+			left = append(left, g)
+		}
+	}
+	return left
 }

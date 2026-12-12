@@ -84,7 +84,9 @@ func handOverDeviationKind(auditType string) entities.DeviationKind {
 		return entities.DeviationDelegate
 	case EventTaskResolved:
 		return entities.DeviationResolve
-	case EventTaskUnclaimed:
+	case EventTaskUnclaimed, EventTaskOfferedAgain:
+		// Offering a task again lets go of it as a release does; the audit
+		// entry says it was offered by the rule again, and to whom.
 		return entities.DeviationRelease
 	case EventTaskEdited:
 		return entities.DeviationTaskEdit
@@ -108,7 +110,7 @@ func handOverValues(auditType string, record handOverRecord) (before, after map[
 	case EventTaskResolved:
 		return map[string]any{"assignee": holderValue(record.previousHolder), "delegation_state": string(entities.DelegationPending)},
 			map[string]any{"assignee": holderValue(record.target), "delegation_state": string(entities.DelegationResolved)}
-	case EventTaskUnclaimed:
+	case EventTaskUnclaimed, EventTaskOfferedAgain:
 		return map[string]any{"assignee": holderValue(record.previousHolder)}, map[string]any{"assignee": nil}
 	case EventTaskEdited:
 		return editValues(record.changes)

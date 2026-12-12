@@ -16,6 +16,9 @@ const (
 	HeldWorkRelease = "release"
 	// HeldWorkHandOver gives them to one named account.
 	HeldWorkHandOver = "hand_over"
+	// HeldWorkOfferAgain offers each to whoever its step's rule finds now,
+	// for a step that names its people by a rule; any other is released.
+	HeldWorkOfferAgain = "offer_again"
 )
 
 // HeldWork is what to do with the open tasks a person holds when they are
@@ -45,6 +48,15 @@ type ActivationResult struct {
 	Moved int `json:"moved"`
 	// Kept are the held tasks still with the person: all of them when the
 	// work was kept, and any a move was refused for, with why.
+	Kept []KeptTask `json:"kept,omitzero"`
+}
+
+// TeamWorkResult is what was done with the tasks a person held through the
+// teams they left.
+type TeamWorkResult struct {
+	// Moved counts the tasks moved.
+	Moved int `json:"moved"`
+	// Kept are the ones still with the person, with why a move was refused.
 	Kept []KeptTask `json:"kept,omitzero"`
 }
 

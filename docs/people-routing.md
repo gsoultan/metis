@@ -157,10 +157,37 @@ up to date, by hand or with a scheduled sync that maps columns as
 
 - **Someone is promoted or moves office.** Tasks made after the change follow
   the new details. A task already offered stays with the people it was offered
-  to.
+  to, until somebody offers it again (below).
 - **Someone leaves HR or the company.** Remove them from the team, or
   deactivate them. New tasks no longer reach them. Their history stays: every
   task they completed, and every timeline entry, still names them.
 - **The requester changes.** The run reads the requester as they were when
   they submitted. Set `starter_details` to `now` to read them as People has
   them when the task is made.
+
+### Offering a task again
+
+A task already made can be offered to whoever its step's rule finds now. The
+holder, if any, lets go of it, and the timeline records who it went to and
+why. A reason is required.
+
+```sh
+curl -X POST "$METIS/api/v1/tasks/$TASK/offer-again" \
+  -H "Authorization: Bearer $TOKEN" -d '{"reason": "Rina joined HR Jakarta"}'
+```
+
+A step that names its people without a rule is refused with 400. Release it
+or hand it over instead.
+
+The same choice is offered where People changes:
+
+- **Deactivating someone.** `PUT /api/v1/participants/{id}/active` with
+  `{"active": false, "work": {"do": "offer_again", "reason": "..."}}` offers each
+  task they hold again. A task whose step has no rule is released instead.
+- **Taking someone out of a team.** `PUT /api/v1/participants/{id}/groups` takes
+  the same `work`. It moves only the tasks they hold that were offered to a
+  team they left, and the reply's `team_work` says how many moved and which
+  stayed, with why.
+- **Moving runs to a new version.** When a migration rebuilds open tasks from
+  the new version (`rederive`) and lands one on a step with a rule, the task is
+  offered to whoever the rule finds. It is not left offered to nobody.

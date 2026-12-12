@@ -22,6 +22,7 @@ type Endpoints struct {
 	ListTasksByCandidates endpoint.Endpoint
 	ClaimTask             endpoint.Endpoint
 	UnclaimTask           endpoint.Endpoint
+	RematchTask           endpoint.Endpoint
 	DelegateTask          endpoint.Endpoint
 	CompleteTask          endpoint.Endpoint
 	UpdateTask            endpoint.Endpoint
@@ -38,6 +39,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		ListTasksByCandidates: MakeListTasksByCandidatesEndpoint(s),
 		ClaimTask:             MakeClaimTaskEndpoint(s),
 		UnclaimTask:           MakeUnclaimTaskEndpoint(s),
+		RematchTask:           MakeRematchTaskEndpoint(s),
 		DelegateTask:          MakeDelegateTaskEndpoint(s),
 		CompleteTask:          MakeCompleteTaskEndpoint(s),
 		UpdateTask:            MakeUpdateTaskEndpoint(s),
@@ -169,6 +171,30 @@ func MakeUnclaimTaskEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 		// to decide: it holds the task's row while it does.
 		err = s.UnclaimTask(ctx, id, servicecontracts.HandOver{Actor: actor, Reason: req.Reason})
 		return CompleteTaskResponse{Err: err}, nil
+	}
+}
+
+// MakeRematchTaskEndpoint offers an open task again to whoever its step's
+// rule finds now.
+func MakeRematchTaskEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(UnclaimTaskRequest)
+		if !ok {
+			return nil, fmt.Errorf("task: expected an UnclaimTaskRequest, got %T", request)
+		}
+		id, err := uuid.Parse(req.ID)
+		if err != nil {
+			return RematchTaskResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
+		}
+		actor, err := principal.Username(ctx)
+		if err != nil {
+			return RematchTaskResponse{Err: err}, nil
+		}
+		outcome, err := s.RematchTask(ctx, id, servicecontracts.HandOver{Actor: actor, Reason: req.Reason})
+		if err != nil {
+			return RematchTaskResponse{Err: err}, nil
+		}
+		return RematchTaskResponse{Outcome: &outcome}, nil
 	}
 }
 

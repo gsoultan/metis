@@ -131,8 +131,13 @@ func namesOf(written string, vars map[string]any) []string {
 	return nil
 }
 
+// instanceTaskLister reads an instance's tasks a page at a time.
+type instanceTaskLister interface {
+	ListTasksByInstancePaged(ctx context.Context, instanceID uuid.UUID, page repocontracts.Pagination) (repocontracts.Page[entities.Task], error)
+}
+
 // decidersOf are the people who completed a task on the instance so far.
-func decidersOf(ctx context.Context, r StepCandidateReader, instanceID uuid.UUID) ([]string, error) {
+func decidersOf(ctx context.Context, r instanceTaskLister, instanceID uuid.UUID) ([]string, error) {
 	var out []string
 	for page := 1; page <= 50; page++ {
 		tasks, err := r.ListTasksByInstancePaged(ctx, instanceID, repocontracts.Pagination{Page: page, PageSize: 100})

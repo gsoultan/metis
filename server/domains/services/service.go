@@ -452,7 +452,7 @@ func NewServiceFacade(
 	varHistorySvc := serviceimpl.NewVariableHistoryService(repo.VariableSnapshot())
 
 	auditWriter := serviceimpl.NewAuditWriter(repo.Audit())
-	taskSvc := serviceimpl.NewTaskService(repo, engine, auditWriter)
+	taskSvc := serviceimpl.NewTaskService(repo, engine, auditWriter, serviceimpl.WithTaskPeopleMatcher(participants))
 	externalTaskSvc := serviceimpl.NewExternalTaskService(repo, engine)
 	decisionSvc := serviceimpl.NewDecisionService(repo, tableEval)
 	var settings facadeSettings

@@ -615,6 +615,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	taskEndpoints.ListTasksByCandidates = protected("ListTasksByCandidates")(taskEndpoints.ListTasksByCandidates)
 	taskEndpoints.ClaimTask = protected("ClaimTask")(taskEndpoints.ClaimTask)
 	taskEndpoints.UnclaimTask = protected("UnclaimTask")(taskEndpoints.UnclaimTask)
+	taskEndpoints.RematchTask = protected("RematchTask")(taskEndpoints.RematchTask)
 	taskEndpoints.DelegateTask = protected("DelegateTask")(taskEndpoints.DelegateTask)
 	taskEndpoints.CompleteTask = protected("CompleteTask")(taskEndpoints.CompleteTask)
 	taskEndpoints.UpdateTask = protected("UpdateTask")(taskEndpoints.UpdateTask)

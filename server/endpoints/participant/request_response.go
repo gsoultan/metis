@@ -221,11 +221,17 @@ type SetParticipantGroupsRequest struct {
 	ProjectID string    `json:"-"`
 	ID        string    `json:"-"`
 	Groups    *[]string `json:"groups"`
+	// Work says what becomes of the open tasks the person holds through a
+	// team they are taken out of. Left out, they keep them.
+	Work entities.HeldWork `json:"work,omitzero"`
 }
 
 type SetParticipantGroupsResponse struct {
 	entities.GroupsChange
-	Err error `json:"err,omitzero"`
+	// TeamWork is what was done with the tasks held through a team left,
+	// when Work asked for something.
+	TeamWork *entities.TeamWorkResult `json:"team_work,omitzero"`
+	Err      error                    `json:"err,omitzero"`
 }
 
 func (r SetParticipantGroupsResponse) Failed() error { return r.Err }

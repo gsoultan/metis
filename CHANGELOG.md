@@ -77,6 +77,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and the words of a match say "hidden" in their place. Database migration 71
   adds `person_fields.visibility`, defaulting every existing field to
   everyone.
+- **Offer a task again to whoever its rule finds now.**
+  `POST /api/v1/tasks/{id}/offer-again` with a reason runs the step's rule
+  again, releases the task from its holder, and records the outcome on the
+  timeline. Deactivating someone accepts `work.do: offer_again`. Changing
+  someone's teams accepts the same `work`, which moves only the tasks they
+  held through a team they left. Migrating with rebuilt tasks onto a step
+  with a rule now offers the task by the rule instead of to nobody.
+
 - **Who a later step would go to.** `GET /api/v1/instances/{id}/steps/{step}/candidates`
   answers, for a running instance, who a user task would be offered to if the
   run reached it now, without offering it.
