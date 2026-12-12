@@ -60,11 +60,18 @@ type UserTaskHandler struct {
 	// decision table decides that rather than the diagram. See assignment.go.
 	decisionService contracts.DecisionEvaluator
 	auditWriter     contracts.AuditWriter
+	// peopleMatcher offers the task to the people who match the node's rule,
+	// when it names one. See people_match.go.
+	peopleMatcher PeopleMatcher
 }
 
 func (h *UserTaskHandler) DoExecute(ctx context.Context, instance *entities.ProcessInstance, def *entities.ProcessDefinition, node entities.Node, iterationID string) error {
 	node = h.resolveAssignment(ctx, instance, def, node)
 	node = resolveVariableAssignment(node, instance.Variables)
+	node, err := h.matchPeople(ctx, instance, def, node)
+	if err != nil {
+		return err
+	}
 	// The taskService manages the lifecycle of human tasks.
 	return h.taskService.CreateTaskForNode(ctx, *instance, node, iterationID)
 }

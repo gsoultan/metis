@@ -21,6 +21,10 @@ const formDefinitionProperty = "form_definition"
 type bpmnExtensionElements struct {
 	FormData        *bpmnFormData `xml:"formData"`
 	CamundaFormData *bpmnFormData `xml:"camunda:formData"`
+	// Match is who a user task is offered to by their person fields; see
+	// bpmn_xml_match.go.
+	Match      *bpmnMatch `xml:"match"`
+	MetisMatch *bpmnMatch `xml:"metis:match"`
 }
 
 type bpmnFormData struct {

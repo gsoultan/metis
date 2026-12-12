@@ -27,6 +27,9 @@ type definitionService struct {
 	// engine's cache in; a nil check is cheaper than a null object on a path
 	// that runs once per deletion.
 	onChanged func()
+	// personFields reads a project's person fields, for the check of the
+	// steps offered to people who match. See definition_people_match.go.
+	personFields func(ctx context.Context, projectID uuid.UUID) ([]entities.PersonField, error)
 }
 
 // InvalidateWith registers a callback run whenever a definition is removed.
@@ -69,6 +72,9 @@ func (s *definitionService) DeployDefinition(ctx context.Context, def *entities.
 		return uuid.Nil, apierr.Invalidf("invalid definition: %s", strings.Join(validator.Errors(), "; "))
 	}
 	if err := authorizeLookups(ctx, def); err != nil {
+		return uuid.Nil, err
+	}
+	if err := s.checkPeopleMatches(ctx, def); err != nil {
 		return uuid.Nil, err
 	}
 

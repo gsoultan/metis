@@ -506,7 +506,8 @@ func NewServiceFacade(
 	// no such row to arbitrate it — a single-owner background consumer — and is
 	// the intended mechanism there. See docs/recovery.md §2.1.
 	jobSvc := serviceimpl.NewJobService(repo, engine, connectorSvc, serviceimpl.NewNoOpLocker(), impl.NewErrorBoundaryMatcher())
-	handlerFactory := impl.NewNodeHandlerFactory(engine, taskSvc, jobSvc, externalTaskSvc, decisionSvc, repo.Subscription(), auditWriter)
+	handlerFactory := impl.NewNodeHandlerFactory(engine, taskSvc, jobSvc, externalTaskSvc, decisionSvc, repo.Subscription(), auditWriter,
+		impl.WithPeopleMatcher(participants))
 	// After the engine, because a migration that skips a node advances the
 	// instance through the engine rather than reimplementing the advance.
 	migrationSvc := serviceimpl.NewMigrationService(repo, engine)
@@ -523,6 +524,9 @@ func NewServiceFacade(
 	// because this is the only place holding both, and a cache that outlives
 	// its source keeps running something an administrator removed.
 	defSvc.InvalidateWith(engine.ForgetDefinitions)
+	// A deploy checks the steps offered to people who match against the
+	// project's person fields.
+	defSvc.CheckPeopleMatchesWith(participants.ListPersonFields)
 
 	// Simulation gets a *fresh* engine per run, built from the same parts as the
 	// real one so it cannot quietly differ from it, but with two of them
@@ -541,6 +545,7 @@ func NewServiceFacade(
 			serviceimpl.WithHandlerFactory(impl.NewNodeHandlerFactory(
 				simEngine, simTaskSvc, jobs, simExternalTaskSvc,
 				decisionSvc, repo.Subscription(), auditWriter,
+				impl.WithPeopleMatcher(participants),
 			)),
 		)
 		return simEngine

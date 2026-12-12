@@ -2153,6 +2153,82 @@ The choice lands on the instance timeline, naming the table, its version and the
 line that applied — "why did this land on the CFO's desk?" is the question asked
 about approvals more than any other.
 
+## Offering a step to the people who match
+
+A project keeps its own facts about its people: department, location, grade,
+unit. Define them once, then a step can be offered to "the managers in the
+starter's department" without a team for every grade and place.
+
+**Fields.** `PUT /api/v1/person-fields/{key}?project_id=…` defines one, with a
+`label` and a `kind`: `text`, `choice` (with `options`, in order, so "at or
+above Manager" means something), `yes_no` or `person` (a username, such as
+Reports to). `GET /api/v1/person-fields` lists them and `DELETE` removes one
+with everybody's value for it. A person's values are set with
+`PUT /api/v1/participants/{id}/fields` (`{"fields": {"department": "Finance"}}`,
+an empty value clears one), or by an import or sync that maps a column as
+`field.<key>`. Defining fields and setting values take the Designer role; a
+person never sets their own.
+
+**The starter.** A run records who started it from their sign-in, as
+`started_by`, and their details as they were then in the `starter` variable:
+`starter.username`, `starter.display_name`, `starter.teams` and each field by
+its key. A decision table can read them like any variable, and no caller can
+send them.
+
+**The rule.** A user task's `people_match` property offers it to everyone
+active in the project whose fields satisfy every condition:
+
+```json
+"people_match": {
+  "where": [
+    {"field": "grade", "op": "at_least", "value": "Manager"},
+    {"field": "department", "op": "same_as_starter"}
+  ],
+  "fallback_group": "finance-approvers"
+}
+```
+
+| `op` | The person's field |
+| :-- | :-- |
+| `is` | holds `value` |
+| `one_of` | holds one of `values` |
+| `at_least` | a choice field holding `value` or an option after it |
+| `same_as_starter` | holds what the starter's `starter_field` holds (the same field when not given) |
+| `same_as_person` | holds what the same field holds for the person whose username is in the variable `variable` |
+| `is_yes`, `is_no` | a yes/no field |
+
+`field` may be `username`: `{"field": "username", "op": "same_as_starter",
+"starter_field": "reports_to"}` is the starter's manager. Text compares
+ignoring case.
+
+| Option | Default |
+| :-- | :-- |
+| `starter_details` | `at_start` reads the starter as the run recorded them; `now` reads People when the task is made. |
+| `include_starter` | `false`: the starter never approves their own request. |
+| `exclude_deciders` | `false`; `true` leaves out whoever already completed a task on the run. |
+| `fallback_group` | The team offered the task when nobody matches. With none, the task names nobody and falls to the people who run the system. |
+
+In a BPMN file the rule is an extension element of the user task, in the
+`https://github.com/gsoultan/metis/schema/bpmn` namespace; import and export
+carry it both ways:
+
+```xml
+<metis:match fallbackTeam="finance-approvers" starterDetails="at_start">
+  <metis:where field="grade" op="at_least" value="Manager"/>
+  <metis:where field="department" op="same_as_starter"/>
+  <metis:where field="location" op="one_of"><metis:value>Jakarta</metis:value><metis:value>Bandung</metis:value></metis:where>
+</metis:match>
+```
+
+`includeStarter` and `excludeDeciders` take `true`.
+
+The rule is read when the task is made, and the people it found are the
+task's candidates from then on: editing someone's department later does not
+move a task already offered. More than 200 matches counts as nobody matching,
+since it almost always means a missing condition. Who the task was offered to,
+and why, is on the run's timeline. A deploy refuses a rule naming a field the
+project does not keep, or a choice the field does not offer.
+
 ## Looking something up in your own database
 
 A decision is only as good as the data the process carries, and the data that

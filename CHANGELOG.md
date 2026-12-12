@@ -54,6 +54,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **A step can be offered to the people who match.** A user task's
+  `people_match` property names conditions on people's fields (is, one of, at
+  or above, the same as the starter's or as a named person's, yes/no), and the
+  task is offered to everyone active in the project who meets them all. The
+  starter's details are read as the run recorded them, or as People has them
+  now when the step says `"starter_details": "now"`. The starter is left out
+  unless the rule includes them; a rule can also leave out whoever already
+  decided on the run. Nobody matching, or more than 200, offers the task to
+  the rule's fallback team, or to nobody named. A deploy refuses a rule that
+  names a field or a choice the project does not have. See
+  *Offering a step to the people who match* in `docs/integration.md`.
+
 - **People can carry your own fields, and a run keeps who started it.**
   A project defines up to 30 person fields (department, location, grade, unit
   and so on) at `GET /api/v1/person-fields` and

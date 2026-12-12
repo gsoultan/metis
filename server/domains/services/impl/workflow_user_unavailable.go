@@ -96,3 +96,8 @@ func (unavailableWorkflowUsers) StarterOf(context.Context, uuid.UUID, string) (e
 func (unavailableWorkflowUsers) SetWorkflowUserGroups(context.Context, uuid.UUID, uuid.UUID, []string) (entities.GroupsChange, error) {
 	return entities.GroupsChange{}, apierr.Invalidf("%s", unavailableReason)
 }
+
+// MatchPeople refuses: with no directory there is nobody to match.
+func (unavailableWorkflowUsers) MatchPeople(context.Context, uuid.UUID, entities.PeopleMatch, entities.MatchRun) (entities.MatchOutcome, error) {
+	return entities.MatchOutcome{}, apierr.Invalidf("%s", unavailableReason)
+}
