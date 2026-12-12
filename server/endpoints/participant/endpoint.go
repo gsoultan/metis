@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/go-kit/kit/endpoint"
@@ -33,6 +36,9 @@ type Endpoints struct {
 	ListHeldTasks           endpoint.Endpoint
 	SetParticipantActive    endpoint.Endpoint
 	SetParticipantGroups    endpoint.Endpoint
+	SetParticipantAway      endpoint.Endpoint
+	ParticipantManagers     endpoint.Endpoint
+	ParticipantReports      endpoint.Endpoint
 	ListParticipantDevices  endpoint.Endpoint
 	DeviceCounts            endpoint.Endpoint
 	RemoveParticipantDevice endpoint.Endpoint
@@ -40,6 +46,7 @@ type Endpoints struct {
 	SavePersonField         endpoint.Endpoint
 	DeletePersonField       endpoint.Endpoint
 	SetParticipantFields    endpoint.Endpoint
+	PreviewPeopleMatch      endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
@@ -56,6 +63,9 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		ListHeldTasks:           MakeListHeldTasksEndpoint(s),
 		SetParticipantActive:    MakeSetParticipantActiveEndpoint(s),
 		SetParticipantGroups:    MakeSetParticipantGroupsEndpoint(s),
+		SetParticipantAway:      MakeSetParticipantAwayEndpoint(s),
+		ParticipantManagers:     MakeParticipantChainEndpoint(s, false),
+		ParticipantReports:      MakeParticipantChainEndpoint(s, true),
 		ListParticipantDevices:  MakeListParticipantDevicesEndpoint(s),
 		DeviceCounts:            MakeDeviceCountsEndpoint(s),
 		RemoveParticipantDevice: MakeRemoveParticipantDeviceEndpoint(s),
@@ -63,6 +73,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		SavePersonField:         MakeSavePersonFieldEndpoint(s),
 		DeletePersonField:       MakeDeletePersonFieldEndpoint(s),
 		SetParticipantFields:    MakeSetParticipantFieldsEndpoint(s),
+		PreviewPeopleMatch:      MakePreviewPeopleMatchEndpoint(s),
 	}
 }
 
@@ -86,13 +97,13 @@ func MakeListParticipantsEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 			if err != nil {
 				return ListParticipantsResponse{Err: err}, nil
 			}
-			return ListParticipantsResponse{Participants: []entities.WorkflowUser{person}}, nil
+			return ListParticipantsResponse{Participants: redactPeople(ctx, s, projectID, []entities.WorkflowUser{person})}, nil
 		}
 		if req.Paged() {
 			return listParticipantsPage(ctx, s, projectID, req), nil
 		}
 		people, err := s.ListWorkflowUsers(ctx, projectID, req.Limit)
-		return ListParticipantsResponse{Participants: people, Err: err}, nil
+		return ListParticipantsResponse{Participants: redactPeople(ctx, s, projectID, people), Err: err}, nil
 	}
 }
 
@@ -108,7 +119,7 @@ func listParticipantsPage(ctx context.Context, s services.ServiceFacade, project
 		return ListParticipantsResponse{Participants: []entities.WorkflowUser{}, Err: err}
 	}
 	return ListParticipantsResponse{
-		Participants: page.Items,
+		Participants: redactPeople(ctx, s, projectID, page.Items),
 		Page: &PageInfo{
 			Total:    page.Total,
 			Page:     page.Page,
@@ -155,6 +166,9 @@ func MakeImportParticipantsEndpoint(s services.ServiceFacade) endpoint.Endpoint 
 			return ImportParticipantsResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier: %v", req.ProjectID, err)}, nil
 		}
 
+		if err := refuseHiddenColumns(ctx, s, projectID, req); err != nil {
+			return ImportParticipantsResponse{Err: err}, nil
+		}
 		summary, err := s.ImportDirectory(ctx, projectID, req.directoryImport())
 		return ImportParticipantsResponse{
 			Created:    summary.Created,
@@ -359,7 +373,104 @@ func MakeSetParticipantGroupsEndpoint(s services.ServiceFacade) endpoint.Endpoin
 		if req.Groups == nil {
 			return SetParticipantGroupsResponse{Err: apierr.Invalidf("name the person's teams: {\"groups\": [\"finance\", \"approvers\"]}, or [] for none")}, nil
 		}
+		if req.Work.Do == "" || req.Work.Do == entities.HeldWorkKeep {
+			change, err := s.SetWorkflowUserGroups(ctx, projectID, id, *req.Groups)
+			return SetParticipantGroupsResponse{GroupsChange: change, Err: err}, nil
+		}
+		actor, err := principal.Username(ctx)
+		if err != nil {
+			return SetParticipantGroupsResponse{Err: err}, nil
+		}
+		// Asking with no team left checks the plan for the work before the
+		// teams change, so a plan that cannot be carried out changes nothing.
+		if _, err := s.MoveTeamWork(ctx, projectID, id, nil, req.Work, actor); err != nil {
+			return SetParticipantGroupsResponse{Err: err}, nil
+		}
+		before, err := s.ParticipantTeams(ctx, projectID, id)
+		if err != nil {
+			return SetParticipantGroupsResponse{Err: err}, nil
+		}
 		change, err := s.SetWorkflowUserGroups(ctx, projectID, id, *req.Groups)
-		return SetParticipantGroupsResponse{GroupsChange: change, Err: err}, nil
+		if err != nil {
+			return SetParticipantGroupsResponse{Err: err}, nil
+		}
+		moved, err := s.MoveTeamWork(ctx, projectID, id, teamsLeft(before, change.Groups), req.Work, actor)
+		return SetParticipantGroupsResponse{GroupsChange: change, TeamWork: &moved, Err: err}, nil
+	}
+}
+
+// teamsLeft names the teams in before that are not in after, case aside.
+func teamsLeft(before, after []string) []string {
+	stays := make(map[string]bool, len(after))
+	for _, g := range after {
+		stays[strings.ToLower(g)] = true
+	}
+	var left []string
+	for _, g := range before {
+		if !stays[strings.ToLower(g)] {
+			left = append(left, g)
+		}
+	}
+	return left
+}
+
+// MakeSetParticipantAwayEndpoint sets, or clears, when a person is away.
+func MakeSetParticipantAwayEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(SetParticipantAwayRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected a SetParticipantAwayRequest, got %T", request)
+		}
+		projectID, err := uuid.Parse(req.ProjectID)
+		if err != nil {
+			return SetParticipantAwayResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier: %v", req.ProjectID, err)}, nil
+		}
+		id, err := uuid.Parse(req.ID)
+		if err != nil {
+			return SetParticipantAwayResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
+		}
+		return SetParticipantAwayResponse{Err: s.SetWorkflowUserAway(ctx, projectID, id, req.Away)}, nil
+	}
+}
+
+// MakeParticipantChainEndpoint lists the people above one person (reports
+// false) or below them (reports true) by a person field such as reports_to.
+// A field whose values the caller may not read is refused: the chain would
+// show them.
+func MakeParticipantChainEndpoint(s services.ServiceFacade, reports bool) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(ParticipantChainRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected a ParticipantChainRequest, got %T", request)
+		}
+		projectID, err := uuid.Parse(req.ProjectID)
+		if err != nil {
+			return ParticipantChainResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier: %v", req.ProjectID, err)}, nil
+		}
+		id, err := uuid.Parse(req.ID)
+		if err != nil {
+			return ParticipantChainResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
+		}
+		field := strings.TrimSpace(req.Field)
+		if field == "" {
+			field = "reports_to"
+		}
+		if hidden, all := hiddenFields(ctx, s, projectID); all || slices.Contains(hidden, field) {
+			return ParticipantChainResponse{Err: apierr.Forbiddenf("you may not read the values of %s", field)}, nil
+		}
+		if !reports {
+			chain, err := s.ManagersOf(ctx, projectID, id, field)
+			return ParticipantChainResponse{PeopleChain: chain, Err: err}, nil
+		}
+		depth := 1
+		if raw := strings.TrimSpace(req.Depth); raw == "all" {
+			depth = 0
+		} else if raw != "" {
+			if depth, err = strconv.Atoi(raw); err != nil {
+				return ParticipantChainResponse{Err: apierr.Invalidf("depth is a number of levels, or all, not %q", raw)}, nil
+			}
+		}
+		chain, err := s.ReportsOf(ctx, projectID, id, field, depth)
+		return ParticipantChainResponse{PeopleChain: chain, Err: err}, nil
 	}
 }

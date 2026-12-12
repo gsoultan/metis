@@ -83,3 +83,14 @@ func (e *Engine) inheritStarter(ctx context.Context, parentInstanceID uuid.UUID,
 	}
 	return parent.StartedBy, out, nil
 }
+
+// MatchPeople is who in a project a people-match rule offers a task to, read
+// from the People directory the engine was given. A migration asks it for a
+// task it moves onto a rule's step.
+func (e *Engine) MatchPeople(ctx context.Context, projectID uuid.UUID, rule entities.PeopleMatch, run entities.MatchRun) (entities.MatchOutcome, error) {
+	matcher, ok := e.starters.(taskPeopleMatcher)
+	if !ok {
+		return entities.MatchOutcome{}, apierr.Invalidf("this server keeps no People to offer tasks by")
+	}
+	return matcher.MatchPeople(ctx, projectID, rule, run)
+}

@@ -28,6 +28,24 @@ const (
 	// MatchIsYes and MatchIsNo test a yes/no field.
 	MatchIsYes = "is_yes"
 	MatchIsNo  = "is_no"
+	// MatchAbove and MatchBelow: a number is more, or less, than Value.
+	MatchAbove = "above"
+	MatchBelow = "below"
+	// MatchBetween: a number is from Value to To, both included.
+	MatchBetween = "between"
+	// MatchFromVariable: the field holds what the run's variable Variable
+	// holds, such as the department a decision table chose.
+	MatchFromVariable = "from_variable"
+)
+
+// How a rule with several rules in it picks who is offered the task.
+const (
+	// PickFirst offers the task to whoever the first rule that finds anybody
+	// finds. Rules are tried in order, so a specific rule placed above a
+	// general one wins. The default.
+	PickFirst = "first"
+	// PickAll offers the task to everyone any rule finds.
+	PickAll = "all"
 )
 
 // MatchUsername is the field name a condition uses for a person's username,
@@ -51,7 +69,17 @@ const (
 // The matched usernames become the task's candidates when it is made, so a
 // field edited later does not move a task already offered.
 type PeopleMatch struct {
-	Where []MatchCondition `json:"where"`
+	// Where is a rule of one condition list. A process written before rules
+	// could be listed names its people this way; it reads as Rules holding
+	// one rule. Rules wins when both are set.
+	Where []MatchCondition `json:"where,omitzero"`
+	// Rules are tried in order. See Pick.
+	Rules []MatchRule `json:"rules,omitzero"`
+	// Pick is PickFirst (the default when empty) or PickAll.
+	Pick string `json:"pick,omitzero"`
+	// Team, when set, offers the task only to members of that team, however
+	// many people a rule finds outside it.
+	Team string `json:"team,omitzero"`
 	// IncludeStarter lets the starter be one of the matches. Off, the
 	// default, because nobody approves their own request.
 	IncludeStarter bool `json:"include_starter,omitzero"`
@@ -65,6 +93,29 @@ type PeopleMatch struct {
 	// StarterDetails is StarterAtStart (the default when empty) or
 	// StarterNow.
 	StarterDetails string `json:"starter_details,omitzero"`
+	// EscalateAfter is how long a task offered by one rule may wait
+	// unclaimed before it is offered by the next rule that finds somebody,
+	// as an ISO 8601 duration such as PT8H. Empty, it waits. Only with
+	// PickFirst and more than one rule.
+	EscalateAfter string `json:"escalate_after,omitzero"`
+	// SkipAway leaves out people marked away for the moment the task is
+	// made. A rule that finds only people who are away finds nobody, and the
+	// next rule is tried.
+	SkipAway bool `json:"skip_away,omitzero"`
+}
+
+// MatchRule is one rule of a people match: when the request is like this,
+// offer the task to people like that.
+type MatchRule struct {
+	// Name says what the rule is for, such as "HR at the starter's branch".
+	// It is shown on the task that the rule chose people for.
+	Name string `json:"name,omitzero"`
+	// When holds the conditions on the request the rule is for. Empty, the
+	// rule is for every request.
+	When []RequestCondition `json:"when,omitzero"`
+	// Where holds the conditions a person must meet. Empty only in a rule
+	// of a match scoped to a team: then it is everyone in the team.
+	Where []MatchCondition `json:"where,omitzero"`
 }
 
 // MatchCondition is one test of a person's field.
@@ -75,7 +126,41 @@ type MatchCondition struct {
 	Values       []string `json:"values,omitzero"`
 	StarterField string   `json:"starter_field,omitzero"`
 	Variable     string   `json:"variable,omitzero"`
+	// To is the upper end of between, with Value the lower.
+	To string `json:"to,omitzero"`
+	// Levels, with same_as_starter on a person field such as reports_to,
+	// follows that field up so many times: 2 is the starter's manager's
+	// manager. Zero and one are the starter's own value.
+	Levels int `json:"levels,omitzero"`
 }
+
+// RequestCondition is one test of the request a task is made for: a
+// variable of the run, such as the amount asked for, or a detail of the
+// person who started it, such as their grade. Exactly one of Variable and
+// Starter names what is tested.
+type RequestCondition struct {
+	Variable string `json:"variable,omitzero"`
+	// Starter is the key of a person field of the starter, or "username".
+	Starter string   `json:"starter,omitzero"`
+	Op      string   `json:"op"`
+	Value   string   `json:"value,omitzero"`
+	Values  []string `json:"values,omitzero"`
+	To      string   `json:"to,omitzero"`
+}
+
+// RuleList is the match's rules in order: Rules, or Where as the one rule.
+func (m PeopleMatch) RuleList() []MatchRule {
+	if len(m.Rules) > 0 {
+		return m.Rules
+	}
+	if len(m.Where) > 0 {
+		return []MatchRule{{Where: m.Where}}
+	}
+	return nil
+}
+
+// PicksAll reports whether the task goes to everyone any rule finds.
+func (m PeopleMatch) PicksAll() bool { return m.Pick == PickAll }
 
 // ReadsNow reports whether the rule reads the starter's details from People
 // rather than from what the run recorded.
@@ -113,6 +198,9 @@ type MatchRun struct {
 	Variables map[string]any
 	// Deciders are the people who already completed a task on the run.
 	Deciders []string
+	// AfterRule skips the rules up to and including that number, counted
+	// from 1: the next rule is tried when a task waited too long.
+	AfterRule int
 }
 
 // MatchOutcome is who a rule offered a task to, and why.
@@ -127,4 +215,20 @@ type MatchOutcome struct {
 	Nobody string `json:"nobody,omitzero"`
 	// Rule is the rule in words, with the values it was read as.
 	Rule string `json:"rule,omitzero"`
+	// RuleNumber is the rule that chose the people, counted from 1. Zero
+	// when nobody matched, or when the match offers to everyone any rule
+	// finds.
+	RuleNumber int `json:"rule_number,omitzero"`
+	// RuleName is that rule's name, when it has one.
+	RuleName string `json:"rule_name,omitzero"`
+	// Tried says, for each rule tried before the one that chose, why it
+	// chose nobody.
+	Tried []RuleTried `json:"tried,omitzero"`
+}
+
+// RuleTried is a rule that offered the task to nobody, and why.
+type RuleTried struct {
+	Number int    `json:"number"`
+	Name   string `json:"name,omitzero"`
+	Why    string `json:"why"`
 }

@@ -289,6 +289,13 @@ func (f *facadeStub) CheckDirectoryImport(ctx context.Context, projectID uuid.UU
 	return f.participants.CheckDirectoryImport(entities.WithSystemContext(ctx), projectID, req)
 }
 
+// ListPersonFields answers that the project defines no fields, so nothing a
+// person holds is hidden. Who may read which field is
+// tests/people's TestWhoMayReadAFieldsValues.
+func (f *facadeStub) ListPersonFields(context.Context, uuid.UUID) ([]entities.PersonField, error) {
+	return nil, nil
+}
+
 func (f *facadeStub) FindWorkflowUserByExternalID(ctx context.Context, projectID uuid.UUID, externalID string) (entities.WorkflowUser, error) {
 	return f.participants.FindWorkflowUserByExternalID(entities.WithSystemContext(ctx), projectID, externalID)
 }

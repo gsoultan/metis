@@ -21,6 +21,9 @@ const (
 	JobServiceTask   JobType = "service_task"
 	JobTimer         JobType = "timer"
 	JobTimerBoundary JobType = "timer_boundary"
+	// JobOfferNextRule offers a task still unclaimed after its step's
+	// escalate_after to the people the next rule finds.
+	JobOfferNextRule JobType = "offer_next_rule"
 )
 
 type Job struct {

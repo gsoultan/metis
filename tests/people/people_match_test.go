@@ -65,7 +65,13 @@ func (w world) deployMatch(t *testing.T, key string, rule entities.PeopleMatch) 
 // the approval task the submission opened.
 func (w world) approval(t *testing.T, key string, change func()) entities.Task {
 	t.Helper()
-	code, body, id := w.start(t, key, nil)
+	return w.approvalWith(t, key, nil, change)
+}
+
+// approvalWith is approval for a request carrying vars.
+func (w world) approvalWith(t *testing.T, key string, vars map[string]any, change func()) entities.Task {
+	t.Helper()
+	code, body, id := w.start(t, key, vars)
 	if code != http.StatusOK {
 		t.Fatalf("start %s: %d %s", key, code, body)
 	}

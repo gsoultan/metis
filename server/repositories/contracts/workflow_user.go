@@ -44,6 +44,9 @@ type WorkflowUserRepository interface {
 	// SetPassword replaces a participant's credential and ends their People
 	// sessions. A participant outside the project is not found.
 	SetPassword(ctx context.Context, projectID, id uuid.UUID, passwordHash string) error
+	// SetAway sets, or with nil clears, when one of the project's people is
+	// away.
+	SetAway(ctx context.Context, projectID, id uuid.UUID, away *entities.Away) error
 
 	// ListGroups returns a project's People groups, by name.
 	ListGroups(ctx context.Context, projectID uuid.UUID) ([]entities.WorkflowGroup, error)

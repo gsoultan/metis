@@ -645,6 +645,7 @@ func _assertPersonFieldShape(m m0.PersonField) {
 		m.Kind,
 		m.Options,
 		m.Position,
+		m.Visibility,
 	}
 }
 
@@ -1215,6 +1216,9 @@ func _assertWorkflowUserShape(m m0.WorkflowUser) {
 		m.Active,
 		m.Fields,
 		m.Groups,
+		m.AwayFrom,
+		m.AwayUntil,
+		m.AwayNote,
 		m.DeletedAt,
 	}
 }

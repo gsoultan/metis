@@ -63,7 +63,8 @@ func (s *workflowUserService) SavePersonField(ctx context.Context, projectID uui
 	if err != nil {
 		return entities.PersonField{}, err
 	}
-	log.Info().Str("actor", actor).Str("project", projectID.String()).Str("field", saved.Key).Msg(personFieldSaved)
+	log.Info().Str("actor", actor).Str("project", projectID.String()).Str("field", saved.Key).
+		Str("visibility", saved.Visibility.Who).Strs("visibility_roles", saved.Visibility.Roles).Msg(personFieldSaved)
 	return saved, nil
 }
 
@@ -108,7 +109,39 @@ func (s *workflowUserService) SetWorkflowUserFields(ctx context.Context, project
 // Somebody inactive is not found: a run they start records that they started
 // it, and keeps nothing a step could route by, rather than routing by the
 // facts of somebody who has left.
+//
+// A field only some may read is left out: the starter variable is read by
+// whoever reads the run. A rule that routes by such a field reads it from
+// People when the task is made.
 func (s *workflowUserService) StarterOf(ctx context.Context, projectID uuid.UUID, username string) (entities.Starter, bool, error) {
+	starter, found, err := s.wholeStarterOf(ctx, projectID, username)
+	if err != nil || !found || len(starter.Fields) == 0 {
+		return starter, found, err
+	}
+	fields, err := s.ListPersonFields(ctx, projectID)
+	if err != nil {
+		return entities.Starter{}, false, err
+	}
+	starter.Fields = withoutRestricted(fields, starter.Fields)
+	return starter, true, nil
+}
+
+// withoutRestricted is values with the fields only some may read left out.
+func withoutRestricted(fields []entities.PersonField, values map[string]string) map[string]string {
+	out := make(map[string]string, len(values))
+	for key, value := range values {
+		out[key] = value
+	}
+	for _, field := range fields {
+		if field.Visibility.Restricted() {
+			delete(out, field.Key)
+		}
+	}
+	return out
+}
+
+// wholeStarterOf is StarterOf with every field, for a rule to read.
+func (s *workflowUserService) wholeStarterOf(ctx context.Context, projectID uuid.UUID, username string) (entities.Starter, bool, error) {
 	if s.fields == nil || username == "" {
 		return entities.Starter{}, false, nil
 	}

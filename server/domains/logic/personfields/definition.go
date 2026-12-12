@@ -7,6 +7,7 @@ package personfields
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -36,7 +37,7 @@ var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 // fields. A field under one of them would be hidden by it, or hide it.
 var reservedKeys = []string{"username", "display_name", "teams"}
 
-var kinds = []string{entities.PersonFieldText, entities.PersonFieldChoice, entities.PersonFieldYesNo, entities.PersonFieldPerson}
+var kinds = []string{entities.PersonFieldText, entities.PersonFieldChoice, entities.PersonFieldYesNo, entities.PersonFieldPerson, entities.PersonFieldNumber}
 
 // Normalize trims a field's label and options and checks it is one a project
 // may define. It says what is wrong in words a person can act on.
@@ -61,7 +62,54 @@ func Normalize(field entities.PersonField) (entities.PersonField, error) {
 		return field, err
 	}
 	field.Options = options
+	visibility, err := normalizeVisibility(field.Visibility)
+	if err != nil {
+		return field, err
+	}
+	field.Visibility = visibility
 	return field, nil
+}
+
+// maxVisibilityRoles bounds the roles one field names.
+const maxVisibilityRoles = 20
+
+var visibilities = []string{entities.VisibleToEveryone, entities.VisibleToDesigners, entities.VisibleToAdmins, entities.VisibleToRoles}
+
+// normalizeVisibility checks who may read a field's values, and keeps roles
+// in the upper case roles are held in.
+func normalizeVisibility(v entities.FieldVisibility) (entities.FieldVisibility, error) {
+	v.Who = strings.TrimSpace(v.Who)
+	if v.Who == "" {
+		v.Who = entities.VisibleToEveryone
+	}
+	if !slices.Contains(visibilities, v.Who) {
+		return v, fmt.Errorf("%q is not who may read a field; use %s", v.Who, strings.Join(visibilities, ", "))
+	}
+	if v.Who != entities.VisibleToRoles {
+		if len(v.Roles) > 0 {
+			return v, fmt.Errorf("roles are named only when the field is read by chosen roles")
+		}
+		if v.Who == entities.VisibleToEveryone {
+			v.ShowInMatches = false
+			return entities.FieldVisibility{}, nil
+		}
+		return v, nil
+	}
+	if len(v.Roles) == 0 || len(v.Roles) > maxVisibilityRoles {
+		return v, fmt.Errorf("name 1 to %d roles that may read the field", maxVisibilityRoles)
+	}
+	roles := make([]string, 0, len(v.Roles))
+	for _, role := range v.Roles {
+		role = strings.ToUpper(strings.TrimSpace(role))
+		if err := checkText("a role", role); err != nil {
+			return v, err
+		}
+		if !slices.Contains(roles, role) {
+			roles = append(roles, role)
+		}
+	}
+	v.Roles = roles
+	return v, nil
 }
 
 func normalizeOptions(field entities.PersonField) ([]string, error) {
@@ -110,4 +158,19 @@ func checkText(what, text string) error {
 
 func hasControl(text string) bool {
 	return strings.ContainsFunc(text, func(r rune) bool { return r < 0x20 || r == 0x7f })
+}
+
+// VisibilityChanged reports whether saving asked changes who may read a
+// field that is now readable as current says, read as a save would store
+// both.
+func VisibilityChanged(current, asked entities.FieldVisibility) (bool, error) {
+	before, err := normalizeVisibility(current)
+	if err != nil {
+		before = current
+	}
+	after, err := normalizeVisibility(asked)
+	if err != nil {
+		return false, err
+	}
+	return !reflect.DeepEqual(before, after), nil
 }

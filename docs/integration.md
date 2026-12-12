@@ -2162,12 +2162,26 @@ starter's department" without a team for every grade and place.
 **Fields.** `PUT /api/v1/person-fields/{key}?project_id=…` defines one, with a
 `label` and a `kind`: `text`, `choice` (with `options`, in order, so "at or
 above Manager" means something), `yes_no` or `person` (a username, such as
-Reports to). `GET /api/v1/person-fields` lists them and `DELETE` removes one
+Reports to) or `number` (tested with `above`, `below` and `between`, such as
+an approval limit). `GET /api/v1/person-fields` lists them and `DELETE` removes one
 with everybody's value for it. A person's values are set with
 `PUT /api/v1/participants/{id}/fields` (`{"fields": {"department": "Finance"}}`,
 an empty value clears one), or by an import or sync that maps a column as
 `field.<key>`. Defining fields and setting values take the Designer role; a
 person never sets their own.
+
+**Who may read a field's values.** A field's `visibility` says who may read
+people's values for it: `{"who": "everyone"}` (the default), `"designers"`
+(designers and administrators), `"admins"`, or `"roles"` with `"roles":
+["HR"]`. Only an administrator changes it; a save that leaves it out keeps
+what the field had. Anyone else reads People without those values, cannot
+set them, and cannot import a column that writes them. A run does not record
+them in its `starter` variable, so a decision table cannot read them; a rule
+still routes by them, reading People when the task is made. With
+`"show_in_matches": true` the values may appear in the words a match is
+described in (the timeline, Try it, "who would get this step"); otherwise
+those say `hidden` in their place. Store a salary as a band (a choice field),
+not an amount.
 
 **The starter.** A run records who started it from their sign-in, as
 `started_by`, and their details as they were then in the `starter` variable:
@@ -2195,11 +2209,27 @@ active in the project whose fields satisfy every condition:
 | `at_least` | a choice field holding `value` or an option after it |
 | `same_as_starter` | holds what the starter's `starter_field` holds (the same field when not given) |
 | `same_as_person` | holds what the same field holds for the person whose username is in the variable `variable` |
+| `from_variable` | holds what the run's variable `variable` holds, such as the department a decision table chose |
 | `is_yes`, `is_no` | a yes/no field |
+| `above`, `below` | a number field above or below `value` |
+| `between` | a number field from `value` to `to`, both included |
 
 `field` may be `username`: `{"field": "username", "op": "same_as_starter",
 "starter_field": "reports_to"}` is the starter's manager. Text compares
 ignoring case.
+Add `"levels": 2` to go further up the same field: the starter's manager's
+manager (at most 10). A chain that ends early, or comes back on itself,
+finds nobody, and the timeline says where it stopped.
+
+**Who is above and below somebody.**
+`GET /api/v1/participants/{id}/managers?project_id=…&field=reports_to` lists
+their manager, their manager's manager and so on up to the top.
+`GET /api/v1/participants/{id}/reports?project_id=…&field=reports_to&depth=1`
+lists their direct reports, and `depth=all` (or a number) goes further down.
+Each person comes with `level`, 1 being nearest. `field` defaults to
+`reports_to` and must be a field of the kind `person`. A chain that loops, or
+names somebody not in People, stops and says why in `ends`. A field whose
+values the caller may not read is refused with 403.
 
 | Option | Default |
 | :-- | :-- |
@@ -2207,6 +2237,66 @@ ignoring case.
 | `include_starter` | `false`: the starter never approves their own request. |
 | `exclude_deciders` | `false`; `true` leaves out whoever already completed a task on the run. |
 | `fallback_group` | The team offered the task when nobody matches. With none, the task names nobody and falls to the people who run the system. |
+| `skip_away` | `false`; `true` leaves out people marked away when the task is made. A rule that finds only people who are away finds nobody, and the next rule is tried. |
+| `escalate_after` | None. An ISO 8601 duration such as `PT8H`: a task nobody claims in that time goes to the next rule that finds somebody, and so on down the list. Needs `pick` `first` and two or more rules; from one minute to a year. A task somebody claimed is left alone. |
+
+**Marking somebody away.** `PUT /api/v1/participants/{id}/away?project_id=…`
+with `{"away": {"from": "2027-01-02T00:00:00Z", "until": "2027-01-10T00:00:00Z",
+"note": "annual leave"}}` marks them away. `from` left out means from now.
+`{"away": null}` clears it. The person list returns `away` for each person.
+Marking somebody away moves none of their tasks: offer a task again for
+that.
+
+**Rules in order.** In place of `where`, a match can list `rules`, each
+with conditions on the request (`when`) and on the person (`where`). Rules
+are tried top to bottom, and the first that is for this request and finds
+somebody chooses: place a specific rule above a general one. With
+`"pick": "all"` the task goes to everyone any rule finds instead. `team`
+limits every rule to the members of one team, and a rule with no `where`
+then means everyone in it.
+
+```json
+"people_match": {
+  "team": "HR",
+  "rules": [
+    {"name": "Large amounts",
+     "when": [{"variable": "amount", "op": "above", "value": "100000000"}],
+     "where": [{"field": "grade", "op": "at_least", "value": "Director"}]},
+    {"name": "HR at the starter's branch",
+     "where": [{"field": "location", "op": "same_as_starter"}]},
+    {"name": "Anyone in HR"}
+  ]
+}
+```
+
+A `when` condition names a `variable` of the run or a detail of the
+`starter` (a field key, or `username`) and tests it with `is`, `one_of`,
+`at_least` (a starter's choice field), `above`, `below`, `between`, `is_yes`
+or `is_no`. A variable the run does not hold makes the rule not for the
+request. The timeline says which rule chose, by number and name, and why
+each rule above it chose nobody.
+
+A step that should only happen for some requests, such as a director's
+approval above 100M, is a gateway in front of it, not a rule: a rule decides
+who, a gateway decides whether.
+
+**Trying a rule.** `POST /api/v1/people-match/preview?project_id=…` with
+`{"match": {...}, "starter": "fajar", "variables": {"amount": 25000000}}`
+answers who the task would go to now, which rule chose them
+(`rule_number`, `rule_name`) and why each rule above it did not (`tried`).
+It takes the Designer role and refuses a rule a deploy would refuse.
+
+**Who a later step would go to.** `GET /api/v1/instances/{id}/steps/{step}/candidates`
+reads a user task of a running instance as if the run reached it now: for a
+people match, the `match` outcome above; for a step that names people, its
+`assignee`, `candidate_users` and `candidate_groups` with any lone variable
+read from the run; for one a decision table assigns, the table's key under
+`decided_by`, not run. Nothing is offered by asking, and a step between now
+and then can change the answer. Anyone who may read the instance may ask.
+
+[`docs/people-routing.md`](people-routing.md) works through a leave request
+routed this way: one HR team for every office, a decision table between the
+two approvals, and who each request reaches.
 
 In a BPMN file the rule is an extension element of the user task, in the
 `https://github.com/gsoultan/metis/schema/bpmn` namespace; import and export
@@ -2220,7 +2310,10 @@ carry it both ways:
 </metis:match>
 ```
 
-`includeStarter` and `excludeDeciders` take `true`.
+`includeStarter` and `excludeDeciders` take `true`. Rules in order are
+`<metis:rule name="…">` elements holding `<metis:when variable="amount"
+op="above" value="100000000"/>` and `<metis:where …/>`, with `pick` and
+`team` on `<metis:match>`.
 
 The rule is read when the task is made, and the people it found are the
 task's candidates from then on: editing someone's department later does not

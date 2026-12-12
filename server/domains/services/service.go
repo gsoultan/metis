@@ -452,7 +452,7 @@ func NewServiceFacade(
 	varHistorySvc := serviceimpl.NewVariableHistoryService(repo.VariableSnapshot())
 
 	auditWriter := serviceimpl.NewAuditWriter(repo.Audit())
-	taskSvc := serviceimpl.NewTaskService(repo, engine, auditWriter)
+	taskSvc := serviceimpl.NewTaskService(repo, engine, auditWriter, serviceimpl.WithTaskPeopleMatcher(participants))
 	externalTaskSvc := serviceimpl.NewExternalTaskService(repo, engine)
 	decisionSvc := serviceimpl.NewDecisionService(repo, tableEval)
 	var settings facadeSettings
@@ -505,7 +505,8 @@ func NewServiceFacade(
 	// not already decided. serviceimpl.PostgresLocker exists for work that has
 	// no such row to arbitrate it — a single-owner background consumer — and is
 	// the intended mechanism there. See docs/recovery.md §2.1.
-	jobSvc := serviceimpl.NewJobService(repo, engine, connectorSvc, serviceimpl.NewNoOpLocker(), impl.NewErrorBoundaryMatcher())
+	jobSvc := serviceimpl.NewJobService(repo, engine, connectorSvc, serviceimpl.NewNoOpLocker(), impl.NewErrorBoundaryMatcher(),
+		serviceimpl.WithNextRuleOfferer(taskSvc))
 	handlerFactory := impl.NewNodeHandlerFactory(engine, taskSvc, jobSvc, externalTaskSvc, decisionSvc, repo.Subscription(), auditWriter,
 		impl.WithPeopleMatcher(participants))
 	// After the engine, because a migration that skips a node advances the

@@ -14,43 +14,46 @@ import (
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/services"
 	servicecontracts "github.com/gsoultan/metis/server/domains/services/contracts"
+	serviceimpl "github.com/gsoultan/metis/server/domains/services/impl"
 	"github.com/gsoultan/metis/server/endpoints/principal"
 	"github.com/gsoultan/metis/server/repositories/models"
 )
 
 type Endpoints struct {
-	StartProcess         endpoint.Endpoint
-	GetInstance          endpoint.Endpoint
-	ListInstances        endpoint.Endpoint
-	GetExecutionPath     endpoint.Endpoint
-	GetAuditLogs         endpoint.Endpoint
-	ExportOCEL           endpoint.Endpoint
-	GetProcessStatistics endpoint.Endpoint
-	WaitingByStep        endpoint.Endpoint
-	Deadlines            endpoint.Endpoint
-	ActivateAdHocTask    endpoint.Endpoint
-	BroadcastSignal      endpoint.Endpoint
-	SendMessage          endpoint.Endpoint
-	ExecuteScript        endpoint.Endpoint
-	ListSubProcesses     endpoint.Endpoint
+	StartProcess              endpoint.Endpoint
+	GetInstance               endpoint.Endpoint
+	GetInstanceStepCandidates endpoint.Endpoint
+	ListInstances             endpoint.Endpoint
+	GetExecutionPath          endpoint.Endpoint
+	GetAuditLogs              endpoint.Endpoint
+	ExportOCEL                endpoint.Endpoint
+	GetProcessStatistics      endpoint.Endpoint
+	WaitingByStep             endpoint.Endpoint
+	Deadlines                 endpoint.Endpoint
+	ActivateAdHocTask         endpoint.Endpoint
+	BroadcastSignal           endpoint.Endpoint
+	SendMessage               endpoint.Endpoint
+	ExecuteScript             endpoint.Endpoint
+	ListSubProcesses          endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	return Endpoints{
-		StartProcess:         MakeStartProcessEndpoint(s),
-		GetInstance:          MakeGetInstanceEndpoint(s),
-		ListInstances:        MakeListInstancesEndpoint(s),
-		GetExecutionPath:     MakeGetExecutionPathEndpoint(s),
-		GetAuditLogs:         MakeGetAuditLogsEndpoint(s),
-		ExportOCEL:           MakeExportOCELEndpoint(s),
-		GetProcessStatistics: MakeGetProcessStatisticsEndpoint(s),
-		WaitingByStep:        MakeWaitingByStepEndpoint(s),
-		Deadlines:            MakeDeadlinesEndpoint(s),
-		ActivateAdHocTask:    MakeActivateAdHocTaskEndpoint(s),
-		BroadcastSignal:      MakeBroadcastSignalEndpoint(s),
-		SendMessage:          MakeSendMessageEndpoint(s),
-		ExecuteScript:        MakeExecuteScriptEndpoint(s),
-		ListSubProcesses:     MakeListSubProcessesEndpoint(s),
+		StartProcess:              MakeStartProcessEndpoint(s),
+		GetInstance:               MakeGetInstanceEndpoint(s),
+		GetInstanceStepCandidates: MakeGetInstanceStepCandidatesEndpoint(s),
+		ListInstances:             MakeListInstancesEndpoint(s),
+		GetExecutionPath:          MakeGetExecutionPathEndpoint(s),
+		GetAuditLogs:              MakeGetAuditLogsEndpoint(s),
+		ExportOCEL:                MakeExportOCELEndpoint(s),
+		GetProcessStatistics:      MakeGetProcessStatisticsEndpoint(s),
+		WaitingByStep:             MakeWaitingByStepEndpoint(s),
+		Deadlines:                 MakeDeadlinesEndpoint(s),
+		ActivateAdHocTask:         MakeActivateAdHocTaskEndpoint(s),
+		BroadcastSignal:           MakeBroadcastSignalEndpoint(s),
+		SendMessage:               MakeSendMessageEndpoint(s),
+		ExecuteScript:             MakeExecuteScriptEndpoint(s),
+		ListSubProcesses:          MakeListSubProcessesEndpoint(s),
 	}
 }
 
@@ -302,6 +305,26 @@ func MakeGetInstanceEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 		}
 		inst, err := s.GetInstance(ctx, id)
 		return GetInstanceResponse{Instance: inst, Err: err}, nil
+	}
+}
+
+// MakeGetInstanceStepCandidatesEndpoint answers who a step of a running
+// instance would be offered to if the run reached it now.
+func MakeGetInstanceStepCandidatesEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(GetInstanceStepCandidatesRequest)
+		if !ok {
+			return nil, fmt.Errorf("process: expected a GetInstanceStepCandidatesRequest, got %T", request)
+		}
+		id, err := uuid.Parse(req.ID)
+		if err != nil {
+			return GetInstanceStepCandidatesResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
+		}
+		candidates, err := serviceimpl.StepCandidates(ctx, s, id, req.Step)
+		if err != nil {
+			return GetInstanceStepCandidatesResponse{Err: err}, nil
+		}
+		return GetInstanceStepCandidatesResponse{Candidates: &candidates}, nil
 	}
 }
 

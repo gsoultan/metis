@@ -61,6 +61,12 @@ func RegisterHandlers(m *http.ServeMux, eps task.Endpoints, options []httptransp
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("POST /api/v1/tasks/{id}/offer-again", httptransport.NewServer(
+		eps.RematchTask,
+		decodeUnclaimTaskRequest,
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("POST /api/v1/tasks/{id}/delegate", httptransport.NewServer(
 		eps.DelegateTask,
 		decodeDelegateTaskRequest,

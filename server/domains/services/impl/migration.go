@@ -661,7 +661,11 @@ func (s *migrationService) apply(
 				if mapped != task.NodeID {
 					moved[task.NodeID] = mapped
 				}
-				if err := s.repo.Task().Update(txCtx, retargetTask(task, node)); err != nil {
+				retargeted, err := s.offeredByRule(txCtx, fresh, tasks, retargetTask(task, node), node)
+				if err != nil {
+					return err
+				}
+				if err := s.repo.Task().Update(txCtx, retargeted); err != nil {
 					return err
 				}
 			}
@@ -2262,4 +2266,60 @@ func disarmedDutyWarnings(targetNodes map[string]models.FlowNode) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// offeredByRule offers a task moved onto a step that names its people by a
+// rule to whoever the rule finds, as the step would have when the task was
+// made. The step names nobody itself, so the move alone left it offered to
+// nobody. Who it went to is on the timeline, in the move's transaction.
+func (s *migrationService) offeredByRule(ctx context.Context, instance models.ProcessInstanceModel, tasks []models.TaskModel, task models.TaskModel, node models.FlowNode) (models.TaskModel, error) {
+	rule, named, err := entities.PeopleMatchOf(entities.Node{ID: node.ID, Properties: node.Properties})
+	if err != nil || !named {
+		return task, err
+	}
+	matcher, ok := s.engine.(taskPeopleMatcher)
+	if !ok {
+		return task, apierr.Invalidf("step %s offers its task to people who match a rule, and this server keeps no People to match", node.ID)
+	}
+	run := entities.MatchRun{
+		StartedBy: instance.StartedBy,
+		Starter:   instance.Variables[entities.StarterVariable],
+		Variables: instance.Variables,
+	}
+	if rule.ExcludeDeciders {
+		for _, t := range tasks {
+			if t.Status == models.TaskCompleted && t.Assignee != "" && !slices.Contains(run.Deciders, t.Assignee) {
+				run.Deciders = append(run.Deciders, t.Assignee)
+			}
+		}
+	}
+	outcome, err := matcher.MatchPeople(ctx, uuid.UUID(instance.ProjectID), rule, run)
+	if err != nil {
+		return task, fmt.Errorf("step %s: could not find the people who match: %w", node.ID, err)
+	}
+	task.Assignee, task.Status = "", models.TaskUnclaimed
+	task.CandidateUsers = slices.Clone(outcome.Usernames)
+	task.CandidateGroups = nil
+	if outcome.FallbackGroup != "" {
+		task.CandidateGroups = []string{outcome.FallbackGroup}
+	}
+	if s.audit != nil {
+		nodeEntity := entities.Node{ID: node.ID, Name: node.Name}
+		if err := s.audit.RecordEvent(ctx, entities.AuditEntry{
+			Type:      peopleMatchedEvent,
+			Instance:  &entities.ProcessInstance{ID: uuid.UUID(instance.ID)},
+			Project:   &entities.Project{ID: uuid.UUID(instance.ProjectID)},
+			Node:      &nodeEntity,
+			Message:   offeredAgainMessage(outcome),
+			Timestamp: time.Now(),
+			Data: map[string]any{
+				"rule": outcome.Rule, "usernames": outcome.Usernames, "fallback_group": outcome.FallbackGroup,
+				"nobody": outcome.Nobody, "rule_number": outcome.RuleNumber, "rule_name": outcome.RuleName,
+				"tried": outcome.Tried, "again": true,
+			},
+		}); err != nil {
+			return task, fmt.Errorf("who the moved task was offered to was not recorded: %w", err)
+		}
+	}
+	return task, nil
 }
