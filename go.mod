@@ -13,9 +13,9 @@ require (
 	github.com/go-kit/kit v0.13.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
-	github.com/gsoultan/caduceus v0.2.5
+	github.com/gsoultan/caduceus v0.3.0
 	github.com/gsoultan/panmail-sdk v0.1.2
-	github.com/gsoultan/storm/v2 v2.1.5
+	github.com/gsoultan/storm/v2 v2.1.7
 	github.com/prometheus/client_golang v1.25.0
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/rs/zerolog v1.35.1
