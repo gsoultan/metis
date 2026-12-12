@@ -146,8 +146,8 @@ GET /api/v1/instances/{id}/steps/hr-approves/candidates
 
 answers the same `match` outcome, read from the run's variables and People as
 they are now. The table between the approvals has not run yet, so until it
-does `hrLocation` is not set and rule 2 finds nobody. Ask after it, or read
-the answer as "as of now".
+does `hrLocation` is not set: rule 2 finds nobody, and the answer is rule 3,
+anyone in HR. Ask after the table has run, or read the answer as "as of now".
 
 ## When People changes
 
