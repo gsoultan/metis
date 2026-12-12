@@ -12,6 +12,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/models"
 	"github.com/gsoultan/metis/server/repositories/store/project"
+	"github.com/gsoultan/metis/server/repositories/store/projectpeoplescope"
 	"github.com/gsoultan/storm/v2/runtime"
 )
 
@@ -141,11 +142,27 @@ func (r *projectRepository) Create(ctx context.Context, p models.ProjectModel) e
 	ins.SetOrganizationID(organizationID)
 	ins.SetName(p.Name)
 	setOrNullString(ins.SetDescription, ins.SetDescriptionNull, p.Description)
-	if _, err := ins.Insert(ctx, ex); err != nil {
+	row, err := ins.Insert(ctx, ex)
+	if err != nil {
 		if errors.Is(err, runtime.ErrUniqueViolation) {
 			return fmt.Errorf("%w: this organization already has a project called %q", apierr.ErrInvalidArgument, p.Name)
 		}
 		return fmt.Errorf("could not create the project: %w", err)
+	}
+	return scopeNewProject(ctx, ex, row.ID)
+}
+
+// scopeNewProject gives a new project the scope every project starts with:
+// the people it holds itself, and nobody else in the organization until an
+// administrator says so. A project without the row would read the same way,
+// so a failure here leaves nothing wider than intended.
+func scopeNewProject(ctx context.Context, ex runtime.Executor, projectID [16]byte) error {
+	ins := projectpeoplescope.Create()
+	ins.SetProjectID(projectID)
+	ins.SetMode(scopePicked)
+	ins.DoNothing()
+	if _, err := ins.Insert(ctx, ex); err != nil && !errors.Is(err, runtime.ErrConflict) {
+		return fmt.Errorf("could not say who the new project can give work to: %w", err)
 	}
 	return nil
 }

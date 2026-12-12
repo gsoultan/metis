@@ -86,8 +86,12 @@ func (r *workflowUserRepository) SetGroups(ctx context.Context, projectID, parti
 		if err != nil {
 			return err
 		}
-		_, found, err := workflowuser.New().
-			Where(workflowuser.ID.Eq(participantID), workflowuser.ProjectID.Eq(projectID)).
+		people, err := resolveProjectPeople(ctx, ex, projectID)
+		if err != nil {
+			return err
+		}
+		_, found, err := people.people(workflowuser.New()).
+			Where(workflowuser.ID.Eq(participantID)).
 			One(ctx, ex)
 		if err != nil {
 			return fmt.Errorf("could not read the participant: %w", err)
