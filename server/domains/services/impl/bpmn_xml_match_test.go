@@ -72,3 +72,59 @@ func checkMatch(t *testing.T, def *entities.ProcessDefinition, want entities.Peo
 	}
 	t.Fatalf("%s: no approve step", stage)
 }
+
+// A match of several rules keeps its order, its request conditions and its
+// team through a BPMN file.
+func TestRulesInOrderSurviveTheRoundTrip(t *testing.T) {
+	parser := &BPMNXMLParser{}
+	src := `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:metis="https://github.com/gsoultan/metis/schema/bpmn">
+  <process id="p" isExecutable="true">
+    <userTask id="approve">
+      <extensionElements>
+        <metis:match pick="first" team="HR">
+          <metis:rule name="Large amounts">
+            <metis:when variable="amount" op="between" value="100000000" to="500000000"/>
+            <metis:when starter="location" op="one_of"><metis:value>HO</metis:value><metis:value>Branch 1</metis:value></metis:when>
+            <metis:where field="grade" op="at_least" value="Director"/>
+          </metis:rule>
+          <metis:rule>
+            <metis:where field="location" op="from_variable" variable="hrLocation"/>
+          </metis:rule>
+        </metis:match>
+      </extensionElements>
+    </userTask>
+  </process>
+</definitions>`
+	want := entities.PeopleMatch{
+		Pick: entities.PickFirst,
+		Team: "HR",
+		Rules: []entities.MatchRule{
+			{
+				Name: "Large amounts",
+				When: []entities.RequestCondition{
+					{Variable: "amount", Op: entities.MatchBetween, Value: "100000000", To: "500000000"},
+					{Starter: "location", Op: entities.MatchOneOf, Values: []string{"HO", "Branch 1"}},
+				},
+				Where: []entities.MatchCondition{{Field: "grade", Op: entities.MatchAtLeast, Value: "Director"}},
+			},
+			{Where: []entities.MatchCondition{{Field: "location", Op: entities.MatchFromVariable, Variable: "hrLocation"}}},
+		},
+	}
+
+	def, err := parser.Parse(strings.NewReader(src))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	checkMatch(t, def, want, "after import")
+	out, err := parser.Export(def)
+	if err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	again, err := parser.Parse(strings.NewReader(string(out)))
+	if err != nil {
+		t.Fatalf("re-parse: %v", err)
+	}
+	checkMatch(t, again, want, "after the round trip")
+}

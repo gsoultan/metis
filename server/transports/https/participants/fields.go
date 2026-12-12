@@ -48,6 +48,20 @@ func registerFieldHandlers(m *http.ServeMux, eps participant.Endpoints, options 
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("POST /api/v1/people-match/preview", httptransport.NewServer(
+		eps.PreviewPeopleMatch,
+		func(_ context.Context, r *http.Request) (any, error) {
+			req := participant.PreviewPeopleMatchRequest{ProjectID: r.URL.Query().Get("project_id")}
+			decoder := json.NewDecoder(io.LimitReader(r.Body, maxFieldBody))
+			decoder.UseNumber()
+			if err := decoder.Decode(&req); err != nil {
+				return nil, apierr.Invalidf(`the body must be JSON with the rule and the request: {"match": {...}, "starter": "budi", "variables": {"amount": 1000}}: %v`, err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("PUT /api/v1/participants/{id}/fields", httptransport.NewServer(
 		eps.SetParticipantFields,
 		func(_ context.Context, r *http.Request) (any, error) {

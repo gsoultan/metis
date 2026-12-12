@@ -10,6 +10,9 @@ const (
 	// PersonFieldPerson holds the username of another person in the project:
 	// "Reports to".
 	PersonFieldPerson = "person"
+	// PersonFieldNumber holds a number, tested with above, below and
+	// between.
+	PersonFieldNumber = "number"
 )
 
 // The values a yes/no field holds.

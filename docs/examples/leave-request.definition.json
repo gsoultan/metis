@@ -1,0 +1,149 @@
+{
+  "key": "leave-request",
+  "name": "Leave request",
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Leave requested",
+      "type": "startEvent",
+      "x": 60,
+      "y": 200,
+      "documentation": "Started with `leaveType` (Annual, Sick, Maternity) and `days`. Who started it is recorded as `starter`."
+    },
+    {
+      "id": "manager-approves",
+      "name": "Manager approves",
+      "type": "userTask",
+      "x": 200,
+      "y": 190,
+      "documentation": "Offered to the starter's Reports to. No team is named anywhere: People says who that is when the task is made.",
+      "properties": {
+        "form_definition": "[{\"id\": \"approved\", \"label\": \"Approved\", \"type\": \"boolean\"}, {\"id\": \"note\", \"label\": \"Note\", \"type\": \"textarea\"}]",
+        "people_match": {
+          "where": [
+            {
+              "field": "username",
+              "op": "same_as_starter",
+              "starter_field": "reports_to"
+            }
+          ],
+          "fallback_group": "HR"
+        }
+      }
+    },
+    {
+      "id": "manager-said",
+      "name": "Manager approved?",
+      "type": "exclusiveGateway",
+      "x": 380,
+      "y": 200
+    },
+    {
+      "id": "which-hr",
+      "name": "Which HR office?",
+      "type": "businessRuleTask",
+      "x": 520,
+      "y": 190,
+      "documentation": "A step between the two approvals. Reads `leaveType` and `starter.location`, writes `hrLocation`. Nobody is offered the HR task yet: that is decided when the run reaches it.",
+      "properties": {
+        "decision_key": "leave-hr-location"
+      }
+    },
+    {
+      "id": "hr-approves",
+      "name": "HR approves",
+      "type": "userTask",
+      "x": 700,
+      "y": 190,
+      "documentation": "One HR team for every office. The rules are tried top to bottom; the first that is for this request and finds somebody chooses.",
+      "properties": {
+        "form_definition": "[{\"id\": \"approved\", \"label\": \"Approved\", \"type\": \"boolean\"}, {\"id\": \"note\", \"label\": \"Note\", \"type\": \"textarea\"}]",
+        "people_match": {
+          "team": "HR",
+          "exclude_deciders": true,
+          "fallback_group": "HR",
+          "rules": [
+            {
+              "name": "Long leave: someone who may approve it",
+              "when": [
+                {
+                  "variable": "days",
+                  "op": "above",
+                  "value": "10"
+                }
+              ],
+              "where": [
+                {
+                  "field": "max_leave_days",
+                  "op": "above",
+                  "value": "10"
+                }
+              ]
+            },
+            {
+              "name": "HR at the office the policy names",
+              "where": [
+                {
+                  "field": "location",
+                  "op": "from_variable",
+                  "variable": "hrLocation"
+                }
+              ]
+            },
+            {
+              "name": "Anyone in HR"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "approved",
+      "name": "Leave approved",
+      "type": "endEvent",
+      "x": 880,
+      "y": 200
+    },
+    {
+      "id": "rejected",
+      "name": "Leave rejected",
+      "type": "endEvent",
+      "x": 520,
+      "y": 360
+    }
+  ],
+  "flows": [
+    {
+      "id": "f1",
+      "source_ref": "start",
+      "target_ref": "manager-approves"
+    },
+    {
+      "id": "f2",
+      "source_ref": "manager-approves",
+      "target_ref": "manager-said"
+    },
+    {
+      "id": "f3",
+      "source_ref": "manager-said",
+      "target_ref": "which-hr",
+      "condition": "approved = true"
+    },
+    {
+      "id": "f4",
+      "source_ref": "manager-said",
+      "target_ref": "rejected",
+      "condition": "approved = false"
+    },
+    {
+      "id": "f5",
+      "source_ref": "which-hr",
+      "target_ref": "hr-approves"
+    },
+    {
+      "id": "f6",
+      "source_ref": "hr-approves",
+      "target_ref": "approved"
+    }
+  ]
+}

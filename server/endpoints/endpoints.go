@@ -327,6 +327,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.ListPersonFields = protected("ListPersonFields")(participantEndpoints.ListPersonFields)
 	participantEndpoints.SavePersonField = designer("SavePersonField")(participantEndpoints.SavePersonField)
 	participantEndpoints.DeletePersonField = designer("DeletePersonField")(participantEndpoints.DeletePersonField)
+	participantEndpoints.PreviewPeopleMatch = designer("PreviewPeopleMatch")(participantEndpoints.PreviewPeopleMatch)
 	participantEndpoints.SetParticipantFields = designer("SetParticipantFields")(participantEndpoints.SetParticipantFields)
 
 	// A directory source holds a connection string or an endpoint token, so

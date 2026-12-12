@@ -101,3 +101,23 @@ func MakeSetParticipantFieldsEndpoint(s services.ServiceFacade) endpoint.Endpoin
 		return SetParticipantFieldsResponse{Fields: fields, Err: err}, nil
 	}
 }
+
+// MakePreviewPeopleMatchEndpoint answers who a rule would offer a task to,
+// for a request the designer describes: the designer's "Try it".
+func MakePreviewPeopleMatchEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(PreviewPeopleMatchRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected a PreviewPeopleMatchRequest, got %T", request)
+		}
+		projectID, err := uuid.Parse(req.ProjectID)
+		if err != nil {
+			return PreviewPeopleMatchResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier", req.ProjectID)}, nil
+		}
+		outcome, err := s.PreviewPeopleMatch(ctx, projectID, req.Match, req.Starter, req.Variables)
+		if err != nil {
+			return PreviewPeopleMatchResponse{Err: err}, nil
+		}
+		return PreviewPeopleMatchResponse{Outcome: &outcome}, nil
+	}
+}

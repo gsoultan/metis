@@ -40,6 +40,7 @@ type Endpoints struct {
 	SavePersonField         endpoint.Endpoint
 	DeletePersonField       endpoint.Endpoint
 	SetParticipantFields    endpoint.Endpoint
+	PreviewPeopleMatch      endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
@@ -63,6 +64,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		SavePersonField:         MakeSavePersonFieldEndpoint(s),
 		DeletePersonField:       MakeDeletePersonFieldEndpoint(s),
 		SetParticipantFields:    MakeSetParticipantFieldsEndpoint(s),
+		PreviewPeopleMatch:      MakePreviewPeopleMatchEndpoint(s),
 	}
 }
 

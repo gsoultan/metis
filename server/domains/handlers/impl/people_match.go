@@ -107,6 +107,9 @@ func (h *UserTaskHandler) recordMatch(ctx context.Context, instance *entities.Pr
 			"usernames":      outcome.Usernames,
 			"fallback_group": outcome.FallbackGroup,
 			"nobody":         outcome.Nobody,
+			"rule_number":    outcome.RuleNumber,
+			"rule_name":      outcome.RuleName,
+			"tried":          outcome.Tried,
 		},
 	}
 	if instance.Project != nil {
@@ -119,6 +122,8 @@ func (h *UserTaskHandler) recordMatch(ctx context.Context, instance *entities.Pr
 
 func describeMatch(outcome entities.MatchOutcome) string {
 	switch {
+	case len(outcome.Usernames) > 0 && outcome.RuleNumber > 0 && (outcome.RuleNumber > 1 || len(outcome.Tried) > 0 || outcome.RuleName != ""):
+		return fmt.Sprintf("Offered to %s, chosen by rule %d%s: %s", strings.Join(outcome.Usernames, ", "), outcome.RuleNumber, ruleNameSuffix(outcome.RuleName), outcome.Rule)
 	case len(outcome.Usernames) > 0:
 		return fmt.Sprintf("Offered to %s: %s", strings.Join(outcome.Usernames, ", "), outcome.Rule)
 	case outcome.FallbackGroup != "":
@@ -126,4 +131,11 @@ func describeMatch(outcome entities.MatchOutcome) string {
 	default:
 		return fmt.Sprintf("Nobody matched (%s), so it waits for whoever runs the system", outcome.Nobody)
 	}
+}
+
+func ruleNameSuffix(name string) string {
+	if name == "" {
+		return ""
+	}
+	return " (" + name + ")"
 }

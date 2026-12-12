@@ -54,6 +54,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **People who match can list rules in order.** A user task's people match
+  takes `rules`, each with conditions on the request (`when`: a variable such
+  as the amount, or a detail of the starter such as their grade) and on the
+  person (`where`). The first rule that is for the request and finds somebody
+  chooses, so one HR team can be routed by location without a team per
+  branch; `"pick": "all"` offers the task to everyone any rule finds instead.
+  `team` limits every rule to one team's members. A match written with
+  `where` alone reads as one rule, as before. The timeline names the rule
+  that chose, and why each rule above it did not. BPMN files carry rules as
+  `<metis:rule>` elements.
+- **Number person fields**, tested with `above`, `below` and `between`, and
+  a `from_variable` test, so a person condition can read its value from the
+  run, such as the department a decision table chose.
+- **Trying a rule before deploying it.** `POST /api/v1/people-match/preview`
+  answers who a request would go to now, and which rule chose them. It takes
+  the Designer role.
+
 - **A step can be offered to the people who match.** A user task's
   `people_match` property names conditions on people's fields (is, one of, at
   or above, the same as the starter's or as a named person's, yes/no), and the

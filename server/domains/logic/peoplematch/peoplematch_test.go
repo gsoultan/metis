@@ -55,7 +55,7 @@ func TestAManagerInTheStartersDepartment(t *testing.T) {
 		entities.MatchCondition{Field: "grade", Op: entities.MatchAtLeast, Value: "manager"},
 		entities.MatchCondition{Field: "department", Op: entities.MatchSameAsStarter},
 	)
-	plan := Resolve(rule, testFields, Facts{Starter: map[string]string{"username": "budi", "department": "Finance"}})
+	plan := Resolve(rule.Where, testFields, Facts{Starter: map[string]string{"username": "budi", "department": "Finance"}})
 	if plan.Nobody != "" {
 		t.Fatalf("nobody: %s", plan.Nobody)
 	}
@@ -84,11 +84,11 @@ func TestAManagerInTheStartersDepartment(t *testing.T) {
 
 func TestTheStartersManager(t *testing.T) {
 	rule := where(entities.MatchCondition{Field: "username", Op: entities.MatchSameAsStarter, StarterField: "reports_to"})
-	plan := Resolve(rule, testFields, Facts{Starter: map[string]string{"username": "budi", "reports_to": "agus"}})
+	plan := Resolve(rule.Where, testFields, Facts{Starter: map[string]string{"username": "budi", "reports_to": "agus"}})
 	if plan.Username != "agus" || !plan.Admits(person("agus", nil)) || plan.Admits(person("hana", nil)) {
 		t.Fatalf("plan %+v", plan)
 	}
-	plan = Resolve(rule, testFields, Facts{Starter: map[string]string{"username": "budi"}})
+	plan = Resolve(rule.Where, testFields, Facts{Starter: map[string]string{"username": "budi"}})
 	if plan.Nobody != "the starter has no reports_to" {
 		t.Fatalf("a starter with no manager read as %q", plan.Nobody)
 	}
@@ -99,7 +99,7 @@ func TestExactValuesNarrowTheLookup(t *testing.T) {
 		entities.MatchCondition{Field: "grade", Op: entities.MatchIs, Value: "head"},
 		entities.MatchCondition{Field: "unit_head", Op: entities.MatchIsYes},
 	)
-	plan := Resolve(rule, testFields, Facts{})
+	plan := Resolve(rule.Where, testFields, Facts{})
 	if plan.Exact["grade"] != "Head" || plan.Exact["unit_head"] != "yes" {
 		t.Fatalf("exact %v", plan.Exact)
 	}
@@ -107,7 +107,7 @@ func TestExactValuesNarrowTheLookup(t *testing.T) {
 		entities.MatchCondition{Field: "grade", Op: entities.MatchIs, Value: "Head"},
 		entities.MatchCondition{Field: "grade", Op: entities.MatchIs, Value: "Staff"},
 	)
-	if Resolve(contradiction, testFields, Facts{}).Nobody == "" {
+	if Resolve(contradiction.Where, testFields, Facts{}).Nobody == "" {
 		t.Fatal("two grades at once matched somebody")
 	}
 }
@@ -120,18 +120,18 @@ func TestSameAsAPersonInAVariable(t *testing.T) {
 		}
 		return nil, false
 	}
-	plan := Resolve(rule, testFields, Facts{Variables: map[string]any{"requestFor": "dewi"}, Person: lookup})
+	plan := Resolve(rule.Where, testFields, Facts{Variables: map[string]any{"requestFor": "dewi"}, Person: lookup})
 	if !plan.Admits(person("x", map[string]string{"department": "Legal"})) {
 		t.Fatalf("plan %+v", plan)
 	}
-	if Resolve(rule, testFields, Facts{Variables: map[string]any{"requestFor": "ghost"}, Person: lookup}).Nobody == "" {
+	if Resolve(rule.Where, testFields, Facts{Variables: map[string]any{"requestFor": "ghost"}, Person: lookup}).Nobody == "" {
 		t.Fatal("a person who is not there matched")
 	}
 }
 
 func TestNoStarterMatchesNobodyRelativeToThem(t *testing.T) {
 	rule := where(entities.MatchCondition{Field: "department", Op: entities.MatchSameAsStarter})
-	if Resolve(rule, testFields, Facts{}).Nobody == "" {
+	if Resolve(rule.Where, testFields, Facts{}).Nobody == "" {
 		t.Fatal("a run with no starter matched the starter's department")
 	}
 }

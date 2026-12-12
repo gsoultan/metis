@@ -47,38 +47,152 @@ func (s *workflowUserService) MatchPeople(ctx context.Context, projectID uuid.UU
 			return peoplematch.PersonFacts(person), person.Active
 		},
 	}
-	plan := peoplematch.Resolve(rule, fields, facts)
-	if lookupErr != nil {
-		return entities.MatchOutcome{}, lookupErr
-	}
-	outcome := entities.MatchOutcome{Rule: strings.Join(plan.Described, "; ")}
-	if plan.Nobody != "" {
-		return nobodyMatched(outcome, rule, plan.Nobody), nil
-	}
-	people, err := s.participants.Matching(ctx, projectID, plan.Exact, plan.Username, matchReadLimit)
+	team, err := s.teamMembers(ctx, projectID, rule.Team)
 	if err != nil {
 		return entities.MatchOutcome{}, err
 	}
-	if len(people) >= matchReadLimit {
+
+	var outcome entities.MatchOutcome
+	var everyone []string
+	var rulesInWords []string
+	for i, r := range rule.RuleList() {
+		number := i + 1
+		applies, why, _ := peoplematch.Applies(r, fields, facts)
+		if !applies {
+			outcome.Tried = append(outcome.Tried, entities.RuleTried{Number: number, Name: r.Name, Why: "not for this request: " + why})
+			continue
+		}
+		found, words, nobody, err := s.matchRule(ctx, projectID, rule, r, fields, facts, run, team)
+		if lookupErr != nil {
+			return entities.MatchOutcome{}, lookupErr
+		}
+		if err != nil {
+			return entities.MatchOutcome{}, err
+		}
+		if nobody != "" {
+			outcome.Tried = append(outcome.Tried, entities.RuleTried{Number: number, Name: r.Name, Why: nobody})
+			continue
+		}
+		if !rule.PicksAll() {
+			outcome.Usernames, outcome.Rule = found, words
+			outcome.RuleNumber, outcome.RuleName = number, r.Name
+			return outcome, nil
+		}
+		rulesInWords = append(rulesInWords, words)
+		for _, username := range found {
+			if !slices.Contains(everyone, username) {
+				everyone = append(everyone, username)
+			}
+		}
+	}
+	if len(everyone) > peoplematch.MaxMatches {
 		return nobodyMatched(outcome, rule, tooMany()), nil
+	}
+	if len(everyone) > 0 {
+		slices.Sort(everyone)
+		outcome.Usernames, outcome.Rule = everyone, strings.Join(rulesInWords, " | ")
+		return outcome, nil
+	}
+	return nobodyMatched(outcome, rule, whyNobody(outcome.Tried)), nil
+}
+
+// matchRule is who one rule offers the task to. nobody says why it offers it
+// to nobody; err is a lookup that failed.
+func (s *workflowUserService) matchRule(ctx context.Context, projectID uuid.UUID, match entities.PeopleMatch, r entities.MatchRule, fields []entities.PersonField, facts peoplematch.Facts, run entities.MatchRun, team map[string]bool) (found []string, words, nobody string, err error) {
+	plan := peoplematch.Resolve(r.Where, fields, facts)
+	words = strings.Join(plan.Described, "; ")
+	if team != nil {
+		words = strings.TrimPrefix(words+"; in "+strings.TrimSpace(match.Team), "; ")
+	}
+	if plan.Nobody != "" {
+		return nil, words, plan.Nobody, nil
+	}
+	people, err := s.participants.Matching(ctx, projectID, plan.Exact, plan.Username, matchReadLimit)
+	if err != nil {
+		return nil, words, "", err
+	}
+	if len(people) >= matchReadLimit {
+		return nil, words, tooMany(), nil
 	}
 	for _, person := range people {
 		switch {
 		case !plan.Admits(person):
-		case !rule.IncludeStarter && person.Username == run.StartedBy:
-		case rule.ExcludeDeciders && slices.Contains(run.Deciders, person.Username):
+		case team != nil && !team[person.Username]:
+		case !match.IncludeStarter && person.Username == run.StartedBy:
+		case match.ExcludeDeciders && slices.Contains(run.Deciders, person.Username):
 		default:
-			outcome.Usernames = append(outcome.Usernames, person.Username)
+			found = append(found, person.Username)
 		}
 	}
 	switch {
-	case len(outcome.Usernames) > peoplematch.MaxMatches:
-		outcome.Usernames = nil
-		return nobodyMatched(outcome, rule, tooMany()), nil
-	case len(outcome.Usernames) == 0:
-		return nobodyMatched(outcome, rule, "nobody active in People matches"), nil
+	case len(found) > peoplematch.MaxMatches:
+		return nil, words, tooMany(), nil
+	case len(found) == 0:
+		return nil, words, "nobody active in People matches", nil
 	}
-	return outcome, nil
+	slices.Sort(found)
+	return found, words, "", nil
+}
+
+// teamMembers is the usernames of the team a match is limited to, or nil
+// when it is not limited to one. A team with nobody in it is an empty set,
+// not nil: the match then finds nobody, rather than everybody.
+func (s *workflowUserService) teamMembers(ctx context.Context, projectID uuid.UUID, team string) (map[string]bool, error) {
+	team = strings.TrimSpace(team)
+	if team == "" {
+		return nil, nil
+	}
+	if s.directory == nil {
+		return nil, fmt.Errorf("this server keeps no teams to limit people who match to %s", team)
+	}
+	members, err := s.directory.MembersOf(ctx, projectID, team)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(members))
+	for _, member := range members {
+		if member.Active {
+			out[member.Username] = true
+		}
+	}
+	return out, nil
+}
+
+// whyNobody says why no rule found anybody: the one reason when there was
+// one rule, and a count otherwise, with each rule's reason in Tried.
+func whyNobody(tried []entities.RuleTried) string {
+	switch len(tried) {
+	case 0:
+		return "the match has no rules"
+	case 1:
+		return tried[0].Why
+	}
+	return fmt.Sprintf("none of the %d rules found anybody", len(tried))
+}
+
+// PreviewPeopleMatch reads a rule as a run started now by starter would.
+func (s *workflowUserService) PreviewPeopleMatch(ctx context.Context, projectID uuid.UUID, rule entities.PeopleMatch, starter string, variables map[string]any) (entities.MatchOutcome, error) {
+	fields, err := s.ListPersonFields(ctx, projectID)
+	if err != nil {
+		return entities.MatchOutcome{}, err
+	}
+	if err := peoplematch.Validate(rule, fields); err != nil {
+		return entities.MatchOutcome{}, apierr.Invalidf("%v", err)
+	}
+	run := entities.MatchRun{StartedBy: strings.TrimSpace(starter), Variables: variables}
+	if run.StartedBy != "" {
+		found, ok, err := s.StarterOf(ctx, projectID, run.StartedBy)
+		if err != nil {
+			return entities.MatchOutcome{}, err
+		}
+		if !ok {
+			return entities.MatchOutcome{}, apierr.Invalidf("%s is not an active person of this project", run.StartedBy)
+		}
+		run.Starter = found.Variable()
+	}
+	// The starter was just read from People: read what was read.
+	rule.StarterDetails = entities.StarterAtStart
+	return s.MatchPeople(ctx, projectID, rule, run)
 }
 
 // starterFacts is the starter as the rule reads them: as the run recorded

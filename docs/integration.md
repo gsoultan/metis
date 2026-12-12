@@ -2162,7 +2162,8 @@ starter's department" without a team for every grade and place.
 **Fields.** `PUT /api/v1/person-fields/{key}?project_id=…` defines one, with a
 `label` and a `kind`: `text`, `choice` (with `options`, in order, so "at or
 above Manager" means something), `yes_no` or `person` (a username, such as
-Reports to). `GET /api/v1/person-fields` lists them and `DELETE` removes one
+Reports to) or `number` (tested with `above`, `below` and `between`, such as
+an approval limit). `GET /api/v1/person-fields` lists them and `DELETE` removes one
 with everybody's value for it. A person's values are set with
 `PUT /api/v1/participants/{id}/fields` (`{"fields": {"department": "Finance"}}`,
 an empty value clears one), or by an import or sync that maps a column as
@@ -2195,7 +2196,10 @@ active in the project whose fields satisfy every condition:
 | `at_least` | a choice field holding `value` or an option after it |
 | `same_as_starter` | holds what the starter's `starter_field` holds (the same field when not given) |
 | `same_as_person` | holds what the same field holds for the person whose username is in the variable `variable` |
+| `from_variable` | holds what the run's variable `variable` holds, such as the department a decision table chose |
 | `is_yes`, `is_no` | a yes/no field |
+| `above`, `below` | a number field above or below `value` |
+| `between` | a number field from `value` to `to`, both included |
 
 `field` may be `username`: `{"field": "username", "op": "same_as_starter",
 "starter_field": "reports_to"}` is the starter's manager. Text compares
@@ -2207,6 +2211,49 @@ ignoring case.
 | `include_starter` | `false`: the starter never approves their own request. |
 | `exclude_deciders` | `false`; `true` leaves out whoever already completed a task on the run. |
 | `fallback_group` | The team offered the task when nobody matches. With none, the task names nobody and falls to the people who run the system. |
+
+**Rules in order.** In place of `where`, a match can list `rules`, each
+with conditions on the request (`when`) and on the person (`where`). Rules
+are tried top to bottom, and the first that is for this request and finds
+somebody chooses: place a specific rule above a general one. With
+`"pick": "all"` the task goes to everyone any rule finds instead. `team`
+limits every rule to the members of one team, and a rule with no `where`
+then means everyone in it.
+
+```json
+"people_match": {
+  "team": "HR",
+  "rules": [
+    {"name": "Large amounts",
+     "when": [{"variable": "amount", "op": "above", "value": "100000000"}],
+     "where": [{"field": "grade", "op": "at_least", "value": "Director"}]},
+    {"name": "HR at the starter's branch",
+     "where": [{"field": "location", "op": "same_as_starter"}]},
+    {"name": "Anyone in HR"}
+  ]
+}
+```
+
+A `when` condition names a `variable` of the run or a detail of the
+`starter` (a field key, or `username`) and tests it with `is`, `one_of`,
+`at_least` (a starter's choice field), `above`, `below`, `between`, `is_yes`
+or `is_no`. A variable the run does not hold makes the rule not for the
+request. The timeline says which rule chose, by number and name, and why
+each rule above it chose nobody.
+
+A step that should only happen for some requests, such as a director's
+approval above 100M, is a gateway in front of it, not a rule: a rule decides
+who, a gateway decides whether.
+
+**Trying a rule.** `POST /api/v1/people-match/preview?project_id=…` with
+`{"match": {...}, "starter": "fajar", "variables": {"amount": 25000000}}`
+answers who the task would go to now, which rule chose them
+(`rule_number`, `rule_name`) and why each rule above it did not (`tried`).
+It takes the Designer role and refuses a rule a deploy would refuse.
+
+[`docs/people-routing.md`](people-routing.md) works through a leave request
+routed this way: one HR team for every office, a decision table between the
+two approvals, and who each request reaches.
 
 In a BPMN file the rule is an extension element of the user task, in the
 `https://github.com/gsoultan/metis/schema/bpmn` namespace; import and export
@@ -2220,7 +2267,10 @@ carry it both ways:
 </metis:match>
 ```
 
-`includeStarter` and `excludeDeciders` take `true`.
+`includeStarter` and `excludeDeciders` take `true`. Rules in order are
+`<metis:rule name="…">` elements holding `<metis:when variable="amount"
+op="above" value="100000000"/>` and `<metis:where …/>`, with `pick` and
+`team` on `<metis:match>`.
 
 The rule is read when the task is made, and the people it found are the
 task's candidates from then on: editing someone's department later does not

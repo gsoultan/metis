@@ -355,6 +355,11 @@ pick the failed one and choose "Show what failed" to read the cause and retry
 it. That is the operator's half of the product, and showing it needs something
 broken.
 
+For approvals routed by People rather than by team, `docs/examples/import.sh`
+also imports a leave request whose HR step reaches one HR team by office,
+grade and the number of days asked for. [`docs/people-routing.md`](docs/people-routing.md)
+shows who each request reaches, and how to ask before the run gets there.
+
 To seed an installation that is already set up, give it the password you chose:
 
 ```bash

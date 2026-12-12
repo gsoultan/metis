@@ -14,10 +14,14 @@ import (
 	"strings"
 
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/personfields"
 )
 
 const (
-	// MaxConditions is how many conditions one rule may hold.
+	// MaxRules is how many rules one match may list.
+	MaxRules = 20
+	// MaxConditions is how many conditions one rule may hold, on the person
+	// and on the request each.
 	MaxConditions = 10
 	// MaxValues is how many values a one_of condition may list.
 	MaxValues = 50
@@ -33,29 +37,71 @@ var variablePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 
 var ops = []string{
 	entities.MatchIs, entities.MatchOneOf, entities.MatchAtLeast,
-	entities.MatchSameAsStarter, entities.MatchSameAsPerson,
+	entities.MatchSameAsStarter, entities.MatchSameAsPerson, entities.MatchFromVariable,
 	entities.MatchIsYes, entities.MatchIsNo,
+	entities.MatchAbove, entities.MatchBelow, entities.MatchBetween,
 }
 
-// Validate checks a rule against the project's fields. It is what a deploy
+var requestOps = []string{
+	entities.MatchIs, entities.MatchOneOf, entities.MatchAtLeast,
+	entities.MatchIsYes, entities.MatchIsNo,
+	entities.MatchAbove, entities.MatchBelow, entities.MatchBetween,
+}
+
+// Validate checks a match against the project's fields. It is what a deploy
 // asks, so a process naming a field the project does not have, or a grade
 // that is not one of the grades, is refused before any run reaches it.
-func Validate(rule entities.PeopleMatch, fields []entities.PersonField) error {
-	if len(rule.Where) == 0 {
-		return fmt.Errorf("people who match needs at least one condition")
+func Validate(match entities.PeopleMatch, fields []entities.PersonField) error {
+	rules := match.RuleList()
+	if len(rules) == 0 {
+		return fmt.Errorf("people who match needs at least one rule with a condition")
 	}
-	if len(rule.Where) > MaxConditions {
-		return fmt.Errorf("people who match holds at most %d conditions", MaxConditions)
+	if len(rules) > MaxRules {
+		return fmt.Errorf("people who match holds at most %d rules", MaxRules)
 	}
-	switch rule.StarterDetails {
+	switch match.Pick {
+	case "", entities.PickFirst, entities.PickAll:
+	default:
+		return fmt.Errorf("people who match picks %q or %q, not %q", entities.PickFirst, entities.PickAll, match.Pick)
+	}
+	switch match.StarterDetails {
 	case "", entities.StarterAtStart, entities.StarterNow:
 	default:
-		return fmt.Errorf("the starter's details are read %q or %q, not %q", entities.StarterAtStart, entities.StarterNow, rule.StarterDetails)
+		return fmt.Errorf("the starter's details are read %q or %q, not %q", entities.StarterAtStart, entities.StarterNow, match.StarterDetails)
 	}
-	if strings.ContainsFunc(rule.FallbackGroup, isControl) || len(rule.FallbackGroup) > maxValueLength {
+	if !usableName(match.FallbackGroup) {
 		return fmt.Errorf("the fallback team's name is not usable")
 	}
+	if !usableName(match.Team) {
+		return fmt.Errorf("the team's name is not usable")
+	}
 	byKey := fieldsByKey(fields)
+	for i, rule := range rules {
+		if err := validateRule(rule, strings.TrimSpace(match.Team) != "", byKey); err != nil {
+			if len(rules) == 1 {
+				return err
+			}
+			return fmt.Errorf("rule %d: %w", i+1, err)
+		}
+	}
+	return nil
+}
+
+func validateRule(rule entities.MatchRule, scoped bool, byKey map[string]entities.PersonField) error {
+	if !usableName(rule.Name) {
+		return fmt.Errorf("the rule's name is not usable")
+	}
+	if len(rule.Where) == 0 && !scoped {
+		return fmt.Errorf("people who match needs at least one condition on the person, or a team to offer the task to")
+	}
+	if len(rule.Where) > MaxConditions || len(rule.When) > MaxConditions {
+		return fmt.Errorf("a rule holds at most %d conditions on the person and %d on the request", MaxConditions, MaxConditions)
+	}
+	for i, condition := range rule.When {
+		if err := validateRequest(condition, byKey); err != nil {
+			return fmt.Errorf("request condition %d: %w", i+1, err)
+		}
+	}
 	for i, condition := range rule.Where {
 		if err := validateCondition(condition, byKey); err != nil {
 			return fmt.Errorf("condition %d: %w", i+1, err)
@@ -77,25 +123,6 @@ func validateCondition(c entities.MatchCondition, byKey map[string]entities.Pers
 		kind = entities.PersonFieldPerson
 	}
 	switch c.Op {
-	case entities.MatchIs:
-		_, err := fixedValue(field, kind, c.Value)
-		return err
-	case entities.MatchOneOf:
-		if len(c.Values) == 0 || len(c.Values) > MaxValues {
-			return fmt.Errorf("one of needs 1 to %d values", MaxValues)
-		}
-		for _, value := range c.Values {
-			if _, err := fixedValue(field, kind, value); err != nil {
-				return err
-			}
-		}
-		return nil
-	case entities.MatchAtLeast:
-		if kind != entities.PersonFieldChoice {
-			return fmt.Errorf("at or above needs a choice field; %q is %s", c.Field, kind)
-		}
-		_, err := fixedValue(field, kind, c.Value)
-		return err
 	case entities.MatchSameAsStarter:
 		if c.StarterField == "" || c.StarterField == c.Field {
 			return nil
@@ -109,12 +136,115 @@ func validateCondition(c entities.MatchCondition, byKey map[string]entities.Pers
 			return fmt.Errorf("same as a person needs the name of the variable holding their username")
 		}
 		return nil
-	default: // is_yes, is_no
-		if kind != entities.PersonFieldYesNo {
-			return fmt.Errorf("is yes and is no need a yes/no field; %q is %s", c.Field, kind)
+	case entities.MatchFromVariable:
+		if !variablePattern.MatchString(c.Variable) {
+			return fmt.Errorf("the value of a variable needs the variable's name")
 		}
 		return nil
 	}
+	return validateTest(field, kind, c.Field, c.Op, c.Value, c.Values, c.To)
+}
+
+// validateRequest checks a condition on the request: a variable of the run,
+// or a detail of the starter.
+func validateRequest(c entities.RequestCondition, byKey map[string]entities.PersonField) error {
+	if !slices.Contains(requestOps, c.Op) {
+		return fmt.Errorf("%q is not a test of the request; use %s", c.Op, strings.Join(requestOps, ", "))
+	}
+	switch {
+	case c.Variable != "" && c.Starter != "":
+		return fmt.Errorf("a request condition tests a variable or a detail of the starter, not both")
+	case c.Variable != "":
+		if !variablePattern.MatchString(c.Variable) {
+			return fmt.Errorf("%q is not a variable's name", c.Variable)
+		}
+		// A variable has no declared kind here: it is whatever the form or
+		// a step wrote. Its tests are checked as text, numbers or yes/no.
+		kind := entities.PersonFieldText
+		switch c.Op {
+		case entities.MatchAbove, entities.MatchBelow, entities.MatchBetween:
+			kind = entities.PersonFieldNumber
+		case entities.MatchAtLeast:
+			return fmt.Errorf("at or above needs a choice field of the starter; a variable has no order of options")
+		case entities.MatchIsYes, entities.MatchIsNo:
+			return nil
+		}
+		return validateTest(entities.PersonField{Label: c.Variable}, kind, c.Variable, c.Op, c.Value, c.Values, c.To)
+	case c.Starter != "":
+		field, isField := byKey[c.Starter]
+		if c.Starter != entities.MatchUsername && !isField {
+			return fmt.Errorf("this project has no person field %q to read from the starter", c.Starter)
+		}
+		kind := field.Kind
+		if c.Starter == entities.MatchUsername {
+			kind = entities.PersonFieldPerson
+		}
+		return validateTest(field, kind, c.Starter, c.Op, c.Value, c.Values, c.To)
+	}
+	return fmt.Errorf("a request condition needs a variable or a detail of the starter to test")
+}
+
+// validateTest checks a test that compares with fixed values.
+func validateTest(field entities.PersonField, kind, name, op, value string, values []string, to string) error {
+	switch op {
+	case entities.MatchIs:
+		_, err := fixedValue(field, kind, value)
+		return err
+	case entities.MatchOneOf:
+		if len(values) == 0 || len(values) > MaxValues {
+			return fmt.Errorf("one of needs 1 to %d values", MaxValues)
+		}
+		for _, v := range values {
+			if _, err := fixedValue(field, kind, v); err != nil {
+				return err
+			}
+		}
+		return nil
+	case entities.MatchAtLeast:
+		if kind != entities.PersonFieldChoice {
+			return fmt.Errorf("at or above needs a choice field; %q is %s", name, kind)
+		}
+		_, err := fixedValue(field, kind, value)
+		return err
+	case entities.MatchAbove, entities.MatchBelow, entities.MatchBetween:
+		if kind != entities.PersonFieldNumber {
+			return fmt.Errorf("above, below and between need a number field; %q is %s", name, kind)
+		}
+		_, _, err := numberRange(op, value, to)
+		return err
+	case entities.MatchIsYes, entities.MatchIsNo:
+		if kind != entities.PersonFieldYesNo {
+			return fmt.Errorf("is yes and is no need a yes/no field; %q is %s", name, kind)
+		}
+		return nil
+	}
+	return fmt.Errorf("%q is not a test", op)
+}
+
+// numberRange is the range a number test admits. A nil end is open.
+func numberRange(op, value, to string) (low, high *float64, err error) {
+	from, ok := personfields.ParseNumber(value)
+	if !ok {
+		return nil, nil, fmt.Errorf("%q is not a number", value)
+	}
+	switch op {
+	case entities.MatchAbove:
+		return &from, nil, nil
+	case entities.MatchBelow:
+		return nil, &from, nil
+	}
+	upTo, ok := personfields.ParseNumber(to)
+	if !ok {
+		return nil, nil, fmt.Errorf("between needs a number to end at; %q is not one", to)
+	}
+	if upTo < from {
+		return nil, nil, fmt.Errorf("between %s and %s ends below where it starts", value, to)
+	}
+	return &from, &upTo, nil
+}
+
+func usableName(name string) bool {
+	return !strings.ContainsFunc(name, isControl) && len(name) <= maxValueLength
 }
 
 // fixedValue is a value a rule fixes, as people's values hold it: a choice
@@ -137,6 +267,12 @@ func fixedValue(field entities.PersonField, kind, value string) (string, error) 
 		return "", fmt.Errorf("%q is not one of the choices for %s: %s", value, field.Label, strings.Join(field.Options, ", "))
 	case entities.PersonFieldYesNo:
 		return "", fmt.Errorf("use is yes or is no for %s", field.Label)
+	case entities.PersonFieldNumber:
+		number, ok := personfields.ParseNumber(value)
+		if !ok {
+			return "", fmt.Errorf("%s is a number, not %q", field.Label, value)
+		}
+		return personfields.FormatNumber(number), nil
 	}
 	return value, nil
 }
@@ -150,9 +286,14 @@ func FieldsUsed(rule entities.PeopleMatch) []string {
 			out = append(out, key)
 		}
 	}
-	for _, c := range rule.Where {
-		add(c.Field)
-		add(c.StarterField)
+	for _, r := range rule.RuleList() {
+		for _, c := range r.Where {
+			add(c.Field)
+			add(c.StarterField)
+		}
+		for _, c := range r.When {
+			add(c.Starter)
+		}
 	}
 	return out
 }

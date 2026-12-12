@@ -2,6 +2,8 @@ package personfields
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -43,6 +45,8 @@ func cleanValue(field entities.PersonField, value string) (string, error) {
 		return choiceValue(field, value)
 	case entities.PersonFieldYesNo:
 		return yesNoValue(field, value)
+	case entities.PersonFieldNumber:
+		return numberValue(field, value)
 	default:
 		return textValue(field, value)
 	}
@@ -66,6 +70,34 @@ func yesNoValue(field entities.PersonField, value string) (string, error) {
 	}
 	return "", fmt.Errorf("%s is yes or no, not %q", field.Label, value)
 }
+
+// numberValue keeps a number in one spelling, so 1,000 typed in a sheet and
+// 1000 typed on a page are the same value: digits, an optional minus and an
+// optional point, with thousands separators dropped.
+func numberValue(field entities.PersonField, value string) (string, error) {
+	number, ok := ParseNumber(value)
+	if !ok {
+		return "", fmt.Errorf("%s is a number, not %q", field.Label, value)
+	}
+	return FormatNumber(number), nil
+}
+
+// ParseNumber reads a number as a person types one, allowing thousands
+// separators written as commas or underscores.
+func ParseNumber(value string) (float64, bool) {
+	cleaned := strings.NewReplacer(",", "", "_", "", " ", "").Replace(strings.TrimSpace(value))
+	if cleaned == "" {
+		return 0, false
+	}
+	number, err := strconv.ParseFloat(cleaned, 64)
+	if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
+		return 0, false
+	}
+	return number, true
+}
+
+// FormatNumber is the one spelling a number is kept in.
+func FormatNumber(number float64) string { return strconv.FormatFloat(number, 'f', -1, 64) }
 
 func textValue(field entities.PersonField, value string) (string, error) {
 	if utf8.RuneCountInString(value) > MaxValueLength {

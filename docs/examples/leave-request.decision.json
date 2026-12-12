@@ -1,0 +1,18 @@
+{
+  "key": "leave-hr-location",
+  "name": "Which HR office checks a leave request",
+  "hit_policy": "FIRST",
+  "inputs": [
+    { "id": "in_type",     "label": "Leave type",         "expression": "leaveType",        "type": "string" },
+    { "id": "in_location", "label": "Starter's location", "expression": "starter.location", "type": "string" }
+  ],
+  "outputs": [
+    { "id": "out_location", "label": "HR location", "name": "hrLocation", "type": "string" }
+  ],
+  "rules": [
+    { "id": "r1", "description": "Maternity leave is always handled at head office", "inputs": ["Maternity", "-"],        "outputs": ["HO"] },
+    { "id": "r2", "description": "Branch 1 has its own HR",                          "inputs": ["-", "Branch 1"],         "outputs": ["Branch 1"] },
+    { "id": "r3", "description": "Branch 2 has its own HR",                          "inputs": ["-", "Branch 2"],         "outputs": ["Branch 2"] },
+    { "id": "r4", "description": "Everywhere else is served by head office",         "inputs": ["-", "-"],                "outputs": ["HO"] }
+  ]
+}

@@ -1,0 +1,154 @@
+# Routing approvals by People: a worked example
+
+One HR team serves head office and two branches. A leave request goes to the
+requester's manager first, then to HR. Which HR person depends on the request
+and on where the requester works. Nobody keeps a team per office: the routing
+reads what People already knows.
+
+The files are in [`docs/examples`](examples):
+
+| File | What it is |
+| :-- | :-- |
+| `leave-request.people.json` | Five person fields and nine people, four of them in the HR team |
+| `leave-request.decision.json` | The policy table: which HR office handles a request |
+| `leave-request.definition.json` | The process |
+
+`./docs/examples/import.sh` defines the fields, imports the people, then
+deploys the table and the process. `tests/people/leave_example_test.go`
+deploys the same files and checks every result in this page.
+
+## The people
+
+| Person | Department | Location | Grade | Reports to | Approves leave up to | Team |
+| :-- | :-- | :-- | :-- | :-- | --: | :-- |
+| fajar | Sales | Branch 2 | Staff | tono | | |
+| lusi | Operations | Branch 1 | Staff | dodi | | |
+| wati | Operations | Branch 3 | Staff | dodi | | |
+| tono | Sales | Branch 2 | Manager | | | |
+| dodi | Operations | Branch 1 | Manager | | | |
+| budi | HR | HO | Head | | 30 days | HR |
+| rina | HR | HO | Supervisor | | 15 days | HR |
+| eka | HR | Branch 1 | Staff | | 5 days | HR |
+| sari | HR | Branch 2 | Supervisor | | 10 days | HR |
+
+*Location* and *Grade* are choice fields, *Reports to* names a person, and
+*Approves leave up to* is a number field.
+
+## The process
+
+```
+Leave requested ─► Manager approves ─► approved? ─► Which HR office? ─► HR approves ─► Leave approved
+                                           └──────► Leave rejected
+```
+
+It starts with `leaveType` (Annual, Sick, Maternity) and `days`. Metis
+records who started it as `starter`.
+
+**Manager approves** is offered to the starter's *Reports to*:
+
+```json
+"people_match": {
+  "where": [{"field": "username", "op": "same_as_starter", "starter_field": "reports_to"}],
+  "fallback_group": "HR"
+}
+```
+
+**Which HR office?** is a decision table between the two approvals. It reads
+`leaveType` and `starter.location` and writes `hrLocation`:
+
+| Leave type | Starter's location | HR location |
+| :-- | :-- | :-- |
+| Maternity | - | HO |
+| - | Branch 1 | Branch 1 |
+| - | Branch 2 | Branch 2 |
+| - | - | HO |
+
+**HR approves** has three rules, tried top to bottom. The first rule that
+fits the request and finds somebody chooses.
+
+```json
+"people_match": {
+  "team": "HR",
+  "exclude_deciders": true,
+  "fallback_group": "HR",
+  "rules": [
+    {"name": "Long leave: someone who may approve it",
+     "when":  [{"variable": "days", "op": "above", "value": "10"}],
+     "where": [{"field": "max_leave_days", "op": "above", "value": "10"}]},
+    {"name": "HR at the office the policy names",
+     "where": [{"field": "location", "op": "from_variable", "variable": "hrLocation"}]},
+    {"name": "Anyone in HR"}
+  ]
+}
+```
+
+- `team` keeps every rule inside HR. Rule 3 names no person condition, so it
+  means everyone in the team. It is the catch-all.
+- Rule 1 is above rule 2 on purpose: the specific rule must come before the
+  general one.
+- `from_variable` lets the table between the approvals decide the office.
+  The rule decides who in that office approves.
+- `exclude_deciders` means whoever approved as manager is never asked again.
+
+## Who gets each request
+
+| Request | Manager step | HR step | Chosen by |
+| :-- | :-- | :-- | :-- |
+| fajar, Annual, 3 days | tono | sari | rule 2 (Branch 2) |
+| fajar, Annual, 14 days | tono | budi, rina | rule 1 (more than 10 days) |
+| fajar, Maternity, 5 days | tono | budi, rina | rule 2 (the table says HO) |
+| lusi, Annual, 2 days | dodi | eka | rule 2 (Branch 1) |
+| wati, Annual, 2 days | dodi | budi, rina | rule 2 (Branch 3 has no HR, so HO) |
+
+When a step lists two people, both see the task in their inbox and either
+can claim it. Whoever claims first takes it.
+
+The run's timeline records the choice, for example: *Offered to sari, chosen
+by rule 2 (HR at the office the policy names): Location is Branch 2 (from
+hrLocation); in HR.* The same entry lists why each rule above the winner chose
+nobody.
+
+## Asking before the run gets there
+
+The HR approver is not chosen while the manager decides, or while the table
+runs. It is chosen when the run reaches **HR approves**, from People as it is
+at that moment.
+
+To try a rule before deploying it, or to see who a request would reach, send
+the rule and the request:
+
+```
+POST /api/v1/people-match/preview?project_id=…
+{
+  "match": { …the HR step's people_match… },
+  "starter": "fajar",
+  "variables": {"leaveType": "Annual", "days": 14, "hrLocation": "Branch 2"}
+}
+```
+
+```json
+{"outcome": {
+  "usernames": ["budi", "rina"],
+  "rule": "Approves leave up to is above 10; in HR",
+  "rule_number": 1,
+  "rule_name": "Long leave: someone who may approve it"
+}}
+```
+
+It takes the Designer role, and it refuses a rule that a deploy would refuse.
+
+## When People changes
+
+Rules read People when each task is made, so People is the one place to keep
+up to date, by hand or with a scheduled sync that maps columns as
+`field.<key>`.
+
+- **Someone is promoted or moves office.** Tasks made after the change follow
+  the new details. A task already offered stays with the people it was offered
+  to.
+- **Someone leaves HR or the company.** Remove them from the team, or
+  deactivate them. New tasks no longer reach them. Their history stays: every
+  task they completed, and every timeline entry, still names them.
+- **The requester changes.** The run reads the requester as they were when
+  they submitted. Set `starter_details` to `now` to read them as People has
+  them when the task is made.

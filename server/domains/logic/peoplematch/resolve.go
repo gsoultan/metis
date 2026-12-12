@@ -1,11 +1,13 @@
 package peoplematch
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/personfields"
 )
 
 // Facts is what a rule is read against when a task is made.
@@ -45,19 +47,35 @@ type test struct {
 	// fold compares ignoring case, for a text field, whose values are kept
 	// as typed.
 	fold bool
+	// numeric tests a number field against a range in place of allowed.
+	numeric   bool
+	low, high *float64
+	// open leaves the ends out: above and below are strict.
+	open bool
 }
 
-// Resolve reads a rule against the facts of one run.
-func Resolve(rule entities.PeopleMatch, fields []entities.PersonField, facts Facts) Plan {
+// Resolve reads a rule's conditions on the person against the facts of one
+// run.
+func Resolve(conditions []entities.MatchCondition, fields []entities.PersonField, facts Facts) Plan {
 	byKey := fieldsByKey(fields)
 	plan := Plan{Exact: map[string]string{}}
-	for _, c := range rule.Where {
+	for _, c := range conditions {
 		field := byKey[c.Field]
 		kind := field.Kind
 		if c.Field == entities.MatchUsername {
 			kind = entities.PersonFieldPerson
 		}
 		label := labelOf(field, c.Field)
+		if isNumberTest(c.Op) {
+			low, high, err := numberRange(c.Op, c.Value, c.To)
+			if err != nil {
+				plan.Nobody = fmt.Sprintf("%s: %v", label, err)
+				return plan
+			}
+			plan.Described = append(plan.Described, describeNumber(label, c.Op, c.Value, c.To))
+			plan.tests = append(plan.tests, test{field: c.Field, numeric: true, low: low, high: high, open: c.Op != entities.MatchBetween})
+			continue
+		}
 		allowed, described, nobody := allowedValues(c, field, kind, label, facts)
 		if nobody != "" {
 			plan.Nobody = nobody
@@ -145,6 +163,16 @@ func allowedValues(c entities.MatchCondition, field entities.PersonField, kind, 
 			return nil, "", fmt.Sprintf("%s has no %s", username, label)
 		}
 		return []string{value}, fmt.Sprintf("%s is %s's (%s)", label, username, value), ""
+	case entities.MatchFromVariable:
+		raw, ok := TextOf(facts.Variables[c.Variable])
+		if !ok {
+			return nil, "", fmt.Sprintf("the variable %s holds no value for %s", c.Variable, label)
+		}
+		value, err := fixedValue(field, kind, raw)
+		if err != nil {
+			return nil, "", fmt.Sprintf("%s, from %s: %v", label, c.Variable, err)
+		}
+		return []string{value}, fmt.Sprintf("%s is %s (from %s)", label, value, c.Variable), ""
 	case entities.MatchIsYes:
 		return []string{entities.PersonFieldYes}, label + " is yes", ""
 	case entities.MatchIsNo:
@@ -166,11 +194,83 @@ func (p Plan) Admits(person entities.WorkflowUser) bool {
 		if t.field == entities.MatchUsername {
 			held = person.Username
 		}
-		if held == "" || !contains(t.allowed, held, t.fold) {
+		if held == "" || !t.holds(held) {
 			return false
 		}
 	}
 	return true
+}
+
+func (t test) holds(held string) bool {
+	if !t.numeric {
+		return contains(t.allowed, held, t.fold)
+	}
+	number, ok := personfields.ParseNumber(held)
+	return ok && inRange(number, t.low, t.high, t.open)
+}
+
+func inRange(number float64, low, high *float64, open bool) bool {
+	if low != nil && (number < *low || (open && number == *low)) {
+		return false
+	}
+	if high != nil && (number > *high || (open && number == *high)) {
+		return false
+	}
+	return true
+}
+
+func isNumberTest(op string) bool {
+	return op == entities.MatchAbove || op == entities.MatchBelow || op == entities.MatchBetween
+}
+
+func describeNumber(label, op, value, to string) string {
+	switch op {
+	case entities.MatchAbove:
+		return fmt.Sprintf("%s is above %s", label, value)
+	case entities.MatchBelow:
+		return fmt.Sprintf("%s is below %s", label, value)
+	}
+	return fmt.Sprintf("%s is between %s and %s", label, value, to)
+}
+
+// TextOf is a variable's value as a rule compares it: text as written, a
+// number in the one spelling numbers are kept in, yes or no for a boolean.
+// Missing, empty or anything else holds no value.
+func TextOf(value any) (string, bool) {
+	switch v := value.(type) {
+	case string:
+		v = strings.TrimSpace(v)
+		return v, v != ""
+	case bool:
+		if v {
+			return entities.PersonFieldYes, true
+		}
+		return entities.PersonFieldNo, true
+	}
+	if number, ok := numberOf(value); ok {
+		return personfields.FormatNumber(number), true
+	}
+	return "", false
+}
+
+func numberOf(value any) (float64, bool) {
+	switch v := value.(type) {
+	case float64:
+		return v, true
+	case float32:
+		return float64(v), true
+	case int:
+		return float64(v), true
+	case int32:
+		return float64(v), true
+	case int64:
+		return float64(v), true
+	case json.Number:
+		return personfields.ParseNumber(v.String())
+	case string:
+		return personfields.ParseNumber(v)
+	}
+	return 0, false
 }
 
 func contains(allowed []string, value string, fold bool) bool {

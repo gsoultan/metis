@@ -49,3 +49,19 @@ type SetParticipantFieldsResponse struct {
 }
 
 func (r SetParticipantFieldsResponse) Failed() error { return r.Err }
+
+// PreviewPeopleMatchRequest is a rule and the request to read it against:
+// who starts it, and the values the request carries.
+type PreviewPeopleMatchRequest struct {
+	ProjectID string               `json:"-"`
+	Match     entities.PeopleMatch `json:"match"`
+	Starter   string               `json:"starter,omitzero"`
+	Variables map[string]any       `json:"variables,omitzero"`
+}
+
+type PreviewPeopleMatchResponse struct {
+	Outcome *entities.MatchOutcome `json:"outcome,omitzero"`
+	Err     error                  `json:"err,omitzero"`
+}
+
+func (r PreviewPeopleMatchResponse) Failed() error { return r.Err }

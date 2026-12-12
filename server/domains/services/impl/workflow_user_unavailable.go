@@ -101,3 +101,8 @@ func (unavailableWorkflowUsers) SetWorkflowUserGroups(context.Context, uuid.UUID
 func (unavailableWorkflowUsers) MatchPeople(context.Context, uuid.UUID, entities.PeopleMatch, entities.MatchRun) (entities.MatchOutcome, error) {
 	return entities.MatchOutcome{}, apierr.Invalidf("%s", unavailableReason)
 }
+
+// PreviewPeopleMatch refuses: with no directory there is nobody to match.
+func (unavailableWorkflowUsers) PreviewPeopleMatch(context.Context, uuid.UUID, entities.PeopleMatch, string, map[string]any) (entities.MatchOutcome, error) {
+	return entities.MatchOutcome{}, apierr.Invalidf("%s", unavailableReason)
+}

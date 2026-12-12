@@ -36,7 +36,7 @@ var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 // fields. A field under one of them would be hidden by it, or hide it.
 var reservedKeys = []string{"username", "display_name", "teams"}
 
-var kinds = []string{entities.PersonFieldText, entities.PersonFieldChoice, entities.PersonFieldYesNo, entities.PersonFieldPerson}
+var kinds = []string{entities.PersonFieldText, entities.PersonFieldChoice, entities.PersonFieldYesNo, entities.PersonFieldPerson, entities.PersonFieldNumber}
 
 // Normalize trims a field's label and options and checks it is one a project
 // may define. It says what is wrong in words a person can act on.
