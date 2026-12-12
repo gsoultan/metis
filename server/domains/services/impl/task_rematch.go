@@ -70,7 +70,7 @@ func (s *taskService) RematchTask(ctx context.Context, id uuid.UUID, change serv
 		if err != nil {
 			return err
 		}
-		if outcome, err = s.matchFor(txCtx, task); err != nil {
+		if outcome, _, err = s.matchFor(txCtx, task, 0); err != nil {
 			return err
 		}
 
@@ -119,22 +119,23 @@ func (s *taskService) RematchTask(ctx context.Context, id uuid.UUID, change serv
 	return outcome, err
 }
 
-// matchFor reads the rule of the step a task is on against its run now.
-func (s *taskService) matchFor(ctx context.Context, task entities.Task) (entities.MatchOutcome, error) {
+// matchFor reads the rule of the step a task is on against its run now,
+// trying only the rules after afterRule. It returns the rule as well.
+func (s *taskService) matchFor(ctx context.Context, task entities.Task, afterRule int) (entities.MatchOutcome, entities.PeopleMatch, error) {
 	if task.Instance == nil {
-		return entities.MatchOutcome{}, apierr.Invalidf("this task belongs to no run")
+		return entities.MatchOutcome{}, entities.PeopleMatch{}, apierr.Invalidf("this task belongs to no run")
 	}
 	instanceRow, err := s.repo.Process().Get(ctx, task.Instance.ID)
 	if err != nil {
-		return entities.MatchOutcome{}, err
+		return entities.MatchOutcome{}, entities.PeopleMatch{}, err
 	}
 	instance := adapters.InstanceEntityAdapter{Model: instanceRow}.ToEntity()
 	if instance.Definition == nil {
-		return entities.MatchOutcome{}, fmt.Errorf("run %s names no process version", instance.ID)
+		return entities.MatchOutcome{}, entities.PeopleMatch{}, fmt.Errorf("run %s names no process version", instance.ID)
 	}
 	defRow, err := s.repo.Definition().Get(ctx, instance.Definition.ID)
 	if err != nil {
-		return entities.MatchOutcome{}, err
+		return entities.MatchOutcome{}, entities.PeopleMatch{}, err
 	}
 	def := adapters.DefinitionEntityAdapter{Model: defRow}.ToEntity()
 	var node *entities.Node
@@ -144,24 +145,25 @@ func (s *taskService) matchFor(ctx context.Context, task entities.Task) (entitie
 		}
 	}
 	if node == nil {
-		return entities.MatchOutcome{}, fmt.Errorf("version %d of %s has no step %q", def.Version, def.Key, task.NodeID())
+		return entities.MatchOutcome{}, entities.PeopleMatch{}, fmt.Errorf("version %d of %s has no step %q", def.Version, def.Key, task.NodeID())
 	}
 	rule, named, err := entities.PeopleMatchOf(*node)
 	if err != nil {
-		return entities.MatchOutcome{}, err
+		return entities.MatchOutcome{}, entities.PeopleMatch{}, err
 	}
 	if !named {
-		return entities.MatchOutcome{}, apierr.Invalidf("step %s is not offered to people who match a rule, so there is nobody to find again; hand it over instead",
+		return entities.MatchOutcome{}, entities.PeopleMatch{}, apierr.Invalidf("step %s is not offered to people who match a rule, so there is nobody to find again; hand it over instead",
 			strings.TrimSpace(node.Name+" ("+node.ID+")"))
 	}
 	run := entities.MatchRun{
 		StartedBy: instance.StartedBy,
 		Starter:   instance.Variables[entities.StarterVariable],
 		Variables: instance.Variables,
+		AfterRule: afterRule,
 	}
 	if rule.ExcludeDeciders {
 		if run.Deciders, err = decidersOf(ctx, s, instance.ID); err != nil {
-			return entities.MatchOutcome{}, err
+			return entities.MatchOutcome{}, entities.PeopleMatch{}, err
 		}
 	}
 	projectID := instance.Project
@@ -169,9 +171,10 @@ func (s *taskService) matchFor(ctx context.Context, task entities.Task) (entitie
 		projectID = def.Project
 	}
 	if projectID == nil {
-		return entities.MatchOutcome{}, fmt.Errorf("run %s belongs to no project", instance.ID)
+		return entities.MatchOutcome{}, entities.PeopleMatch{}, fmt.Errorf("run %s belongs to no project", instance.ID)
 	}
-	return s.matcher.MatchPeople(ctx, projectID.ID, rule, run)
+	outcome, err := s.matcher.MatchPeople(ctx, projectID.ID, rule, run)
+	return outcome, rule, err
 }
 
 func offeredAgainMessage(outcome entities.MatchOutcome) string {

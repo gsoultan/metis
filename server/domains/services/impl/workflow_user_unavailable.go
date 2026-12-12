@@ -106,3 +106,7 @@ func (unavailableWorkflowUsers) MatchPeople(context.Context, uuid.UUID, entities
 func (unavailableWorkflowUsers) PreviewPeopleMatch(context.Context, uuid.UUID, entities.PeopleMatch, string, map[string]any) (entities.MatchOutcome, error) {
 	return entities.MatchOutcome{}, apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) SetWorkflowUserAway(context.Context, uuid.UUID, uuid.UUID, *entities.Away) error {
+	return apierr.Invalidf("%s", unavailableReason)
+}

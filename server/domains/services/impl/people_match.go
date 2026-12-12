@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -57,6 +58,9 @@ func (s *workflowUserService) MatchPeople(ctx context.Context, projectID uuid.UU
 	var rulesInWords []string
 	for i, r := range rule.RuleList() {
 		number := i + 1
+		if number <= run.AfterRule {
+			continue
+		}
 		applies, why, _ := peoplematch.Applies(r, fields, facts)
 		if !applies {
 			outcome.Tried = append(outcome.Tried, entities.RuleTried{Number: number, Name: r.Name, Why: "not for this request: " + why})
@@ -114,12 +118,16 @@ func (s *workflowUserService) matchRule(ctx context.Context, projectID uuid.UUID
 	if len(people) >= matchReadLimit {
 		return nil, words, tooMany(), nil
 	}
+	now := time.Now()
+	away := 0
 	for _, person := range people {
 		switch {
 		case !plan.Admits(person):
 		case team != nil && !team[person.Username]:
 		case !match.IncludeStarter && person.Username == run.StartedBy:
 		case match.ExcludeDeciders && slices.Contains(run.Deciders, person.Username):
+		case match.SkipAway && person.AwayAt(now):
+			away++
 		default:
 			found = append(found, person.Username)
 		}
@@ -127,6 +135,8 @@ func (s *workflowUserService) matchRule(ctx context.Context, projectID uuid.UUID
 	switch {
 	case len(found) > peoplematch.MaxMatches:
 		return nil, words, tooMany(), nil
+	case len(found) == 0 && away > 0:
+		return nil, words, fmt.Sprintf("everyone who matches is away (%d)", away), nil
 	case len(found) == 0:
 		return nil, words, "nobody active in People matches", nil
 	}

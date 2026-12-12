@@ -107,5 +107,6 @@ func Steps() []Migration {
 		{Version: definitionDraftsVersion, Name: "definition drafts", Run: addDefinitionDrafts},
 		{Version: personFieldsVersion, Name: "person fields", Run: addPersonFields},
 		{Version: personFieldVisibilityVersion, Name: "person field visibility", Run: addPersonFieldVisibility},
+		{Version: participantAwayVersion, Name: "participant away", Run: addParticipantAway},
 	}
 }

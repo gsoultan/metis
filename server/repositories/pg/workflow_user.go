@@ -392,6 +392,45 @@ func participantFieldsOf(raw runtime.JSON) (map[string]string, error) {
 //
 // The project is part of the match, not only the id: an id from another
 // project, or another organization, is no such participant.
+// SetAway sets, or with nil clears, when one of the project's people is away.
+func (r *workflowUserRepository) SetAway(ctx context.Context, projectID, id uuid.UUID, away *entities.Away) error {
+	if err := r.scope.requireProjectInTenant(ctx, projectID); err != nil {
+		return err
+	}
+	ex, err := r.conn.Executor(ctx)
+	if err != nil {
+		return err
+	}
+	row, found, err := workflowuser.New().
+		Where(workflowuser.ID.Eq(id), workflowuser.ProjectID.Eq(projectID)).
+		One(ctx, ex)
+	if err != nil {
+		return fmt.Errorf("could not read the participant: %w", err)
+	}
+	if !found {
+		return fmt.Errorf("%w: no such participant in this project", apierr.ErrNotFound)
+	}
+	mut := workflowuser.Mutate(row)
+	switch {
+	case away == nil:
+		mut.SetAwayFromNull()
+		mut.SetAwayUntilNull()
+		mut.SetAwayNoteNull()
+	default:
+		if away.From.IsZero() {
+			mut.SetAwayFromNull()
+		} else {
+			mut.SetAwayFrom(away.From.UTC())
+		}
+		mut.SetAwayUntil(away.Until.UTC())
+		setOrNullString(mut.SetAwayNote, mut.SetAwayNoteNull, away.Note)
+	}
+	if err := mut.Update(ctx, ex); err != nil {
+		return fmt.Errorf("could not set when the participant is away: %w", err)
+	}
+	return nil
+}
+
 func (r *workflowUserRepository) SetPassword(ctx context.Context, projectID, id uuid.UUID, passwordHash string) error {
 	if err := r.scope.requireProjectInTenant(ctx, projectID); err != nil {
 		return err
@@ -488,8 +527,22 @@ func participantFrom(row workflowuser.Row) entities.WorkflowUser {
 		Email:          valueOr(row.Email),
 		Active:         row.Active,
 		HasCredentials: hasHash && hash != "",
+		Away:           awayFrom(row),
 		CreatedAt:      row.CreatedAt,
 	}
+}
+
+// awayFrom reads the away columns: nil when no time away is set.
+func awayFrom(row workflowuser.Row) *entities.Away {
+	until, ok := row.AwayUntil.Get()
+	if !ok {
+		return nil
+	}
+	away := &entities.Away{Until: until, Note: valueOr(row.AwayNote)}
+	if from, ok := row.AwayFrom.Get(); ok {
+		away.From = from
+	}
+	return away
 }
 
 func groupFrom(row workflowgroup.Row) entities.WorkflowGroup {

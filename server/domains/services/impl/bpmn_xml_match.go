@@ -18,7 +18,7 @@ import (
 // A match of several rules lists them in order, each with its conditions on
 // the request and on the person:
 //
-//	<metis:match pick="first" team="HR">
+//	<metis:match pick="first" team="HR" escalateAfter="PT8H" skipAway="true">
 //	  <metis:rule name="Large amounts">
 //	    <metis:when variable="amount" op="above" value="100000000"/>
 //	    <metis:where field="grade" op="at_least" value="Director"/>
@@ -37,6 +37,8 @@ type bpmnMatch struct {
 	StarterDetails  string           `xml:"starterDetails,attr,omitempty"`
 	Pick            string           `xml:"pick,attr,omitempty"`
 	Team            string           `xml:"team,attr,omitempty"`
+	EscalateAfter   string           `xml:"escalateAfter,attr,omitempty"`
+	SkipAway        string           `xml:"skipAway,attr,omitempty"`
 	Where           []bpmnMatchWhere `xml:"where"`
 	MetisWhere      []bpmnMatchWhere `xml:"metis:where"`
 	Rules           []bpmnMatchRule  `xml:"rule"`
@@ -91,6 +93,8 @@ func importedMatch(ext *bpmnExtensionElements) map[string]any {
 		StarterDetails:  strings.TrimSpace(m.StarterDetails),
 		Pick:            strings.TrimSpace(m.Pick),
 		Team:            strings.TrimSpace(m.Team),
+		EscalateAfter:   strings.TrimSpace(m.EscalateAfter),
+		SkipAway:        isTrue(m.SkipAway),
 		Where:           importedWhere(m.Where),
 	}
 	for _, r := range m.Rules {
@@ -151,7 +155,10 @@ func withExportedMatch(ext *bpmnExtensionElements, n *entities.Node) *bpmnExtens
 	if err != nil || !named {
 		return ext
 	}
-	match := &bpmnMatch{FallbackTeam: rule.FallbackGroup, StarterDetails: rule.StarterDetails, Pick: rule.Pick, Team: rule.Team}
+	match := &bpmnMatch{FallbackTeam: rule.FallbackGroup, StarterDetails: rule.StarterDetails, Pick: rule.Pick, Team: rule.Team, EscalateAfter: rule.EscalateAfter}
+	if rule.SkipAway {
+		match.SkipAway = "true"
+	}
 	if rule.IncludeStarter {
 		match.IncludeStarter = "true"
 	}

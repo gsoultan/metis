@@ -11,6 +11,11 @@ var ruleFields = append([]entities.PersonField{
 	{Key: "limit", Label: "Approval limit", Kind: entities.PersonFieldNumber},
 }, testFields...)
 
+var twoRules = []entities.MatchRule{
+	{Where: []entities.MatchCondition{{Field: "unit_head", Op: entities.MatchIsYes}}},
+	{Where: []entities.MatchCondition{{Field: "grade", Op: entities.MatchAtLeast, Value: "Manager"}}},
+}
+
 func TestValidateRules(t *testing.T) {
 	refused := map[string]entities.PeopleMatch{
 		"a rule offering to nobody": {Rules: []entities.MatchRule{{When: []entities.RequestCondition{{Variable: "amount", Op: entities.MatchAbove, Value: "1"}}}}},
@@ -22,11 +27,19 @@ func TestValidateRules(t *testing.T) {
 		"at least on a variable":    {Rules: []entities.MatchRule{{When: []entities.RequestCondition{{Variable: "grade", Op: entities.MatchAtLeast, Value: "x"}}, Where: []entities.MatchCondition{{Field: "unit_head", Op: entities.MatchIsYes}}}}},
 		"a pick that is not one":    {Pick: "random", Where: []entities.MatchCondition{{Field: "unit_head", Op: entities.MatchIsYes}}},
 		"from a bad variable":       {Where: []entities.MatchCondition{{Field: "location", Op: entities.MatchFromVariable, Variable: "1x"}}},
+		"escalating one rule":       {EscalateAfter: "PT8H", Where: []entities.MatchCondition{{Field: "unit_head", Op: entities.MatchIsYes}}},
+		"escalating everyone":       {EscalateAfter: "PT8H", Pick: entities.PickAll, Rules: twoRules},
+		"escalating at a date":      {EscalateAfter: "2027-01-01", Rules: twoRules},
+		"escalating in seconds":     {EscalateAfter: "PT10S", Rules: twoRules},
+		"escalating in two years":   {EscalateAfter: "P2Y", Rules: twoRules},
 	}
 	for name, match := range refused {
 		if err := Validate(match, ruleFields); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+	if err := Validate(entities.PeopleMatch{EscalateAfter: "PT8H", SkipAway: true, Rules: twoRules}, ruleFields); err != nil {
+		t.Errorf("escalating after eight hours: %v", err)
 	}
 	accepted := entities.PeopleMatch{
 		Pick: entities.PickFirst,

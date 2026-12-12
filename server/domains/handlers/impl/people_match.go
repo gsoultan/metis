@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/peoplematch"
 	repocontracts "github.com/gsoultan/metis/server/repositories/contracts"
 )
 
@@ -33,13 +34,13 @@ const maxDeciderPages = 50
 // the system, as any task naming nobody does. The timeline says which, and
 // why. A rule that cannot be read, or a directory that cannot be, is an
 // error: guessing who may approve is worse than not making the task.
-func (h *UserTaskHandler) matchPeople(ctx context.Context, instance *entities.ProcessInstance, def *entities.ProcessDefinition, node entities.Node) (entities.Node, error) {
+func (h *UserTaskHandler) matchPeople(ctx context.Context, instance *entities.ProcessInstance, def *entities.ProcessDefinition, node entities.Node) (entities.Node, escalation, error) {
 	rule, named, err := entities.PeopleMatchOf(node)
 	if err != nil || !named {
-		return node, err
+		return node, escalation{}, err
 	}
 	if h.peopleMatcher == nil {
-		return node, fmt.Errorf("step %s is offered to people who match a rule, and this server keeps no People to match", node.ID)
+		return node, escalation{}, fmt.Errorf("step %s is offered to people who match a rule, and this server keeps no People to match", node.ID)
 	}
 	run := entities.MatchRun{
 		StartedBy: instance.StartedBy,
@@ -48,12 +49,12 @@ func (h *UserTaskHandler) matchPeople(ctx context.Context, instance *entities.Pr
 	}
 	if rule.ExcludeDeciders {
 		if run.Deciders, err = h.deciders(ctx, instance.ID); err != nil {
-			return node, err
+			return node, escalation{}, err
 		}
 	}
 	outcome, err := h.peopleMatcher.MatchPeople(ctx, projectOf(def), rule, run)
 	if err != nil {
-		return node, fmt.Errorf("step %s: could not find the people who match: %w", node.ID, err)
+		return node, escalation{}, fmt.Errorf("step %s: could not find the people who match: %w", node.ID, err)
 	}
 
 	node.Assignee = ""
@@ -66,7 +67,43 @@ func (h *UserTaskHandler) matchPeople(ctx context.Context, instance *entities.Pr
 		node.CandidateGroups = []*entities.Group{{Name: outcome.FallbackGroup}}
 	}
 	h.recordMatch(ctx, instance, node, outcome)
-	return node, nil
+	return node, escalationOf(rule, outcome), nil
+}
+
+// NextRuleScheduler schedules the offer of a run's task by the rules after
+// afterRule, at due.
+type NextRuleScheduler interface {
+	EnqueueNextRule(ctx context.Context, instance entities.ProcessInstance, node entities.Node, iterationID string, afterRule int, due time.Time) error
+}
+
+// escalation is when a task offered by one rule goes to the next: after is
+// the rule that offered it, zero when it does not escalate.
+type escalation struct {
+	after int
+	due   time.Time
+}
+
+// escalationOf is the escalation of a task offered by outcome: none unless
+// the match escalates, a rule chose the people, and a rule follows it.
+func escalationOf(rule entities.PeopleMatch, outcome entities.MatchOutcome) escalation {
+	if strings.TrimSpace(rule.EscalateAfter) == "" || rule.PicksAll() || outcome.RuleNumber == 0 || outcome.RuleNumber >= len(rule.RuleList()) {
+		return escalation{}
+	}
+	due, err := peoplematch.EscalationDue(rule.EscalateAfter, time.Now())
+	if err != nil {
+		// Validate refused this at deploy; a rule that reached here anyway
+		// waits rather than stopping the run.
+		log.Warn().Err(err).Msg("A people match's escalate_after could not be read; the task waits")
+		return escalation{}
+	}
+	return escalation{after: outcome.RuleNumber, due: due}
+}
+
+func (h *UserTaskHandler) scheduleEscalation(ctx context.Context, instance *entities.ProcessInstance, node entities.Node, iterationID string, e escalation) error {
+	if e.after == 0 || h.escalations == nil {
+		return nil
+	}
+	return h.escalations.EnqueueNextRule(ctx, *instance, node, iterationID, e.after, e.due)
 }
 
 // deciders are the people who completed a task on the run so far.

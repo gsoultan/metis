@@ -121,6 +121,18 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("PUT /api/v1/participants/{id}/away", httptransport.NewServer(
+		eps.SetParticipantAway,
+		func(_ context.Context, r *http.Request) (any, error) {
+			req := participant.SetParticipantAwayRequest{ProjectID: r.URL.Query().Get("project_id"), ID: r.PathValue("id")}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&req); err != nil {
+				return nil, apierr.Invalidf(`the body must be JSON like {"away": {"until": "2027-01-10T00:00:00Z", "note": "leave"}}, or {"away": null}: %v`, err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	registerDeviceHandlers(m, eps, options)
 	registerFieldHandlers(m, eps, options)
 	m.Handle("PUT /api/v1/participants/{id}/password", httptransport.NewServer(

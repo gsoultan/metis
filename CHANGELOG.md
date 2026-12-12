@@ -77,6 +77,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and the words of a match say "hidden" in their place. Database migration 71
   adds `person_fields.visibility`, defaulting every existing field to
   everyone.
+- **Skip people who are away, and escalate a task nobody takes.**
+  `PUT /api/v1/participants/{id}/away` marks somebody away until a time,
+  with an optional start and note; `{"away": null}` clears it. A people
+  match with `skip_away` leaves them out, trying the next rule when everyone
+  a rule finds is away. `escalate_after` (an ISO 8601 duration) offers a
+  task nobody claimed in that time to the next rule that finds somebody.
+  Both are also `skipAway` and `escalateAfter` on `<metis:match>`.
+  Migration 72 adds the away columns.
+
 - **Offer a task again to whoever its rule finds now.**
   `POST /api/v1/tasks/{id}/offer-again` with a reason runs the step's rule
   again, releases the task from its holder, and records the outcome on the

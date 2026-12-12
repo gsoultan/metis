@@ -262,6 +262,17 @@ every organization's alike.
 administrator of every organization who is not on the team is now refused
 with 403: add the account to the team, or name it in `METIS_PLATFORM_ADMINS`.
 
+## When somebody is away (migration 72)
+
+Migration 72 adds `away_from`, `away_until` (timestamptz) and `away_note`
+(varchar 500), all nullable, to `workflow_users`. Nobody is away until
+somebody says so. Adding nullable columns rewrites no row.
+
+Jobs of the new type `offer_next_rule` are written only for steps whose
+rule sets `escalate_after`. A release before this one fails such a job as a
+type nothing runs: roll back only with none pending, or let them fail and
+resolve the incidents.
+
 ## Who may read a person field (migration 71)
 
 Migration 71 adds `visibility` (jsonb, `'{}'`) to `person_fields`. The

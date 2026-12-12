@@ -70,7 +70,11 @@ func (f *nodeHandlerFactory) GetHandler(nodeType entities.NodeType) (handlercont
 	case entities.ServiceTask:
 		internal = &ServiceTaskHandler{f.jobService, f.externalTaskService}
 	case entities.UserTask:
-		internal = &UserTaskHandler{taskService: f.taskService, decisionService: f.decisionService, auditWriter: f.auditWriter, peopleMatcher: f.peopleMatcher}
+		userTasks := &UserTaskHandler{taskService: f.taskService, decisionService: f.decisionService, auditWriter: f.auditWriter, peopleMatcher: f.peopleMatcher}
+		if scheduler, ok := f.jobService.(NextRuleScheduler); ok {
+			userTasks.escalations = scheduler
+		}
+		internal = userTasks
 	case entities.EndEvent:
 		internal = &EndEventHandler{f.engine}
 	case entities.TerminateEndEvent:

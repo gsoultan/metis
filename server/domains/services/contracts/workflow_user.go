@@ -75,6 +75,10 @@ type WorkflowUserService interface {
 	// is read when they try.
 	SetWorkflowUserGroups(ctx context.Context, projectID, id uuid.UUID, groups []string) (entities.GroupsChange, error)
 
+	// SetWorkflowUserAway sets, or with nil clears, when one of the
+	// project's people is away. Rules that skip people who are away read it.
+	SetWorkflowUserAway(ctx context.Context, projectID, id uuid.UUID, away *entities.Away) error
+
 	// SetWorkflowUserPassword gives a person in the project's directory a new
 	// password for the People login, ending the sessions they had.
 	SetWorkflowUserPassword(ctx context.Context, projectID, id uuid.UUID, password string) error

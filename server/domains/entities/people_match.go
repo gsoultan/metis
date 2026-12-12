@@ -93,6 +93,15 @@ type PeopleMatch struct {
 	// StarterDetails is StarterAtStart (the default when empty) or
 	// StarterNow.
 	StarterDetails string `json:"starter_details,omitzero"`
+	// EscalateAfter is how long a task offered by one rule may wait
+	// unclaimed before it is offered by the next rule that finds somebody,
+	// as an ISO 8601 duration such as PT8H. Empty, it waits. Only with
+	// PickFirst and more than one rule.
+	EscalateAfter string `json:"escalate_after,omitzero"`
+	// SkipAway leaves out people marked away for the moment the task is
+	// made. A rule that finds only people who are away finds nobody, and the
+	// next rule is tried.
+	SkipAway bool `json:"skip_away,omitzero"`
 }
 
 // MatchRule is one rule of a people match: when the request is like this,
@@ -185,6 +194,9 @@ type MatchRun struct {
 	Variables map[string]any
 	// Deciders are the people who already completed a task on the run.
 	Deciders []string
+	// AfterRule skips the rules up to and including that number, counted
+	// from 1: the next rule is tried when a task waited too long.
+	AfterRule int
 }
 
 // MatchOutcome is who a rule offered a task to, and why.

@@ -273,3 +273,17 @@ type RemoveParticipantDeviceResponse struct {
 }
 
 func (r RemoveParticipantDeviceResponse) Failed() error { return r.Err }
+
+// SetParticipantAwayRequest sets, or with away null clears, when a person is
+// away.
+type SetParticipantAwayRequest struct {
+	ProjectID string         `json:"-"`
+	ID        string         `json:"-"`
+	Away      *entities.Away `json:"away"`
+}
+
+type SetParticipantAwayResponse struct {
+	Err error `json:"err,omitzero"`
+}
+
+func (r SetParticipantAwayResponse) Failed() error { return r.Err }

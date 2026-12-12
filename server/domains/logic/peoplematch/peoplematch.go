@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/logic/personfields"
@@ -75,6 +76,9 @@ func Validate(match entities.PeopleMatch, fields []entities.PersonField) error {
 	if !usableName(match.Team) {
 		return fmt.Errorf("the team's name is not usable")
 	}
+	if err := validateEscalation(match, len(rules)); err != nil {
+		return err
+	}
 	byKey := fieldsByKey(fields)
 	for i, rule := range rules {
 		if err := validateRule(rule, strings.TrimSpace(match.Team) != "", byKey); err != nil {
@@ -83,6 +87,48 @@ func Validate(match entities.PeopleMatch, fields []entities.PersonField) error {
 			}
 			return fmt.Errorf("rule %d: %w", i+1, err)
 		}
+	}
+	return nil
+}
+
+// Bounds on how long a task may wait before the next rule is tried: shorter
+// than a minute is a loop, longer than a year is a mistake.
+const (
+	minEscalation = time.Minute
+	maxEscalation = 366 * 24 * time.Hour
+)
+
+// EscalationDue says when a task offered at offeredAt is offered by the next
+// rule, for an escalate_after that Validate accepted.
+func EscalationDue(expr string, offeredAt time.Time) (time.Time, error) {
+	trimmed := strings.TrimSpace(expr)
+	if !strings.HasPrefix(strings.ToUpper(trimmed), "P") {
+		return time.Time{}, fmt.Errorf("escalate_after is a duration such as PT8H or P1D, not %q", expr)
+	}
+	due, err := entities.ParseTimerExpression(trimmed, offeredAt)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("escalate_after is a duration such as PT8H or P1D: %w", err)
+	}
+	return due, nil
+}
+
+func validateEscalation(match entities.PeopleMatch, rules int) error {
+	if strings.TrimSpace(match.EscalateAfter) == "" {
+		return nil
+	}
+	if match.PicksAll() {
+		return fmt.Errorf("escalate_after moves a task to the next rule, so it needs pick %q", entities.PickFirst)
+	}
+	if rules < 2 {
+		return fmt.Errorf("escalate_after moves a task to the next rule, so it needs at least two rules")
+	}
+	now := time.Now()
+	due, err := EscalationDue(match.EscalateAfter, now)
+	if err != nil {
+		return err
+	}
+	if wait := due.Sub(now); wait < minEscalation || wait > maxEscalation {
+		return fmt.Errorf("escalate_after is between one minute and a year, not %q", match.EscalateAfter)
 	}
 	return nil
 }

@@ -2224,6 +2224,15 @@ ignoring case.
 | `include_starter` | `false`: the starter never approves their own request. |
 | `exclude_deciders` | `false`; `true` leaves out whoever already completed a task on the run. |
 | `fallback_group` | The team offered the task when nobody matches. With none, the task names nobody and falls to the people who run the system. |
+| `skip_away` | `false`; `true` leaves out people marked away when the task is made. A rule that finds only people who are away finds nobody, and the next rule is tried. |
+| `escalate_after` | None. An ISO 8601 duration such as `PT8H`: a task nobody claims in that time goes to the next rule that finds somebody, and so on down the list. Needs `pick` `first` and two or more rules; from one minute to a year. A task somebody claimed is left alone. |
+
+**Marking somebody away.** `PUT /api/v1/participants/{id}/away?project_id=…`
+with `{"away": {"from": "2027-01-02T00:00:00Z", "until": "2027-01-10T00:00:00Z",
+"note": "annual leave"}}` marks them away. `from` left out means from now.
+`{"away": null}` clears it. The person list returns `away` for each person.
+Marking somebody away moves none of their tasks: offer a task again for
+that.
 
 **Rules in order.** In place of `where`, a match can list `rules`, each
 with conditions on the request (`when`) and on the person (`where`). Rules

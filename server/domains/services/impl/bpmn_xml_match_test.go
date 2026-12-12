@@ -83,7 +83,7 @@ func TestRulesInOrderSurviveTheRoundTrip(t *testing.T) {
   <process id="p" isExecutable="true">
     <userTask id="approve">
       <extensionElements>
-        <metis:match pick="first" team="HR">
+        <metis:match pick="first" team="HR" escalateAfter="PT8H" skipAway="true">
           <metis:rule name="Large amounts">
             <metis:when variable="amount" op="between" value="100000000" to="500000000"/>
             <metis:when starter="location" op="one_of"><metis:value>HO</metis:value><metis:value>Branch 1</metis:value></metis:when>
@@ -98,8 +98,10 @@ func TestRulesInOrderSurviveTheRoundTrip(t *testing.T) {
   </process>
 </definitions>`
 	want := entities.PeopleMatch{
-		Pick: entities.PickFirst,
-		Team: "HR",
+		Pick:          entities.PickFirst,
+		Team:          "HR",
+		EscalateAfter: "PT8H",
+		SkipAway:      true,
 		Rules: []entities.MatchRule{
 			{
 				Name: "Large amounts",

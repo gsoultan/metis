@@ -34,6 +34,7 @@ type Endpoints struct {
 	ListHeldTasks           endpoint.Endpoint
 	SetParticipantActive    endpoint.Endpoint
 	SetParticipantGroups    endpoint.Endpoint
+	SetParticipantAway      endpoint.Endpoint
 	ListParticipantDevices  endpoint.Endpoint
 	DeviceCounts            endpoint.Endpoint
 	RemoveParticipantDevice endpoint.Endpoint
@@ -58,6 +59,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		ListHeldTasks:           MakeListHeldTasksEndpoint(s),
 		SetParticipantActive:    MakeSetParticipantActiveEndpoint(s),
 		SetParticipantGroups:    MakeSetParticipantGroupsEndpoint(s),
+		SetParticipantAway:      MakeSetParticipantAwayEndpoint(s),
 		ListParticipantDevices:  MakeListParticipantDevicesEndpoint(s),
 		DeviceCounts:            MakeDeviceCountsEndpoint(s),
 		RemoveParticipantDevice: MakeRemoveParticipantDeviceEndpoint(s),
@@ -404,4 +406,23 @@ func teamsLeft(before, after []string) []string {
 		}
 	}
 	return left
+}
+
+// MakeSetParticipantAwayEndpoint sets, or clears, when a person is away.
+func MakeSetParticipantAwayEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(SetParticipantAwayRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected a SetParticipantAwayRequest, got %T", request)
+		}
+		projectID, err := uuid.Parse(req.ProjectID)
+		if err != nil {
+			return SetParticipantAwayResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier: %v", req.ProjectID, err)}, nil
+		}
+		id, err := uuid.Parse(req.ID)
+		if err != nil {
+			return SetParticipantAwayResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
+		}
+		return SetParticipantAwayResponse{Err: s.SetWorkflowUserAway(ctx, projectID, id, req.Away)}, nil
+	}
 }

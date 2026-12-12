@@ -165,6 +165,17 @@ up to date, by hand or with a scheduled sync that maps columns as
   they submitted. Set `starter_details` to `now` to read them as People has
   them when the task is made.
 
+### Leave, and a task nobody takes
+
+- **Someone is on leave.** Mark them away with
+  `PUT /api/v1/participants/{id}/away` and an `until`. A rule with
+  `"skip_away": true` leaves them out while they are away. When everyone a
+  rule finds is away, the next rule is tried, so HR's rule can fall through
+  to "anyone in HR".
+- **Nobody claims the task.** With `"escalate_after": "PT8H"`, a task still
+  unclaimed after eight hours goes to the next rule that finds somebody, and
+  after eight more to the one after that. The timeline says each move.
+
 ### Offering a task again
 
 A task already made can be offered to whoever its step's rule finds now. The
