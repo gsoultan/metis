@@ -137,6 +137,18 @@ POST /api/v1/people-match/preview?project_id=…
 
 It takes the Designer role, and it refuses a rule that a deploy would refuse.
 
+For a request already running, ask about the step itself. While fajar's
+manager is still deciding:
+
+```
+GET /api/v1/instances/{id}/steps/hr-approves/candidates
+```
+
+answers the same `match` outcome, read from the run's variables and People as
+they are now. The table between the approvals has not run yet, so until it
+does `hrLocation` is not set and rule 2 finds nobody. Ask after it, or read
+the answer as "as of now".
+
 ## When People changes
 
 Rules read People when each task is made, so People is the one place to keep

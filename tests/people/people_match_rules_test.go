@@ -103,3 +103,45 @@ func TestTryingARule(t *testing.T) {
 		t.Errorf("a starter who is nobody was tried: %d", code)
 	}
 }
+
+// While a run is still on an earlier step, anyone who may read it can ask
+// who a later step would go to now.
+func TestWhoWouldGetALaterStep(t *testing.T) {
+	w := newWorld(t)
+	w.staffDirectory(t)
+	if err := w.deployMatch(t, "ahead", largeAmountsToSales); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	code, body, id := w.start(t, "ahead", map[string]any{"amount": 5000})
+	if code != http.StatusOK {
+		t.Fatalf("start: %d %s", code, body)
+	}
+	ask := func(step string) (int, entities.StepCandidates, string) {
+		code, raw := w.do(t, http.MethodGet, "/api/v1/instances/"+id.String()+"/steps/"+step+"/candidates", w.userToken, nil)
+		var out struct {
+			Candidates entities.StepCandidates `json:"candidates"`
+		}
+		if code == http.StatusOK {
+			if err := json.Unmarshal([]byte(raw), &out); err != nil {
+				t.Fatalf("read %s: %v", raw, err)
+			}
+		}
+		return code, out.Candidates, raw
+	}
+	code, got, raw := ask("approve")
+	if code != http.StatusOK {
+		t.Fatalf("ask: %d %s", code, raw)
+	}
+	if got.Match == nil || len(got.Match.Usernames) != 1 || got.Match.Usernames[0] != "tono" || got.Match.RuleNumber != 1 {
+		t.Errorf("the approval step would go to %+v; want tono by rule 1", got.Match)
+	}
+	if code, got, _ := ask("submit"); code != http.StatusOK || got.Assignee != "dana" {
+		t.Errorf("the submit step would go to %q (%d); want dana", got.Assignee, code)
+	}
+	if code, _, _ := ask("nowhere"); code != http.StatusNotFound {
+		t.Errorf("a step the process does not have: %d; want 404", code)
+	}
+	if code, _, _ := ask("end"); code != http.StatusBadRequest {
+		t.Errorf("an end event: %d; want 400", code)
+	}
+}

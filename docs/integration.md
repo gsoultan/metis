@@ -2251,6 +2251,14 @@ answers who the task would go to now, which rule chose them
 (`rule_number`, `rule_name`) and why each rule above it did not (`tried`).
 It takes the Designer role and refuses a rule a deploy would refuse.
 
+**Who a later step would go to.** `GET /api/v1/instances/{id}/steps/{step}/candidates`
+reads a user task of a running instance as if the run reached it now: for a
+people match, the `match` outcome above; for a step that names people, its
+`assignee`, `candidate_users` and `candidate_groups` with any lone variable
+read from the run; for one a decision table assigns, the table's key under
+`decided_by`, not run. Nothing is offered by asking, and a step between now
+and then can change the answer. Anyone who may read the instance may ask.
+
 [`docs/people-routing.md`](people-routing.md) works through a leave request
 routed this way: one HR team for every office, a decision table between the
 two approvals, and who each request reaches.

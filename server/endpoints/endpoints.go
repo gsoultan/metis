@@ -572,6 +572,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	processEndpoints := process.MakeEndpoints(s)
 	processEndpoints.StartProcess = protected("StartProcess")(processEndpoints.StartProcess)
 	processEndpoints.GetInstance = protected("GetInstance")(processEndpoints.GetInstance)
+	processEndpoints.GetInstanceStepCandidates = protected("GetInstanceStepCandidates")(processEndpoints.GetInstanceStepCandidates)
 	processEndpoints.ListInstances = protected("ListInstances")(processEndpoints.ListInstances)
 	processEndpoints.GetExecutionPath = protected("GetExecutionPath")(processEndpoints.GetExecutionPath)
 	processEndpoints.GetAuditLogs = protected("GetAuditLogs")(processEndpoints.GetAuditLogs)

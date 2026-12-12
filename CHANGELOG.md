@@ -70,6 +70,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - **Trying a rule before deploying it.** `POST /api/v1/people-match/preview`
   answers who a request would go to now, and which rule chose them. It takes
   the Designer role.
+- **Who a later step would go to.** `GET /api/v1/instances/{id}/steps/{step}/candidates`
+  answers, for a running instance, who a user task would be offered to if the
+  run reached it now, without offering it.
 
 - **A step can be offered to the people who match.** A user task's
   `people_match` property names conditions on people's fields (is, one of, at
