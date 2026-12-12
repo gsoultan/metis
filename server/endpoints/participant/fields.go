@@ -3,12 +3,14 @@ package participant
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/go-kit/kit/endpoint"
 	"github.com/google/uuid"
 
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/personfields"
 	"github.com/gsoultan/metis/server/domains/services"
 	"github.com/gsoultan/metis/server/endpoints/principal"
 )
@@ -50,6 +52,11 @@ func MakeSavePersonFieldEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 			return PersonFieldResponse{Err: err}, nil
 		}
 		field := entities.PersonField{Key: req.Key, Label: req.Label, Kind: req.Kind, Options: req.Options, Position: req.Position}
+		visibility, err := visibilityToSave(ctx, s, projectID, req.Key, req.Visibility)
+		if err != nil {
+			return PersonFieldResponse{Err: err}, nil
+		}
+		field.Visibility = visibility
 		saved, err := s.SavePersonField(ctx, projectID, field, actor)
 		if err != nil {
 			return PersonFieldResponse{Err: err}, nil
@@ -97,8 +104,17 @@ func MakeSetParticipantFieldsEndpoint(s services.ServiceFacade) endpoint.Endpoin
 		if err != nil {
 			return SetParticipantFieldsResponse{Err: err}, nil
 		}
+		hidden, all := hiddenFields(ctx, s, projectID)
+		if all {
+			return SetParticipantFieldsResponse{Err: fmt.Errorf("could not read who may read the project's person fields")}, nil
+		}
+		for key := range req.Fields {
+			if slices.Contains(hidden, key) {
+				return SetParticipantFieldsResponse{Err: apierr.Forbiddenf("you may not read %s, so you may not set it either; ask someone who may", key)}, nil
+			}
+		}
 		fields, err := s.SetWorkflowUserFields(ctx, projectID, id, req.Fields, actor)
-		return SetParticipantFieldsResponse{Fields: fields, Err: err}, nil
+		return SetParticipantFieldsResponse{Fields: redactValues(fields, hidden), Err: err}, nil
 	}
 }
 
@@ -120,4 +136,32 @@ func MakePreviewPeopleMatchEndpoint(s services.ServiceFacade) endpoint.Endpoint 
 		}
 		return PreviewPeopleMatchResponse{Outcome: &outcome}, nil
 	}
+}
+
+// visibilityToSave is who may read a field once it is saved: what it had when
+// the save leaves it out, or what the save says. Who may read a salary band
+// is an administrator's to decide, so anyone else saving a field must leave
+// it as it was.
+func visibilityToSave(ctx context.Context, s services.ServiceFacade, projectID uuid.UUID, key string, asked *entities.FieldVisibility) (entities.FieldVisibility, error) {
+	fields, err := s.ListPersonFields(ctx, projectID)
+	if err != nil {
+		return entities.FieldVisibility{}, err
+	}
+	var current entities.FieldVisibility
+	for _, field := range fields {
+		if field.Key == key {
+			current = field.Visibility
+		}
+	}
+	if asked == nil {
+		return current, nil
+	}
+	changed, err := personfields.VisibilityChanged(current, *asked)
+	if err != nil {
+		return entities.FieldVisibility{}, apierr.Invalidf("%v", err)
+	}
+	if changed && !principal.HasRole(ctx, entities.RoleAdmin) {
+		return entities.FieldVisibility{}, apierr.Forbiddenf("only an administrator decides who may read a field's values")
+	}
+	return *asked, nil
 }

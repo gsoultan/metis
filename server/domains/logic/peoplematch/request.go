@@ -52,6 +52,12 @@ func requestHolds(c entities.RequestCondition, byKey map[string]entities.PersonF
 	if !present {
 		return false, fmt.Sprintf("%s is not set", label)
 	}
+	// What the request held is said when a condition fails; a value only
+	// some may read is not.
+	said := held
+	if c.Starter != "" {
+		said = shown(field, held)
+	}
 
 	switch c.Op {
 	case entities.MatchAbove, entities.MatchBelow, entities.MatchBetween:
@@ -62,10 +68,10 @@ func requestHolds(c entities.RequestCondition, byKey map[string]entities.PersonF
 		number, ok := personfields.ParseNumber(held)
 		words := describeNumber(label, c.Op, c.Value, c.To)
 		if !ok {
-			return false, fmt.Sprintf("%s is %q, not a number", label, held)
+			return false, fmt.Sprintf("%s is %q, not a number", label, said)
 		}
 		if !inRange(number, low, high, c.Op != entities.MatchBetween) {
-			return false, fmt.Sprintf("%s is %s, so not: %s", label, held, words)
+			return false, fmt.Sprintf("%s is %s, so not: %s", label, said, words)
 		}
 		return true, words
 	case entities.MatchIsYes, entities.MatchIsNo:
@@ -75,7 +81,7 @@ func requestHolds(c entities.RequestCondition, byKey map[string]entities.PersonF
 		}
 		words := fmt.Sprintf("%s is %s", label, want)
 		if !strings.EqualFold(held, want) && !strings.EqualFold(held, map[string]string{"yes": "true", "no": "false"}[want]) {
-			return false, fmt.Sprintf("%s is %s, so not: %s", label, held, words)
+			return false, fmt.Sprintf("%s is %s, so not: %s", label, said, words)
 		}
 		return true, words
 	case entities.MatchAtLeast:
@@ -86,7 +92,7 @@ func requestHolds(c entities.RequestCondition, byKey map[string]entities.PersonF
 		words := fmt.Sprintf("%s at or above %s", label, value)
 		from, at := slices.Index(field.Options, value), slices.Index(field.Options, held)
 		if at < 0 || at < from {
-			return false, fmt.Sprintf("%s is %s, so not: %s", label, held, words)
+			return false, fmt.Sprintf("%s is %s, so not: %s", label, said, words)
 		}
 		return true, words
 	}
@@ -111,7 +117,7 @@ func requestHolds(c entities.RequestCondition, byKey map[string]entities.PersonF
 		words = fmt.Sprintf("%s is one of %s", label, strings.Join(allowed, ", "))
 	}
 	if !contains(allowed, held, true) {
-		return false, fmt.Sprintf("%s is %s, so not: %s", label, held, words)
+		return false, fmt.Sprintf("%s is %s, so not: %s", label, said, words)
 	}
 	return true, words
 }

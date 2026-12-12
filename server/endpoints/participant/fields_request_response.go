@@ -21,6 +21,9 @@ type SavePersonFieldRequest struct {
 	Kind      string   `json:"kind"`
 	Options   []string `json:"options"`
 	Position  int      `json:"position"`
+	// Visibility is who may read people's values. Left out, the field keeps
+	// what it had. Only an administrator changes it.
+	Visibility *entities.FieldVisibility `json:"visibility,omitzero"`
 }
 
 type DeletePersonFieldRequest struct {

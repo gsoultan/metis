@@ -181,7 +181,7 @@ func (s *workflowUserService) PreviewPeopleMatch(ctx context.Context, projectID 
 	}
 	run := entities.MatchRun{StartedBy: strings.TrimSpace(starter), Variables: variables}
 	if run.StartedBy != "" {
-		found, ok, err := s.StarterOf(ctx, projectID, run.StartedBy)
+		found, ok, err := s.wholeStarterOf(ctx, projectID, run.StartedBy)
 		if err != nil {
 			return entities.MatchOutcome{}, err
 		}
@@ -200,13 +200,48 @@ func (s *workflowUserService) PreviewPeopleMatch(ctx context.Context, projectID 
 // in People, read now, is nobody.
 func (s *workflowUserService) starterFacts(ctx context.Context, projectID uuid.UUID, rule entities.PeopleMatch, run entities.MatchRun) (map[string]string, error) {
 	if !rule.ReadsNow() {
-		return peoplematch.StarterFacts(run.Starter), nil
+		facts := peoplematch.StarterFacts(run.Starter)
+		return s.withRestrictedNow(ctx, projectID, facts)
 	}
-	starter, found, err := s.StarterOf(ctx, projectID, run.StartedBy)
+	starter, found, err := s.wholeStarterOf(ctx, projectID, run.StartedBy)
 	if err != nil || !found {
 		return nil, err
 	}
 	return peoplematch.StarterFacts(starter.Variable()), nil
+}
+
+// withRestrictedNow adds to a starter as the run recorded them the fields
+// only some may read, which a run does not record, as People has them now.
+func (s *workflowUserService) withRestrictedNow(ctx context.Context, projectID uuid.UUID, facts map[string]string) (map[string]string, error) {
+	if facts == nil {
+		return nil, nil
+	}
+	fields, err := s.ListPersonFields(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	var restricted []string
+	for _, field := range fields {
+		if field.Visibility.Restricted() {
+			restricted = append(restricted, field.Key)
+		}
+	}
+	if len(restricted) == 0 {
+		return facts, nil
+	}
+	person, err := s.participants.GetByUsername(ctx, projectID, facts[entities.MatchUsername])
+	if errors.Is(err, apierr.ErrNotFound) {
+		return facts, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range restricted {
+		if value := person.Fields[key]; value != "" {
+			facts[key] = value
+		}
+	}
+	return facts, nil
 }
 
 func nobodyMatched(outcome entities.MatchOutcome, rule entities.PeopleMatch, why string) entities.MatchOutcome {

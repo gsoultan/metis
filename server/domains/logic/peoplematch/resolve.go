@@ -76,7 +76,7 @@ func Resolve(conditions []entities.MatchCondition, fields []entities.PersonField
 			plan.tests = append(plan.tests, test{field: c.Field, numeric: true, low: low, high: high, open: c.Op != entities.MatchBetween})
 			continue
 		}
-		allowed, described, nobody := allowedValues(c, field, kind, label, facts)
+		allowed, described, nobody := allowedValues(c, field, kind, label, facts, byKey)
 		if nobody != "" {
 			plan.Nobody = nobody
 			return plan
@@ -111,7 +111,7 @@ func (p *Plan) fix(field, label, value string) string {
 	return ""
 }
 
-func allowedValues(c entities.MatchCondition, field entities.PersonField, kind, label string, facts Facts) (allowed []string, described, nobody string) {
+func allowedValues(c entities.MatchCondition, field entities.PersonField, kind, label string, facts Facts, byKey map[string]entities.PersonField) (allowed []string, described, nobody string) {
 	switch c.Op {
 	case entities.MatchIs:
 		value, err := fixedValue(field, kind, c.Value)
@@ -147,7 +147,7 @@ func allowedValues(c entities.MatchCondition, field entities.PersonField, kind, 
 		if value == "" {
 			return nil, "", fmt.Sprintf("the starter has no %s", key)
 		}
-		return []string{value}, fmt.Sprintf("%s is the starter's %s (%s)", label, key, value), ""
+		return []string{value}, fmt.Sprintf("%s is the starter's %s (%s)", label, key, shown(byKey[key], value)), ""
 	case entities.MatchSameAsPerson:
 		username, isText := facts.Variables[c.Variable].(string)
 		username = strings.TrimSpace(username)
@@ -162,7 +162,7 @@ func allowedValues(c entities.MatchCondition, field entities.PersonField, kind, 
 		if value == "" {
 			return nil, "", fmt.Sprintf("%s has no %s", username, label)
 		}
-		return []string{value}, fmt.Sprintf("%s is %s's (%s)", label, username, value), ""
+		return []string{value}, fmt.Sprintf("%s is %s's (%s)", label, username, shown(field, value)), ""
 	case entities.MatchFromVariable:
 		raw, ok := TextOf(facts.Variables[c.Variable])
 		if !ok {
@@ -172,7 +172,7 @@ func allowedValues(c entities.MatchCondition, field entities.PersonField, kind, 
 		if err != nil {
 			return nil, "", fmt.Sprintf("%s, from %s: %v", label, c.Variable, err)
 		}
-		return []string{value}, fmt.Sprintf("%s is %s (from %s)", label, value, c.Variable), ""
+		return []string{value}, fmt.Sprintf("%s is %s (from %s)", label, shown(field, value), c.Variable), ""
 	case entities.MatchIsYes:
 		return []string{entities.PersonFieldYes}, label + " is yes", ""
 	case entities.MatchIsNo:
@@ -310,6 +310,17 @@ func PersonFacts(person entities.WorkflowUser) map[string]string {
 	}
 	out[entities.MatchUsername] = person.Username
 	return out
+}
+
+// hiddenValue stands in the words of a match for a value only some may read.
+const hiddenValue = "hidden"
+
+// shown is a person's value as the words of a match may say it.
+func shown(field entities.PersonField, value string) string {
+	if field.Visibility.Restricted() && !field.Visibility.ShowInMatches {
+		return hiddenValue
+	}
+	return value
 }
 
 func labelOf(field entities.PersonField, key string) string {

@@ -2170,6 +2170,19 @@ an empty value clears one), or by an import or sync that maps a column as
 `field.<key>`. Defining fields and setting values take the Designer role; a
 person never sets their own.
 
+**Who may read a field's values.** A field's `visibility` says who may read
+people's values for it: `{"who": "everyone"}` (the default), `"designers"`
+(designers and administrators), `"admins"`, or `"roles"` with `"roles":
+["HR"]`. Only an administrator changes it; a save that leaves it out keeps
+what the field had. Anyone else reads People without those values, cannot
+set them, and cannot import a column that writes them. A run does not record
+them in its `starter` variable, so a decision table cannot read them; a rule
+still routes by them, reading People when the task is made. With
+`"show_in_matches": true` the values may appear in the words a match is
+described in (the timeline, Try it, "who would get this step"); otherwise
+those say `hidden` in their place. Store a salary as a band (a choice field),
+not an amount.
+
 **The starter.** A run records who started it from their sign-in, as
 `started_by`, and their details as they were then in the `starter` variable:
 `starter.username`, `starter.display_name`, `starter.teams` and each field by

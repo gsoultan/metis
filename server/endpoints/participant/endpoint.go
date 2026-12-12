@@ -88,13 +88,13 @@ func MakeListParticipantsEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 			if err != nil {
 				return ListParticipantsResponse{Err: err}, nil
 			}
-			return ListParticipantsResponse{Participants: []entities.WorkflowUser{person}}, nil
+			return ListParticipantsResponse{Participants: redactPeople(ctx, s, projectID, []entities.WorkflowUser{person})}, nil
 		}
 		if req.Paged() {
 			return listParticipantsPage(ctx, s, projectID, req), nil
 		}
 		people, err := s.ListWorkflowUsers(ctx, projectID, req.Limit)
-		return ListParticipantsResponse{Participants: people, Err: err}, nil
+		return ListParticipantsResponse{Participants: redactPeople(ctx, s, projectID, people), Err: err}, nil
 	}
 }
 
@@ -110,7 +110,7 @@ func listParticipantsPage(ctx context.Context, s services.ServiceFacade, project
 		return ListParticipantsResponse{Participants: []entities.WorkflowUser{}, Err: err}
 	}
 	return ListParticipantsResponse{
-		Participants: page.Items,
+		Participants: redactPeople(ctx, s, projectID, page.Items),
 		Page: &PageInfo{
 			Total:    page.Total,
 			Page:     page.Page,
@@ -157,6 +157,9 @@ func MakeImportParticipantsEndpoint(s services.ServiceFacade) endpoint.Endpoint 
 			return ImportParticipantsResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier: %v", req.ProjectID, err)}, nil
 		}
 
+		if err := refuseHiddenColumns(ctx, s, projectID, req); err != nil {
+			return ImportParticipantsResponse{Err: err}, nil
+		}
 		summary, err := s.ImportDirectory(ctx, projectID, req.directoryImport())
 		return ImportParticipantsResponse{
 			Created:    summary.Created,

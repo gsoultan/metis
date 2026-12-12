@@ -643,6 +643,7 @@ func _assertPersonFieldShape(m m0.PersonField) {
 		m.Kind,
 		m.Options,
 		m.Position,
+		m.Visibility,
 	}
 }
 

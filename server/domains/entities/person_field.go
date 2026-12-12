@@ -1,6 +1,10 @@
 package entities
 
-import "github.com/google/uuid"
+import (
+	"strings"
+
+	"github.com/google/uuid"
+)
 
 // The kinds of value a person field holds.
 const (
@@ -37,4 +41,80 @@ type PersonField struct {
 	// "Grade is at or above Manager" reads it.
 	Options  []string `json:"options,omitzero"`
 	Position int      `json:"position"`
+	// Visibility is who may read people's values for the field. Empty, as
+	// every field defined before it existed, everyone who may read People.
+	Visibility FieldVisibility `json:"visibility,omitzero"`
+}
+
+// Who may read people's values for a field.
+const (
+	// VisibleToEveryone is everyone who may read People. The default.
+	VisibleToEveryone = "everyone"
+	// VisibleToDesigners is designers and administrators.
+	VisibleToDesigners = "designers"
+	// VisibleToAdmins is administrators alone.
+	VisibleToAdmins = "admins"
+	// VisibleToRoles is administrators and the holders of Roles.
+	VisibleToRoles = "roles"
+)
+
+// FieldVisibility is who may read people's values for a field, such as a
+// salary band. Rules route by the field whoever may read it: a value hidden
+// from a reader is left out of what People answers them, out of the starter
+// a run records, and, unless ShowInMatches, out of the words a match is
+// described in.
+type FieldVisibility struct {
+	// Who is one of the VisibleTo constants; empty means VisibleToEveryone.
+	Who string `json:"who,omitzero"`
+	// Roles are the roles that may read the values, for VisibleToRoles.
+	Roles []string `json:"roles,omitzero"`
+	// ShowInMatches puts the values in the words that say who a task was
+	// offered to and why: on the timeline, in Try it and in "who would get
+	// this step". Off, those say "hidden" in their place.
+	ShowInMatches bool `json:"show_in_matches,omitzero"`
+}
+
+// Restricted reports whether some readers of People may not read the
+// field's values.
+func (v FieldVisibility) Restricted() bool {
+	return v.Who != "" && v.Who != VisibleToEveryone
+}
+
+// VisibleTo reports whether somebody holding roles may read the values. An
+// administrator always may.
+func (v FieldVisibility) VisibleTo(roles []string) bool {
+	has := func(want string) bool {
+		for _, role := range roles {
+			if strings.EqualFold(role, want) {
+				return true
+			}
+		}
+		return false
+	}
+	if !v.Restricted() || has(RoleAdmin) {
+		return true
+	}
+	switch v.Who {
+	case VisibleToDesigners:
+		return has(RoleDesigner)
+	case VisibleToRoles:
+		for _, role := range v.Roles {
+			if has(role) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// HiddenFrom is the keys of the fields whose values somebody holding roles
+// may not read.
+func HiddenFrom(fields []PersonField, roles []string) []string {
+	var out []string
+	for _, field := range fields {
+		if !field.Visibility.VisibleTo(roles) {
+			out = append(out, field.Key)
+		}
+	}
+	return out
 }

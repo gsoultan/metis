@@ -262,6 +262,16 @@ every organization's alike.
 administrator of every organization who is not on the team is now refused
 with 403: add the account to the team, or name it in `METIS_PLATFORM_ADMINS`.
 
+## Who may read a person field (migration 71)
+
+Migration 71 adds `visibility` (jsonb, `'{}'`) to `person_fields`. The
+default means everyone, so every existing field reads as it did. Adding a
+column with a default rewrites no row.
+
+**Rolling back** to a release without it leaves the column in place and
+unread, and every field readable by everyone again: set a restricted field's
+values aside first if that matters.
+
 ## People fields and who started a run (migration 70)
 
 Migration 70 creates `person_fields`, empty, adds `fields` (jsonb, `'{}'`) to
