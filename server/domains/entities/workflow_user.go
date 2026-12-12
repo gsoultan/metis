@@ -45,7 +45,30 @@ type WorkflowUser struct {
 	// listed for people to read, not on every internal read.
 	Groups []string `json:"groups,omitzero"`
 
+	// Away is a time the person is away, when one is set. A rule that skips
+	// people who are away leaves them out of a task made inside it.
+	Away *Away `json:"away,omitzero"`
+
 	CreatedAt time.Time `json:"created_at,omitzero"`
+}
+
+// Away is a time somebody is away: on leave, out sick, travelling.
+type Away struct {
+	// From is when it starts. Zero means it already has.
+	From time.Time `json:"from,omitzero"`
+	// Until is when they are back.
+	Until time.Time `json:"until"`
+	// Note says why, for whoever reads People. Rules never read it.
+	Note string `json:"note,omitzero"`
+}
+
+// AwayAt says whether the person is away at the moment t: inside From
+// (inclusive) and Until (exclusive).
+func (u WorkflowUser) AwayAt(t time.Time) bool {
+	if u.Away == nil || !t.Before(u.Away.Until) {
+		return false
+	}
+	return u.Away.From.IsZero() || !t.Before(u.Away.From)
 }
 
 // WorkflowGroup is a named set of participants a task can be offered to.

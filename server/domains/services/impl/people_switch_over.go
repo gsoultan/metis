@@ -374,3 +374,11 @@ func (unavailablePeopleSwitchOver) HeldTasks(context.Context, uuid.UUID, uuid.UU
 func (unavailablePeopleSwitchOver) SetParticipantActive(context.Context, uuid.UUID, uuid.UUID, bool, entities.HeldWork, string) (entities.ActivationResult, error) {
 	return entities.ActivationResult{}, apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailablePeopleSwitchOver) ParticipantTeams(context.Context, uuid.UUID, uuid.UUID) ([]string, error) {
+	return nil, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailablePeopleSwitchOver) MoveTeamWork(context.Context, uuid.UUID, uuid.UUID, []string, entities.HeldWork, string) (entities.TeamWorkResult, error) {
+	return entities.TeamWorkResult{}, apierr.Invalidf("%s", unavailableReason)
+}

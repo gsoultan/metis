@@ -33,4 +33,9 @@ type PersonFieldService interface {
 	// to, for one run. Nobody matching is an outcome, not an error: the
 	// outcome says why and names the fallback team if the rule has one.
 	MatchPeople(ctx context.Context, projectID uuid.UUID, rule entities.PeopleMatch, run entities.MatchRun) (entities.MatchOutcome, error)
+	// PreviewPeopleMatch is who a rule a designer is still writing would
+	// offer a task to, for a request by starter with these variables, read
+	// against People as it is now. A rule that cannot be deployed is
+	// refused, as the deploy would refuse it.
+	PreviewPeopleMatch(ctx context.Context, projectID uuid.UUID, rule entities.PeopleMatch, starter string, variables map[string]any) (entities.MatchOutcome, error)
 }

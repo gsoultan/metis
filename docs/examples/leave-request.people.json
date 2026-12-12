@@ -1,0 +1,20 @@
+{
+  "fields": [
+    { "key": "department",     "label": "Department",           "kind": "text" },
+    { "key": "location",       "label": "Location",             "kind": "choice", "options": ["HO", "Branch 1", "Branch 2", "Branch 3"] },
+    { "key": "grade",          "label": "Grade",                "kind": "choice", "options": ["Staff", "Supervisor", "Manager", "Head"] },
+    { "key": "reports_to",     "label": "Reports to",           "kind": "person" },
+    { "key": "max_leave_days", "label": "Approves leave up to", "kind": "number" }
+  ],
+  "people": [
+    { "username": "fajar", "teams": [],     "fields": { "department": "Sales",      "location": "Branch 2", "grade": "Staff",      "reports_to": "tono" } },
+    { "username": "lusi",  "teams": [],     "fields": { "department": "Operations", "location": "Branch 1", "grade": "Staff",      "reports_to": "dodi" } },
+    { "username": "wati",  "teams": [],     "fields": { "department": "Operations", "location": "Branch 3", "grade": "Staff",      "reports_to": "dodi" } },
+    { "username": "tono",  "teams": [],     "fields": { "department": "Sales",      "location": "Branch 2", "grade": "Manager" } },
+    { "username": "dodi",  "teams": [],     "fields": { "department": "Operations", "location": "Branch 1", "grade": "Manager" } },
+    { "username": "budi",  "teams": ["HR"], "fields": { "department": "HR",         "location": "HO",       "grade": "Head",       "max_leave_days": "30" } },
+    { "username": "rina",  "teams": ["HR"], "fields": { "department": "HR",         "location": "HO",       "grade": "Supervisor", "max_leave_days": "15" } },
+    { "username": "eka",   "teams": ["HR"], "fields": { "department": "HR",         "location": "Branch 1", "grade": "Staff",      "max_leave_days": "5" } },
+    { "username": "sari",  "teams": ["HR"], "fields": { "department": "HR",         "location": "Branch 2", "grade": "Supervisor", "max_leave_days": "10" } }
+  ]
+}

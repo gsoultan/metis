@@ -75,6 +75,18 @@ type WorkflowUserService interface {
 	// is read when they try.
 	SetWorkflowUserGroups(ctx context.Context, projectID, id uuid.UUID, groups []string) (entities.GroupsChange, error)
 
+	// SetWorkflowUserAway sets, or with nil clears, when one of the
+	// project's people is away. Rules that skip people who are away read it.
+	SetWorkflowUserAway(ctx context.Context, projectID, id uuid.UUID, away *entities.Away) error
+
+	// ManagersOf follows a person field such as reports_to up from one of
+	// the project's people, to the top. Empty field means reports_to.
+	ManagersOf(ctx context.Context, projectID, id uuid.UUID, field string) (entities.PeopleChain, error)
+
+	// ReportsOf lists the people below one of the project's people by a
+	// person field such as reports_to, down to depth levels; 0 is every one.
+	ReportsOf(ctx context.Context, projectID, id uuid.UUID, field string, depth int) (entities.PeopleChain, error)
+
 	// SetWorkflowUserPassword gives a person in the project's directory a new
 	// password for the People login, ending the sessions they had.
 	SetWorkflowUserPassword(ctx context.Context, projectID, id uuid.UUID, password string) error

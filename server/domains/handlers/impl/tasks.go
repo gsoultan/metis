@@ -63,17 +63,23 @@ type UserTaskHandler struct {
 	// peopleMatcher offers the task to the people who match the node's rule,
 	// when it names one. See people_match.go.
 	peopleMatcher PeopleMatcher
+	// escalations schedules a task offered by a rule that escalates to go to
+	// the next rule. Nil, the task waits. See people_match.go.
+	escalations NextRuleScheduler
 }
 
 func (h *UserTaskHandler) DoExecute(ctx context.Context, instance *entities.ProcessInstance, def *entities.ProcessDefinition, node entities.Node, iterationID string) error {
 	node = h.resolveAssignment(ctx, instance, def, node)
 	node = resolveVariableAssignment(node, instance.Variables)
-	node, err := h.matchPeople(ctx, instance, def, node)
+	node, escalation, err := h.matchPeople(ctx, instance, def, node)
 	if err != nil {
 		return err
 	}
 	// The taskService manages the lifecycle of human tasks.
-	return h.taskService.CreateTaskForNode(ctx, *instance, node, iterationID)
+	if err := h.taskService.CreateTaskForNode(ctx, *instance, node, iterationID); err != nil {
+		return err
+	}
+	return h.scheduleEscalation(ctx, instance, node, iterationID, escalation)
 }
 
 // resolveAssignment asks the node's assignment table who should do the work.

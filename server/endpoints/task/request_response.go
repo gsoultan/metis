@@ -72,6 +72,14 @@ type UnclaimTaskRequest struct {
 	Reason string `json:"reason,omitzero"`
 }
 
+// RematchTaskResponse is who the task is offered to now, and why.
+type RematchTaskResponse struct {
+	Outcome *entities.MatchOutcome `json:"outcome,omitzero"`
+	Err     error                  `json:"err,omitzero"`
+}
+
+func (r RematchTaskResponse) Failed() error { return r.Err }
+
 type DelegateTaskRequest struct {
 	ID     string `json:"id"`
 	UserID string `json:"user_id"`

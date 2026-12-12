@@ -30,19 +30,27 @@ type taskService struct {
 	// undeclaredReports is which steps have been named for setting variables
 	// their form does not declare, while EnvAllowUndeclaredTaskVariables is on.
 	undeclaredReports undeclaredVariableReports
+	// matcher reads a step's people-match rule again, for a task offered
+	// again. Nil refuses that.
+	matcher taskPeopleMatcher
 }
 
 func NewTaskService(
 	repo repositories.Repository,
 	engine servicecontracts.ExecutionEngine,
 	auditWriter servicecontracts.AuditWriter,
+	options ...TaskServiceOption,
 ) servicecontracts.TaskService {
-	return &taskService{
+	s := &taskService{
 		repo:        repo,
 		engine:      engine,
 		auditWriter: auditWriter,
 		ledger:      NewDeviationLedger(repo),
 	}
+	for _, option := range options {
+		option(s)
+	}
+	return s
 }
 
 func (s *taskService) GetTask(ctx context.Context, id uuid.UUID) (entities.Task, error) {

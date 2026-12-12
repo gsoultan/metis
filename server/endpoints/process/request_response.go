@@ -135,6 +135,20 @@ type GetInstanceRequest struct {
 	ID string `json:"id"`
 }
 
+// GetInstanceStepCandidatesRequest names a running instance and one of its
+// steps.
+type GetInstanceStepCandidatesRequest struct {
+	ID   string `json:"id"`
+	Step string `json:"step"`
+}
+
+type GetInstanceStepCandidatesResponse struct {
+	Candidates *entities.StepCandidates `json:"candidates,omitzero"`
+	Err        error                    `json:"err,omitzero"`
+}
+
+func (r GetInstanceStepCandidatesResponse) Failed() error { return r.Err }
+
 type GetInstanceResponse struct {
 	Instance entities.ProcessInstance `json:"instance,omitzero"`
 	Err      error                    `json:"err,omitzero"`

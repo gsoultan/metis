@@ -54,6 +54,57 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **People who match can list rules in order.** A user task's people match
+  takes `rules`, each with conditions on the request (`when`: a variable such
+  as the amount, or a detail of the starter such as their grade) and on the
+  person (`where`). The first rule that is for the request and finds somebody
+  chooses, so one HR team can be routed by location without a team per
+  branch; `"pick": "all"` offers the task to everyone any rule finds instead.
+  `team` limits every rule to one team's members. A match written with
+  `where` alone reads as one rule, as before. The timeline names the rule
+  that chose, and why each rule above it did not. BPMN files carry rules as
+  `<metis:rule>` elements.
+- **Number person fields**, tested with `above`, `below` and `between`, and
+  a `from_variable` test, so a person condition can read its value from the
+  run, such as the department a decision table chose.
+- **Trying a rule before deploying it.** `POST /api/v1/people-match/preview`
+  answers who a request would go to now, and which rule chose them. It takes
+  the Designer role.
+- **Who may read a person field's values.** An administrator sets a field's
+  `visibility` to everyone, designers, administrators or chosen roles. Other
+  readers get People without those values, cannot set or import them, and
+  runs leave them out of the `starter` variable; rules still route by them,
+  and the words of a match say "hidden" in their place. Database migration 71
+  adds `person_fields.visibility`, defaulting every existing field to
+  everyone.
+- **Who is above and below somebody.**
+  `GET /api/v1/participants/{id}/managers` follows a person field such as
+  `reports_to` up to the top, and `GET /api/v1/participants/{id}/reports`
+  lists the people below, one level or every level, stopping on a loop. A
+  people match condition `same_as_starter` takes `levels`, so a step can go
+  to the starter's manager's manager (`levels` on `<metis:where>` too).
+
+- **Skip people who are away, and escalate a task nobody takes.**
+  `PUT /api/v1/participants/{id}/away` marks somebody away until a time,
+  with an optional start and note; `{"away": null}` clears it. A people
+  match with `skip_away` leaves them out, trying the next rule when everyone
+  a rule finds is away. `escalate_after` (an ISO 8601 duration) offers a
+  task nobody claimed in that time to the next rule that finds somebody.
+  Both are also `skipAway` and `escalateAfter` on `<metis:match>`.
+  Migration 72 adds the away columns.
+
+- **Offer a task again to whoever its rule finds now.**
+  `POST /api/v1/tasks/{id}/offer-again` with a reason runs the step's rule
+  again, releases the task from its holder, and records the outcome on the
+  timeline. Deactivating someone accepts `work.do: offer_again`. Changing
+  someone's teams accepts the same `work`, which moves only the tasks they
+  held through a team they left. Migrating with rebuilt tasks onto a step
+  with a rule now offers the task by the rule instead of to nobody.
+
+- **Who a later step would go to.** `GET /api/v1/instances/{id}/steps/{step}/candidates`
+  answers, for a running instance, who a user task would be offered to if the
+  run reached it now, without offering it.
+
 - **A step can be offered to the people who match.** A user task's
   `people_match` property names conditions on people's fields (is, one of, at
   or above, the same as the starter's or as a named person's, yes/no), and the

@@ -55,6 +55,9 @@ type jobService struct {
 	// wake asks the poll loop to look now rather than at its next tick — see
 	// job_wake.go.
 	wake chan struct{}
+	// nextRule offers a task nobody took in time by its step's next rule —
+	// see job_offer_next_rule.go. Nil, such jobs complete doing nothing.
+	nextRule nextRuleOfferer
 }
 
 func NewJobService(
@@ -63,6 +66,7 @@ func NewJobService(
 	connectorSvc contracts2.JobConnectorService,
 	locker contracts2.DistributedLocker,
 	errorMatcher contracts2.ErrorBoundaryMatcher,
+	options ...JobServiceOption,
 ) contracts2.JobService {
 	settings := ResolveJobWorkerSettings()
 	// A worker with no id cannot hold a lock that anybody can attribute, so a
@@ -72,7 +76,7 @@ func NewJobService(
 	if err != nil {
 		log.Warn().Err(err).Msg("Could not generate a worker id; job locks will be harder to attribute")
 	}
-	return &jobService{
+	s := &jobService{
 		repo:         repo,
 		breakers:     circuit.NewGroup(circuit.DefaultSettings()),
 		limits:       ratelimit.NewGroup(ratelimit.DefaultSettings()),
@@ -87,6 +91,10 @@ func NewJobService(
 		settings:     settings,
 		wake:         make(chan struct{}, 1),
 	}
+	for _, option := range options {
+		option(s)
+	}
+	return s
 }
 
 func (s *jobService) EnqueueServiceTask(ctx context.Context, instance entities.ProcessInstance, node entities.Node, iterationID string) error {
@@ -380,6 +388,8 @@ func (s *jobService) execute(ctx context.Context, job entities.Job) error {
 		return s.executeTimer(ctx, job)
 	case entities.JobTimerBoundary:
 		return s.executeTimerBoundary(ctx, job)
+	case entities.JobOfferNextRule:
+		return s.executeOfferNextRule(ctx, job)
 	default:
 		// A kind nothing runs used to be marked completed having done nothing.
 		return fmt.Errorf("a job of type %q has nothing that runs it", job.Type)
