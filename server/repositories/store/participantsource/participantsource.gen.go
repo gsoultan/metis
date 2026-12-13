@@ -26,6 +26,7 @@ type Row struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	ProjectID      [16]byte
+	OrganizationID runtime.Null[[16]byte]
 	Name           string
 	Kind           string
 	Config         runtime.JSON
@@ -40,7 +41,7 @@ type Row struct {
 	DeletedAt      runtime.Null[time.Time]
 }
 
-const nCols = 16
+const nCols = 17
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -119,26 +120,28 @@ func (q *Query) cursor(col uint32, r Row) {
 	case 3:
 		ok = runtime.Stash(q.raws[:], &q.nr, r.ProjectID)
 	case 4:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.Name)
+		ok = runtime.Stash(q.raws[:], &q.nr, r.OrganizationID.V)
 	case 5:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.Name)
+	case 6:
 		ok = runtime.Stash(q.strs[:], &q.ns, r.Kind)
-	case 7:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.Schedule.V)
 	case 8:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.OnMissing)
+		ok = runtime.Stash(q.strs[:], &q.ns, r.Schedule.V)
 	case 9:
-		ok = runtime.Stash(q.bools[:], &q.nbo, r.Enabled)
+		ok = runtime.Stash(q.strs[:], &q.ns, r.OnMissing)
 	case 10:
-		ok = runtime.Stash(q.tims[:], &q.ntm, r.LastRunAt.V)
+		ok = runtime.Stash(q.bools[:], &q.nbo, r.Enabled)
 	case 11:
-		ok = runtime.Stash(q.bools[:], &q.nbo, r.LastRunOk.V)
+		ok = runtime.Stash(q.tims[:], &q.ntm, r.LastRunAt.V)
 	case 12:
-		ok = runtime.Stash(q.strs[:], &q.ns, r.LastRunDetail.V)
+		ok = runtime.Stash(q.bools[:], &q.nbo, r.LastRunOk.V)
 	case 13:
-		ok = runtime.Stash(q.nums[:], &q.nn, int64(r.LastRunCreated))
+		ok = runtime.Stash(q.strs[:], &q.ns, r.LastRunDetail.V)
 	case 14:
-		ok = runtime.Stash(q.nums[:], &q.nn, int64(r.LastRunUpdated))
+		ok = runtime.Stash(q.nums[:], &q.nn, int64(r.LastRunCreated))
 	case 15:
+		ok = runtime.Stash(q.nums[:], &q.nn, int64(r.LastRunUpdated))
+	case 16:
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.DeletedAt.V)
 	}
 	q.over = q.over || !ok
@@ -301,18 +304,19 @@ var (
 	CreatedAt      = TimeCol{1}
 	UpdatedAt      = TimeCol{2}
 	ProjectID      = UUIDCol{3}
-	Name           = TextCol{4}
-	Kind           = TextCol{5}
-	Config         = JSONCol{6}
-	Schedule       = NullTextCol{7}
-	OnMissing      = TextCol{8}
-	Enabled        = BoolCol{9}
-	LastRunAt      = NullTimeCol{10}
-	LastRunOk      = NullBoolCol{11}
-	LastRunDetail  = NullTextCol{12}
-	LastRunCreated = Int64Col{13}
-	LastRunUpdated = Int64Col{14}
-	DeletedAt      = NullTimeCol{15}
+	OrganizationID = NullUUIDCol{4}
+	Name           = TextCol{5}
+	Kind           = TextCol{6}
+	Config         = JSONCol{7}
+	Schedule       = NullTextCol{8}
+	OnMissing      = TextCol{9}
+	Enabled        = BoolCol{10}
+	LastRunAt      = NullTimeCol{11}
+	LastRunOk      = NullBoolCol{12}
+	LastRunDetail  = NullTextCol{13}
+	LastRunCreated = Int64Col{14}
+	LastRunUpdated = Int64Col{15}
+	DeletedAt      = NullTimeCol{16}
 )
 
 // UUIDCol addresses a uuid column.
@@ -348,6 +352,27 @@ func (h TimeCol) Gt(v time.Time) Pred    { return Pred{col: h.c, op: runtime.OpG
 func (h TimeCol) Gte(v time.Time) Pred   { return Pred{col: h.c, op: runtime.OpGte, tim: v} }
 func (h TimeCol) Lt(v time.Time) Pred    { return Pred{col: h.c, op: runtime.OpLt, tim: v} }
 func (h TimeCol) Lte(v time.Time) Pred   { return Pred{col: h.c, op: runtime.OpLte, tim: v} }
+
+// NullUUIDCol addresses a uuid column.
+type NullUUIDCol struct{ c uint8 }
+
+func (h NullUUIDCol) Asc() Sort           { return ord(runtime.Asc, h.c) }
+func (h NullUUIDCol) Desc() Sort          { return ord(runtime.Desc, h.c) }
+func (h NullUUIDCol) AscNullsFirst() Sort { return ord(runtime.AscNullsFirst, h.c) }
+func (h NullUUIDCol) DescNullsLast() Sort { return ord(runtime.DescNullsLast, h.c) }
+
+func (h NullUUIDCol) Eq(v [16]byte) Pred    { return Pred{col: h.c, op: runtime.OpEq, raw: v} }
+func (h NullUUIDCol) NotEq(v [16]byte) Pred { return Pred{col: h.c, op: runtime.OpNotEq, raw: v} }
+func (h NullUUIDCol) In(v ...[16]byte) Pred {
+	return Pred{col: h.c, op: runtime.OpIn, anyRaw: runtime.List(v)}
+}
+
+// NotIn is `<> ALL($1)`: a NULL in v matches no row, as NOT IN does.
+func (h NullUUIDCol) NotIn(v ...[16]byte) Pred {
+	return Pred{col: h.c, op: runtime.OpNotIn, anyRaw: runtime.List(v)}
+}
+func (h NullUUIDCol) IsNull() Pred    { return Pred{col: h.c, op: runtime.OpIsNull} }
+func (h NullUUIDCol) IsNotNull() Pred { return Pred{col: h.c, op: runtime.OpIsNotNull} }
 
 // TextCol addresses a varchar(255) column.
 type TextCol struct{ c uint8 }
@@ -634,26 +659,26 @@ func (q *Query) leaf(p Pred) {
 	case runtime.ArglessOp(p.op):
 	case runtime.ListOp(p.op):
 		switch p.col {
-		case 0, 3:
+		case 0, 3, 4:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 4, 5, 6, 7, 8, 12:
+		case 5, 6, 7, 8, 9, 13:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
-		case 13, 14:
+		case 14, 15:
 			ok = runtime.Stash(q.anyI64[:], &q.nai64, p.anyI64)
 		}
 	default:
 		switch p.col {
-		case 0, 3:
+		case 0, 3, 4:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
-		case 1, 2, 10, 15:
+		case 1, 2, 11, 16:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
-		case 4, 5, 7, 8, 12:
+		case 5, 6, 8, 9, 13:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
-		case 6:
+		case 7:
 			ok = runtime.Stash(q.jsns[:], &q.njs, p.jsn)
-		case 9, 11:
+		case 10, 12:
 			ok = runtime.Stash(q.bools[:], &q.nbo, p.bol)
-		case 13, 14:
+		case 14, 15:
 			ok = runtime.Stash(q.nums[:], &q.nn, p.num)
 		}
 	}
@@ -665,153 +690,159 @@ func (q *Query) leaf(p Pred) {
 }
 
 // Chained predicate sugar. Identical to Where(Col.Op(v)).
-func (q Query) IDEq(v [16]byte) Query                  { return q.Where(ID.Eq(v)) }
-func (q Query) IDNotEq(v [16]byte) Query               { return q.Where(ID.NotEq(v)) }
-func (q Query) IDIn(v ...[16]byte) Query               { return q.Where(ID.In(v...)) }
-func (q Query) IDNotIn(v ...[16]byte) Query            { return q.Where(ID.NotIn(v...)) }
-func (q Query) CreatedAtEq(v time.Time) Query          { return q.Where(CreatedAt.Eq(v)) }
-func (q Query) CreatedAtNotEq(v time.Time) Query       { return q.Where(CreatedAt.NotEq(v)) }
-func (q Query) CreatedAtGt(v time.Time) Query          { return q.Where(CreatedAt.Gt(v)) }
-func (q Query) CreatedAtGte(v time.Time) Query         { return q.Where(CreatedAt.Gte(v)) }
-func (q Query) CreatedAtLt(v time.Time) Query          { return q.Where(CreatedAt.Lt(v)) }
-func (q Query) CreatedAtLte(v time.Time) Query         { return q.Where(CreatedAt.Lte(v)) }
-func (q Query) UpdatedAtEq(v time.Time) Query          { return q.Where(UpdatedAt.Eq(v)) }
-func (q Query) UpdatedAtNotEq(v time.Time) Query       { return q.Where(UpdatedAt.NotEq(v)) }
-func (q Query) UpdatedAtGt(v time.Time) Query          { return q.Where(UpdatedAt.Gt(v)) }
-func (q Query) UpdatedAtGte(v time.Time) Query         { return q.Where(UpdatedAt.Gte(v)) }
-func (q Query) UpdatedAtLt(v time.Time) Query          { return q.Where(UpdatedAt.Lt(v)) }
-func (q Query) UpdatedAtLte(v time.Time) Query         { return q.Where(UpdatedAt.Lte(v)) }
-func (q Query) ProjectIDEq(v [16]byte) Query           { return q.Where(ProjectID.Eq(v)) }
-func (q Query) ProjectIDNotEq(v [16]byte) Query        { return q.Where(ProjectID.NotEq(v)) }
-func (q Query) ProjectIDIn(v ...[16]byte) Query        { return q.Where(ProjectID.In(v...)) }
-func (q Query) ProjectIDNotIn(v ...[16]byte) Query     { return q.Where(ProjectID.NotIn(v...)) }
-func (q Query) NameEq(v string) Query                  { return q.Where(Name.Eq(v)) }
-func (q Query) NameNotEq(v string) Query               { return q.Where(Name.NotEq(v)) }
-func (q Query) NameGt(v string) Query                  { return q.Where(Name.Gt(v)) }
-func (q Query) NameGte(v string) Query                 { return q.Where(Name.Gte(v)) }
-func (q Query) NameLt(v string) Query                  { return q.Where(Name.Lt(v)) }
-func (q Query) NameLte(v string) Query                 { return q.Where(Name.Lte(v)) }
-func (q Query) NameEqLower(v string) Query             { return q.Where(Name.EqLower(v)) }
-func (q Query) NameLike(v string) Query                { return q.Where(Name.Like(v)) }
-func (q Query) NameILike(v string) Query               { return q.Where(Name.ILike(v)) }
-func (q Query) NameIn(v ...string) Query               { return q.Where(Name.In(v...)) }
-func (q Query) NameNotIn(v ...string) Query            { return q.Where(Name.NotIn(v...)) }
-func (q Query) NameHasPrefix(v string) Query           { return q.Where(Name.HasPrefix(v)) }
-func (q Query) NameHasSuffix(v string) Query           { return q.Where(Name.HasSuffix(v)) }
-func (q Query) NameContains(v string) Query            { return q.Where(Name.Contains(v)) }
-func (q Query) KindEq(v string) Query                  { return q.Where(Kind.Eq(v)) }
-func (q Query) KindNotEq(v string) Query               { return q.Where(Kind.NotEq(v)) }
-func (q Query) KindGt(v string) Query                  { return q.Where(Kind.Gt(v)) }
-func (q Query) KindGte(v string) Query                 { return q.Where(Kind.Gte(v)) }
-func (q Query) KindLt(v string) Query                  { return q.Where(Kind.Lt(v)) }
-func (q Query) KindLte(v string) Query                 { return q.Where(Kind.Lte(v)) }
-func (q Query) KindEqLower(v string) Query             { return q.Where(Kind.EqLower(v)) }
-func (q Query) KindLike(v string) Query                { return q.Where(Kind.Like(v)) }
-func (q Query) KindILike(v string) Query               { return q.Where(Kind.ILike(v)) }
-func (q Query) KindIn(v ...string) Query               { return q.Where(Kind.In(v...)) }
-func (q Query) KindNotIn(v ...string) Query            { return q.Where(Kind.NotIn(v...)) }
-func (q Query) KindHasPrefix(v string) Query           { return q.Where(Kind.HasPrefix(v)) }
-func (q Query) KindHasSuffix(v string) Query           { return q.Where(Kind.HasSuffix(v)) }
-func (q Query) KindContains(v string) Query            { return q.Where(Kind.Contains(v)) }
-func (q Query) ConfigContains(v runtime.JSON) Query    { return q.Where(Config.Contains(v)) }
-func (q Query) ConfigContainedBy(v runtime.JSON) Query { return q.Where(Config.ContainedBy(v)) }
-func (q Query) ConfigHasAnyKey(v ...string) Query      { return q.Where(Config.HasAnyKey(v...)) }
-func (q Query) ConfigHasAllKeys(v ...string) Query     { return q.Where(Config.HasAllKeys(v...)) }
-func (q Query) ConfigTextLikeAny(v ...string) Query    { return q.Where(Config.TextLikeAny(v...)) }
-func (q Query) ConfigIsEmpty() Query                   { return q.Where(Config.IsEmpty()) }
-func (q Query) ScheduleEq(v string) Query              { return q.Where(Schedule.Eq(v)) }
-func (q Query) ScheduleNotEq(v string) Query           { return q.Where(Schedule.NotEq(v)) }
-func (q Query) ScheduleGt(v string) Query              { return q.Where(Schedule.Gt(v)) }
-func (q Query) ScheduleGte(v string) Query             { return q.Where(Schedule.Gte(v)) }
-func (q Query) ScheduleLt(v string) Query              { return q.Where(Schedule.Lt(v)) }
-func (q Query) ScheduleLte(v string) Query             { return q.Where(Schedule.Lte(v)) }
-func (q Query) ScheduleEqLower(v string) Query         { return q.Where(Schedule.EqLower(v)) }
-func (q Query) ScheduleLike(v string) Query            { return q.Where(Schedule.Like(v)) }
-func (q Query) ScheduleILike(v string) Query           { return q.Where(Schedule.ILike(v)) }
-func (q Query) ScheduleIn(v ...string) Query           { return q.Where(Schedule.In(v...)) }
-func (q Query) ScheduleNotIn(v ...string) Query        { return q.Where(Schedule.NotIn(v...)) }
-func (q Query) ScheduleHasPrefix(v string) Query       { return q.Where(Schedule.HasPrefix(v)) }
-func (q Query) ScheduleHasSuffix(v string) Query       { return q.Where(Schedule.HasSuffix(v)) }
-func (q Query) ScheduleContains(v string) Query        { return q.Where(Schedule.Contains(v)) }
-func (q Query) ScheduleIsNull() Query                  { return q.Where(Schedule.IsNull()) }
-func (q Query) ScheduleIsNotNull() Query               { return q.Where(Schedule.IsNotNull()) }
-func (q Query) ScheduleIsNullOrEmpty() Query           { return q.Where(Schedule.IsNullOrEmpty()) }
-func (q Query) OnMissingEq(v string) Query             { return q.Where(OnMissing.Eq(v)) }
-func (q Query) OnMissingNotEq(v string) Query          { return q.Where(OnMissing.NotEq(v)) }
-func (q Query) OnMissingGt(v string) Query             { return q.Where(OnMissing.Gt(v)) }
-func (q Query) OnMissingGte(v string) Query            { return q.Where(OnMissing.Gte(v)) }
-func (q Query) OnMissingLt(v string) Query             { return q.Where(OnMissing.Lt(v)) }
-func (q Query) OnMissingLte(v string) Query            { return q.Where(OnMissing.Lte(v)) }
-func (q Query) OnMissingEqLower(v string) Query        { return q.Where(OnMissing.EqLower(v)) }
-func (q Query) OnMissingLike(v string) Query           { return q.Where(OnMissing.Like(v)) }
-func (q Query) OnMissingILike(v string) Query          { return q.Where(OnMissing.ILike(v)) }
-func (q Query) OnMissingIn(v ...string) Query          { return q.Where(OnMissing.In(v...)) }
-func (q Query) OnMissingNotIn(v ...string) Query       { return q.Where(OnMissing.NotIn(v...)) }
-func (q Query) OnMissingHasPrefix(v string) Query      { return q.Where(OnMissing.HasPrefix(v)) }
-func (q Query) OnMissingHasSuffix(v string) Query      { return q.Where(OnMissing.HasSuffix(v)) }
-func (q Query) OnMissingContains(v string) Query       { return q.Where(OnMissing.Contains(v)) }
-func (q Query) EnabledEq(v bool) Query                 { return q.Where(Enabled.Eq(v)) }
-func (q Query) EnabledNotEq(v bool) Query              { return q.Where(Enabled.NotEq(v)) }
-func (q Query) LastRunAtEq(v time.Time) Query          { return q.Where(LastRunAt.Eq(v)) }
-func (q Query) LastRunAtNotEq(v time.Time) Query       { return q.Where(LastRunAt.NotEq(v)) }
-func (q Query) LastRunAtGt(v time.Time) Query          { return q.Where(LastRunAt.Gt(v)) }
-func (q Query) LastRunAtGte(v time.Time) Query         { return q.Where(LastRunAt.Gte(v)) }
-func (q Query) LastRunAtLt(v time.Time) Query          { return q.Where(LastRunAt.Lt(v)) }
-func (q Query) LastRunAtLte(v time.Time) Query         { return q.Where(LastRunAt.Lte(v)) }
-func (q Query) LastRunAtIsNull() Query                 { return q.Where(LastRunAt.IsNull()) }
-func (q Query) LastRunAtIsNotNull() Query              { return q.Where(LastRunAt.IsNotNull()) }
-func (q Query) LastRunOkEq(v bool) Query               { return q.Where(LastRunOk.Eq(v)) }
-func (q Query) LastRunOkNotEq(v bool) Query            { return q.Where(LastRunOk.NotEq(v)) }
-func (q Query) LastRunOkIsNull() Query                 { return q.Where(LastRunOk.IsNull()) }
-func (q Query) LastRunOkIsNotNull() Query              { return q.Where(LastRunOk.IsNotNull()) }
-func (q Query) LastRunDetailEq(v string) Query         { return q.Where(LastRunDetail.Eq(v)) }
-func (q Query) LastRunDetailNotEq(v string) Query      { return q.Where(LastRunDetail.NotEq(v)) }
-func (q Query) LastRunDetailGt(v string) Query         { return q.Where(LastRunDetail.Gt(v)) }
-func (q Query) LastRunDetailGte(v string) Query        { return q.Where(LastRunDetail.Gte(v)) }
-func (q Query) LastRunDetailLt(v string) Query         { return q.Where(LastRunDetail.Lt(v)) }
-func (q Query) LastRunDetailLte(v string) Query        { return q.Where(LastRunDetail.Lte(v)) }
-func (q Query) LastRunDetailEqLower(v string) Query    { return q.Where(LastRunDetail.EqLower(v)) }
-func (q Query) LastRunDetailLike(v string) Query       { return q.Where(LastRunDetail.Like(v)) }
-func (q Query) LastRunDetailILike(v string) Query      { return q.Where(LastRunDetail.ILike(v)) }
-func (q Query) LastRunDetailIn(v ...string) Query      { return q.Where(LastRunDetail.In(v...)) }
-func (q Query) LastRunDetailNotIn(v ...string) Query   { return q.Where(LastRunDetail.NotIn(v...)) }
-func (q Query) LastRunDetailHasPrefix(v string) Query  { return q.Where(LastRunDetail.HasPrefix(v)) }
-func (q Query) LastRunDetailHasSuffix(v string) Query  { return q.Where(LastRunDetail.HasSuffix(v)) }
-func (q Query) LastRunDetailContains(v string) Query   { return q.Where(LastRunDetail.Contains(v)) }
-func (q Query) LastRunDetailIsNull() Query             { return q.Where(LastRunDetail.IsNull()) }
-func (q Query) LastRunDetailIsNotNull() Query          { return q.Where(LastRunDetail.IsNotNull()) }
-func (q Query) LastRunDetailIsNullOrEmpty() Query      { return q.Where(LastRunDetail.IsNullOrEmpty()) }
-func (q Query) LastRunCreatedEq(v int64) Query         { return q.Where(LastRunCreated.Eq(v)) }
-func (q Query) LastRunCreatedNotEq(v int64) Query      { return q.Where(LastRunCreated.NotEq(v)) }
-func (q Query) LastRunCreatedGt(v int64) Query         { return q.Where(LastRunCreated.Gt(v)) }
-func (q Query) LastRunCreatedGte(v int64) Query        { return q.Where(LastRunCreated.Gte(v)) }
-func (q Query) LastRunCreatedLt(v int64) Query         { return q.Where(LastRunCreated.Lt(v)) }
-func (q Query) LastRunCreatedLte(v int64) Query        { return q.Where(LastRunCreated.Lte(v)) }
-func (q Query) LastRunCreatedIn(v ...int64) Query      { return q.Where(LastRunCreated.In(v...)) }
-func (q Query) LastRunCreatedNotIn(v ...int64) Query   { return q.Where(LastRunCreated.NotIn(v...)) }
-func (q Query) LastRunUpdatedEq(v int64) Query         { return q.Where(LastRunUpdated.Eq(v)) }
-func (q Query) LastRunUpdatedNotEq(v int64) Query      { return q.Where(LastRunUpdated.NotEq(v)) }
-func (q Query) LastRunUpdatedGt(v int64) Query         { return q.Where(LastRunUpdated.Gt(v)) }
-func (q Query) LastRunUpdatedGte(v int64) Query        { return q.Where(LastRunUpdated.Gte(v)) }
-func (q Query) LastRunUpdatedLt(v int64) Query         { return q.Where(LastRunUpdated.Lt(v)) }
-func (q Query) LastRunUpdatedLte(v int64) Query        { return q.Where(LastRunUpdated.Lte(v)) }
-func (q Query) LastRunUpdatedIn(v ...int64) Query      { return q.Where(LastRunUpdated.In(v...)) }
-func (q Query) LastRunUpdatedNotIn(v ...int64) Query   { return q.Where(LastRunUpdated.NotIn(v...)) }
-func (q Query) DeletedAtEq(v time.Time) Query          { return q.Where(DeletedAt.Eq(v)) }
-func (q Query) DeletedAtNotEq(v time.Time) Query       { return q.Where(DeletedAt.NotEq(v)) }
-func (q Query) DeletedAtGt(v time.Time) Query          { return q.Where(DeletedAt.Gt(v)) }
-func (q Query) DeletedAtGte(v time.Time) Query         { return q.Where(DeletedAt.Gte(v)) }
-func (q Query) DeletedAtLt(v time.Time) Query          { return q.Where(DeletedAt.Lt(v)) }
-func (q Query) DeletedAtLte(v time.Time) Query         { return q.Where(DeletedAt.Lte(v)) }
-func (q Query) DeletedAtIsNull() Query                 { return q.Where(DeletedAt.IsNull()) }
-func (q Query) DeletedAtIsNotNull() Query              { return q.Where(DeletedAt.IsNotNull()) }
+func (q Query) IDEq(v [16]byte) Query                   { return q.Where(ID.Eq(v)) }
+func (q Query) IDNotEq(v [16]byte) Query                { return q.Where(ID.NotEq(v)) }
+func (q Query) IDIn(v ...[16]byte) Query                { return q.Where(ID.In(v...)) }
+func (q Query) IDNotIn(v ...[16]byte) Query             { return q.Where(ID.NotIn(v...)) }
+func (q Query) CreatedAtEq(v time.Time) Query           { return q.Where(CreatedAt.Eq(v)) }
+func (q Query) CreatedAtNotEq(v time.Time) Query        { return q.Where(CreatedAt.NotEq(v)) }
+func (q Query) CreatedAtGt(v time.Time) Query           { return q.Where(CreatedAt.Gt(v)) }
+func (q Query) CreatedAtGte(v time.Time) Query          { return q.Where(CreatedAt.Gte(v)) }
+func (q Query) CreatedAtLt(v time.Time) Query           { return q.Where(CreatedAt.Lt(v)) }
+func (q Query) CreatedAtLte(v time.Time) Query          { return q.Where(CreatedAt.Lte(v)) }
+func (q Query) UpdatedAtEq(v time.Time) Query           { return q.Where(UpdatedAt.Eq(v)) }
+func (q Query) UpdatedAtNotEq(v time.Time) Query        { return q.Where(UpdatedAt.NotEq(v)) }
+func (q Query) UpdatedAtGt(v time.Time) Query           { return q.Where(UpdatedAt.Gt(v)) }
+func (q Query) UpdatedAtGte(v time.Time) Query          { return q.Where(UpdatedAt.Gte(v)) }
+func (q Query) UpdatedAtLt(v time.Time) Query           { return q.Where(UpdatedAt.Lt(v)) }
+func (q Query) UpdatedAtLte(v time.Time) Query          { return q.Where(UpdatedAt.Lte(v)) }
+func (q Query) ProjectIDEq(v [16]byte) Query            { return q.Where(ProjectID.Eq(v)) }
+func (q Query) ProjectIDNotEq(v [16]byte) Query         { return q.Where(ProjectID.NotEq(v)) }
+func (q Query) ProjectIDIn(v ...[16]byte) Query         { return q.Where(ProjectID.In(v...)) }
+func (q Query) ProjectIDNotIn(v ...[16]byte) Query      { return q.Where(ProjectID.NotIn(v...)) }
+func (q Query) OrganizationIDEq(v [16]byte) Query       { return q.Where(OrganizationID.Eq(v)) }
+func (q Query) OrganizationIDNotEq(v [16]byte) Query    { return q.Where(OrganizationID.NotEq(v)) }
+func (q Query) OrganizationIDIn(v ...[16]byte) Query    { return q.Where(OrganizationID.In(v...)) }
+func (q Query) OrganizationIDNotIn(v ...[16]byte) Query { return q.Where(OrganizationID.NotIn(v...)) }
+func (q Query) OrganizationIDIsNull() Query             { return q.Where(OrganizationID.IsNull()) }
+func (q Query) OrganizationIDIsNotNull() Query          { return q.Where(OrganizationID.IsNotNull()) }
+func (q Query) NameEq(v string) Query                   { return q.Where(Name.Eq(v)) }
+func (q Query) NameNotEq(v string) Query                { return q.Where(Name.NotEq(v)) }
+func (q Query) NameGt(v string) Query                   { return q.Where(Name.Gt(v)) }
+func (q Query) NameGte(v string) Query                  { return q.Where(Name.Gte(v)) }
+func (q Query) NameLt(v string) Query                   { return q.Where(Name.Lt(v)) }
+func (q Query) NameLte(v string) Query                  { return q.Where(Name.Lte(v)) }
+func (q Query) NameEqLower(v string) Query              { return q.Where(Name.EqLower(v)) }
+func (q Query) NameLike(v string) Query                 { return q.Where(Name.Like(v)) }
+func (q Query) NameILike(v string) Query                { return q.Where(Name.ILike(v)) }
+func (q Query) NameIn(v ...string) Query                { return q.Where(Name.In(v...)) }
+func (q Query) NameNotIn(v ...string) Query             { return q.Where(Name.NotIn(v...)) }
+func (q Query) NameHasPrefix(v string) Query            { return q.Where(Name.HasPrefix(v)) }
+func (q Query) NameHasSuffix(v string) Query            { return q.Where(Name.HasSuffix(v)) }
+func (q Query) NameContains(v string) Query             { return q.Where(Name.Contains(v)) }
+func (q Query) KindEq(v string) Query                   { return q.Where(Kind.Eq(v)) }
+func (q Query) KindNotEq(v string) Query                { return q.Where(Kind.NotEq(v)) }
+func (q Query) KindGt(v string) Query                   { return q.Where(Kind.Gt(v)) }
+func (q Query) KindGte(v string) Query                  { return q.Where(Kind.Gte(v)) }
+func (q Query) KindLt(v string) Query                   { return q.Where(Kind.Lt(v)) }
+func (q Query) KindLte(v string) Query                  { return q.Where(Kind.Lte(v)) }
+func (q Query) KindEqLower(v string) Query              { return q.Where(Kind.EqLower(v)) }
+func (q Query) KindLike(v string) Query                 { return q.Where(Kind.Like(v)) }
+func (q Query) KindILike(v string) Query                { return q.Where(Kind.ILike(v)) }
+func (q Query) KindIn(v ...string) Query                { return q.Where(Kind.In(v...)) }
+func (q Query) KindNotIn(v ...string) Query             { return q.Where(Kind.NotIn(v...)) }
+func (q Query) KindHasPrefix(v string) Query            { return q.Where(Kind.HasPrefix(v)) }
+func (q Query) KindHasSuffix(v string) Query            { return q.Where(Kind.HasSuffix(v)) }
+func (q Query) KindContains(v string) Query             { return q.Where(Kind.Contains(v)) }
+func (q Query) ConfigContains(v runtime.JSON) Query     { return q.Where(Config.Contains(v)) }
+func (q Query) ConfigContainedBy(v runtime.JSON) Query  { return q.Where(Config.ContainedBy(v)) }
+func (q Query) ConfigHasAnyKey(v ...string) Query       { return q.Where(Config.HasAnyKey(v...)) }
+func (q Query) ConfigHasAllKeys(v ...string) Query      { return q.Where(Config.HasAllKeys(v...)) }
+func (q Query) ConfigTextLikeAny(v ...string) Query     { return q.Where(Config.TextLikeAny(v...)) }
+func (q Query) ConfigIsEmpty() Query                    { return q.Where(Config.IsEmpty()) }
+func (q Query) ScheduleEq(v string) Query               { return q.Where(Schedule.Eq(v)) }
+func (q Query) ScheduleNotEq(v string) Query            { return q.Where(Schedule.NotEq(v)) }
+func (q Query) ScheduleGt(v string) Query               { return q.Where(Schedule.Gt(v)) }
+func (q Query) ScheduleGte(v string) Query              { return q.Where(Schedule.Gte(v)) }
+func (q Query) ScheduleLt(v string) Query               { return q.Where(Schedule.Lt(v)) }
+func (q Query) ScheduleLte(v string) Query              { return q.Where(Schedule.Lte(v)) }
+func (q Query) ScheduleEqLower(v string) Query          { return q.Where(Schedule.EqLower(v)) }
+func (q Query) ScheduleLike(v string) Query             { return q.Where(Schedule.Like(v)) }
+func (q Query) ScheduleILike(v string) Query            { return q.Where(Schedule.ILike(v)) }
+func (q Query) ScheduleIn(v ...string) Query            { return q.Where(Schedule.In(v...)) }
+func (q Query) ScheduleNotIn(v ...string) Query         { return q.Where(Schedule.NotIn(v...)) }
+func (q Query) ScheduleHasPrefix(v string) Query        { return q.Where(Schedule.HasPrefix(v)) }
+func (q Query) ScheduleHasSuffix(v string) Query        { return q.Where(Schedule.HasSuffix(v)) }
+func (q Query) ScheduleContains(v string) Query         { return q.Where(Schedule.Contains(v)) }
+func (q Query) ScheduleIsNull() Query                   { return q.Where(Schedule.IsNull()) }
+func (q Query) ScheduleIsNotNull() Query                { return q.Where(Schedule.IsNotNull()) }
+func (q Query) ScheduleIsNullOrEmpty() Query            { return q.Where(Schedule.IsNullOrEmpty()) }
+func (q Query) OnMissingEq(v string) Query              { return q.Where(OnMissing.Eq(v)) }
+func (q Query) OnMissingNotEq(v string) Query           { return q.Where(OnMissing.NotEq(v)) }
+func (q Query) OnMissingGt(v string) Query              { return q.Where(OnMissing.Gt(v)) }
+func (q Query) OnMissingGte(v string) Query             { return q.Where(OnMissing.Gte(v)) }
+func (q Query) OnMissingLt(v string) Query              { return q.Where(OnMissing.Lt(v)) }
+func (q Query) OnMissingLte(v string) Query             { return q.Where(OnMissing.Lte(v)) }
+func (q Query) OnMissingEqLower(v string) Query         { return q.Where(OnMissing.EqLower(v)) }
+func (q Query) OnMissingLike(v string) Query            { return q.Where(OnMissing.Like(v)) }
+func (q Query) OnMissingILike(v string) Query           { return q.Where(OnMissing.ILike(v)) }
+func (q Query) OnMissingIn(v ...string) Query           { return q.Where(OnMissing.In(v...)) }
+func (q Query) OnMissingNotIn(v ...string) Query        { return q.Where(OnMissing.NotIn(v...)) }
+func (q Query) OnMissingHasPrefix(v string) Query       { return q.Where(OnMissing.HasPrefix(v)) }
+func (q Query) OnMissingHasSuffix(v string) Query       { return q.Where(OnMissing.HasSuffix(v)) }
+func (q Query) OnMissingContains(v string) Query        { return q.Where(OnMissing.Contains(v)) }
+func (q Query) EnabledEq(v bool) Query                  { return q.Where(Enabled.Eq(v)) }
+func (q Query) EnabledNotEq(v bool) Query               { return q.Where(Enabled.NotEq(v)) }
+func (q Query) LastRunAtEq(v time.Time) Query           { return q.Where(LastRunAt.Eq(v)) }
+func (q Query) LastRunAtNotEq(v time.Time) Query        { return q.Where(LastRunAt.NotEq(v)) }
+func (q Query) LastRunAtGt(v time.Time) Query           { return q.Where(LastRunAt.Gt(v)) }
+func (q Query) LastRunAtGte(v time.Time) Query          { return q.Where(LastRunAt.Gte(v)) }
+func (q Query) LastRunAtLt(v time.Time) Query           { return q.Where(LastRunAt.Lt(v)) }
+func (q Query) LastRunAtLte(v time.Time) Query          { return q.Where(LastRunAt.Lte(v)) }
+func (q Query) LastRunAtIsNull() Query                  { return q.Where(LastRunAt.IsNull()) }
+func (q Query) LastRunAtIsNotNull() Query               { return q.Where(LastRunAt.IsNotNull()) }
+func (q Query) LastRunOkEq(v bool) Query                { return q.Where(LastRunOk.Eq(v)) }
+func (q Query) LastRunOkNotEq(v bool) Query             { return q.Where(LastRunOk.NotEq(v)) }
+func (q Query) LastRunOkIsNull() Query                  { return q.Where(LastRunOk.IsNull()) }
+func (q Query) LastRunOkIsNotNull() Query               { return q.Where(LastRunOk.IsNotNull()) }
+func (q Query) LastRunDetailEq(v string) Query          { return q.Where(LastRunDetail.Eq(v)) }
+func (q Query) LastRunDetailNotEq(v string) Query       { return q.Where(LastRunDetail.NotEq(v)) }
+func (q Query) LastRunDetailGt(v string) Query          { return q.Where(LastRunDetail.Gt(v)) }
+func (q Query) LastRunDetailGte(v string) Query         { return q.Where(LastRunDetail.Gte(v)) }
+func (q Query) LastRunDetailLt(v string) Query          { return q.Where(LastRunDetail.Lt(v)) }
+func (q Query) LastRunDetailLte(v string) Query         { return q.Where(LastRunDetail.Lte(v)) }
+func (q Query) LastRunDetailEqLower(v string) Query     { return q.Where(LastRunDetail.EqLower(v)) }
+func (q Query) LastRunDetailLike(v string) Query        { return q.Where(LastRunDetail.Like(v)) }
+func (q Query) LastRunDetailILike(v string) Query       { return q.Where(LastRunDetail.ILike(v)) }
+func (q Query) LastRunDetailIn(v ...string) Query       { return q.Where(LastRunDetail.In(v...)) }
+func (q Query) LastRunDetailNotIn(v ...string) Query    { return q.Where(LastRunDetail.NotIn(v...)) }
+func (q Query) LastRunDetailHasPrefix(v string) Query   { return q.Where(LastRunDetail.HasPrefix(v)) }
+func (q Query) LastRunDetailHasSuffix(v string) Query   { return q.Where(LastRunDetail.HasSuffix(v)) }
+func (q Query) LastRunDetailContains(v string) Query    { return q.Where(LastRunDetail.Contains(v)) }
+func (q Query) LastRunDetailIsNull() Query              { return q.Where(LastRunDetail.IsNull()) }
+func (q Query) LastRunDetailIsNotNull() Query           { return q.Where(LastRunDetail.IsNotNull()) }
+func (q Query) LastRunDetailIsNullOrEmpty() Query       { return q.Where(LastRunDetail.IsNullOrEmpty()) }
+func (q Query) LastRunCreatedEq(v int64) Query          { return q.Where(LastRunCreated.Eq(v)) }
+func (q Query) LastRunCreatedNotEq(v int64) Query       { return q.Where(LastRunCreated.NotEq(v)) }
+func (q Query) LastRunCreatedGt(v int64) Query          { return q.Where(LastRunCreated.Gt(v)) }
+func (q Query) LastRunCreatedGte(v int64) Query         { return q.Where(LastRunCreated.Gte(v)) }
+func (q Query) LastRunCreatedLt(v int64) Query          { return q.Where(LastRunCreated.Lt(v)) }
+func (q Query) LastRunCreatedLte(v int64) Query         { return q.Where(LastRunCreated.Lte(v)) }
+func (q Query) LastRunCreatedIn(v ...int64) Query       { return q.Where(LastRunCreated.In(v...)) }
+func (q Query) LastRunCreatedNotIn(v ...int64) Query    { return q.Where(LastRunCreated.NotIn(v...)) }
+func (q Query) LastRunUpdatedEq(v int64) Query          { return q.Where(LastRunUpdated.Eq(v)) }
+func (q Query) LastRunUpdatedNotEq(v int64) Query       { return q.Where(LastRunUpdated.NotEq(v)) }
+func (q Query) LastRunUpdatedGt(v int64) Query          { return q.Where(LastRunUpdated.Gt(v)) }
+func (q Query) LastRunUpdatedGte(v int64) Query         { return q.Where(LastRunUpdated.Gte(v)) }
+func (q Query) LastRunUpdatedLt(v int64) Query          { return q.Where(LastRunUpdated.Lt(v)) }
+func (q Query) LastRunUpdatedLte(v int64) Query         { return q.Where(LastRunUpdated.Lte(v)) }
+func (q Query) LastRunUpdatedIn(v ...int64) Query       { return q.Where(LastRunUpdated.In(v...)) }
+func (q Query) LastRunUpdatedNotIn(v ...int64) Query    { return q.Where(LastRunUpdated.NotIn(v...)) }
+func (q Query) DeletedAtEq(v time.Time) Query           { return q.Where(DeletedAt.Eq(v)) }
+func (q Query) DeletedAtNotEq(v time.Time) Query        { return q.Where(DeletedAt.NotEq(v)) }
+func (q Query) DeletedAtGt(v time.Time) Query           { return q.Where(DeletedAt.Gt(v)) }
+func (q Query) DeletedAtGte(v time.Time) Query          { return q.Where(DeletedAt.Gte(v)) }
+func (q Query) DeletedAtLt(v time.Time) Query           { return q.Where(DeletedAt.Lt(v)) }
+func (q Query) DeletedAtLte(v time.Time) Query          { return q.Where(DeletedAt.Lte(v)) }
+func (q Query) DeletedAtIsNull() Query                  { return q.Where(DeletedAt.IsNull()) }
+func (q Query) DeletedAtIsNotNull() Query               { return q.Where(DeletedAt.IsNotNull()) }
 
 // softDeleteWhere keeps marked rows out of every read in this package.
 // The splice ANDs it AHEAD of the caller's predicates, so a call site
 // can narrow what it sees and cannot widen it. Reaching the deleted
 // rows is a different function, and visibly so.
 const softDeleteWhere = `"deleted_at" IS NULL`
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "name", "kind", "config", "schedule", "on_missing", "enabled", "last_run_at", "last_run_ok", "last_run_detail", "last_run_created", "last_run_updated", "deleted_at" FROM "participant_sources"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "organization_id", "name", "kind", "config", "schedule", "on_missing", "enabled", "last_run_at", "last_run_ok", "last_run_detail", "last_run_created", "last_run_updated", "deleted_at" FROM "participant_sources"`
 const countPrefix = `SELECT count(*) FROM "participant_sources"`
 const existsPrefix = `SELECT 1 FROM "participant_sources"`
 const existsSuffix = ` LIMIT 1`
@@ -850,6 +881,7 @@ var orderTable = [nCols][4]string{
 	{"\"created_at\"", "\"created_at\" DESC", "\"created_at\" ASC NULLS FIRST", "\"created_at\" DESC NULLS LAST"},
 	{"\"updated_at\"", "\"updated_at\" DESC", "\"updated_at\" ASC NULLS FIRST", "\"updated_at\" DESC NULLS LAST"},
 	{"\"project_id\"", "\"project_id\" DESC", "\"project_id\" ASC NULLS FIRST", "\"project_id\" DESC NULLS LAST"},
+	{"\"organization_id\"", "\"organization_id\" DESC", "\"organization_id\" ASC NULLS FIRST", "\"organization_id\" DESC NULLS LAST"},
 	{"\"name\"", "\"name\" DESC", "\"name\" ASC NULLS FIRST", "\"name\" DESC NULLS LAST"},
 	{"\"kind\"", "\"kind\" DESC", "\"kind\" ASC NULLS FIRST", "\"kind\" DESC NULLS LAST"},
 	{"\"config\"", "\"config\" DESC", "\"config\" ASC NULLS FIRST", "\"config\" DESC NULLS LAST"},
@@ -871,6 +903,7 @@ var identTable = [nCols]string{
 	"\"created_at\"",
 	"\"updated_at\"",
 	"\"project_id\"",
+	"\"organization_id\"",
 	"\"name\"",
 	"\"kind\"",
 	"\"config\"",
@@ -905,7 +938,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [16][34]runtime.Frag{
+var fragTable = [17][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -933,6 +966,14 @@ var fragTable = [16][34]runtime.Frag{
 		runtime.OpNotEq: {A: "\"project_id\" <> $"},
 		runtime.OpIn:    {A: "\"project_id\" = ANY($", B: ")"},
 		runtime.OpNotIn: {A: "\"project_id\" <> ALL($", B: ")"},
+	},
+	{ // organization_id
+		runtime.OpEq:        {A: "\"organization_id\" = $"},
+		runtime.OpNotEq:     {A: "\"organization_id\" <> $"},
+		runtime.OpIn:        {A: "\"organization_id\" = ANY($", B: ")"},
+		runtime.OpNotIn:     {A: "\"organization_id\" <> ALL($", B: ")"},
+		runtime.OpIsNull:    {A: "\"organization_id\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"organization_id\" IS NOT NULL"},
 	},
 	{ // name
 		runtime.OpEq:            {A: "\"name\" = $"},
@@ -1159,7 +1200,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"name\", \"kind\", \"config\", \"schedule\", \"on_missing\", \"enabled\", \"last_run_at\", \"last_run_ok\", \"last_run_detail\", \"last_run_created\", \"last_run_updated\", \"deleted_at\" FROM \"participant_sources\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"name\", \"kind\", \"config\", \"schedule\", \"on_missing\", \"enabled\", \"last_run_at\", \"last_run_ok\", \"last_run_detail\", \"last_run_created\", \"last_run_updated\", \"deleted_at\" FROM \"participant_sources\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1332,36 +1373,40 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("project_id", "uuid", 16, rv[3])
 	}
 	copy(r.ProjectID[:], rv[3])
-	r.Name = sl.Str(rv[4])
-	r.Kind = sl.Str(rv[5])
-	r.Config = runtime.JSON(runtime.JSONB(rv[6], sl))
-	r.Schedule = runtime.NullText(rv[7], sl)
-	r.OnMissing = sl.Str(rv[8])
-	if len(rv[9]) != 1 {
-		return runtime.ShapeErr("enabled", "bool", 1, rv[9])
+	if b := rv[4]; b != nil && len(b) != 16 {
+		return runtime.ShapeErr("organization_id", "uuid", 16, b)
 	}
-	r.Enabled = runtime.Bool(rv[9])
-	if b := rv[10]; b != nil && len(b) != 8 {
+	r.OrganizationID = runtime.Nullable(rv[4], runtime.UUID)
+	r.Name = sl.Str(rv[5])
+	r.Kind = sl.Str(rv[6])
+	r.Config = runtime.JSON(runtime.JSONB(rv[7], sl))
+	r.Schedule = runtime.NullText(rv[8], sl)
+	r.OnMissing = sl.Str(rv[9])
+	if len(rv[10]) != 1 {
+		return runtime.ShapeErr("enabled", "bool", 1, rv[10])
+	}
+	r.Enabled = runtime.Bool(rv[10])
+	if b := rv[11]; b != nil && len(b) != 8 {
 		return runtime.ShapeErr("last_run_at", "timestamptz", 8, b)
 	}
-	r.LastRunAt = runtime.Nullable(rv[10], runtime.Timestamptz)
-	if b := rv[11]; b != nil && len(b) != 1 {
+	r.LastRunAt = runtime.Nullable(rv[11], runtime.Timestamptz)
+	if b := rv[12]; b != nil && len(b) != 1 {
 		return runtime.ShapeErr("last_run_ok", "bool", 1, b)
 	}
-	r.LastRunOk = runtime.Nullable(rv[11], runtime.Bool)
-	r.LastRunDetail = runtime.NullText(rv[12], sl)
-	if len(rv[13]) != 8 {
-		return runtime.ShapeErr("last_run_created", "int8", 8, rv[13])
-	}
-	r.LastRunCreated = runtime.Int8(rv[13])
+	r.LastRunOk = runtime.Nullable(rv[12], runtime.Bool)
+	r.LastRunDetail = runtime.NullText(rv[13], sl)
 	if len(rv[14]) != 8 {
-		return runtime.ShapeErr("last_run_updated", "int8", 8, rv[14])
+		return runtime.ShapeErr("last_run_created", "int8", 8, rv[14])
 	}
-	r.LastRunUpdated = runtime.Int8(rv[14])
-	if b := rv[15]; b != nil && len(b) != 8 {
+	r.LastRunCreated = runtime.Int8(rv[14])
+	if len(rv[15]) != 8 {
+		return runtime.ShapeErr("last_run_updated", "int8", 8, rv[15])
+	}
+	r.LastRunUpdated = runtime.Int8(rv[15])
+	if b := rv[16]; b != nil && len(b) != 8 {
 		return runtime.ShapeErr("deleted_at", "timestamptz", 8, b)
 	}
-	r.DeletedAt = runtime.Nullable(rv[15], runtime.Timestamptz)
+	r.DeletedAt = runtime.Nullable(rv[16], runtime.Timestamptz)
 	return nil
 }
 
@@ -1415,27 +1460,27 @@ func (q Query) bindPreds(b *binder) []any {
 			continue
 		case runtime.ListOp(op):
 			switch t.Col() {
-			case 0, 3:
+			case 0, 3, 4:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 4, 5, 6, 7, 8, 12:
+			case 5, 6, 7, 8, 9, 13:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
-			case 13, 14:
+			case 14, 15:
 				v = runtime.Bind(v, b.anyI64[:], q.anyI64[:], &nai64)
 			}
 			continue
 		}
 		switch t.Col() {
-		case 0, 3:
+		case 0, 3, 4:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
-		case 1, 2, 10, 15:
+		case 1, 2, 11, 16:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
-		case 4, 5, 7, 8, 12:
+		case 5, 6, 8, 9, 13:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
-		case 6:
+		case 7:
 			v = runtime.Bind(v, b.jsns[:], q.jsns[:], &njs)
-		case 9, 11:
+		case 10, 12:
 			v = runtime.Bind(v, b.bools[:], q.bools[:], &nbo)
-		case 13, 14:
+		case 14, 15:
 			v = runtime.Bind(v, b.nums[:], q.nums[:], &nn)
 		}
 	}
@@ -1644,7 +1689,7 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "participant_sources" ("id", "created_at", "updated_at", "project_id", "name", "kind", "config", "schedule", "on_missing", "enabled", "last_run_at", "last_run_ok", "last_run_detail", "last_run_created", "last_run_updated", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING "id", "created_at", "updated_at", "project_id", "name", "kind", "config", "schedule", "on_missing", "enabled", "last_run_at", "last_run_ok", "last_run_detail", "last_run_created", "last_run_updated", "deleted_at"`
+const insertSQL = `INSERT INTO "participant_sources" ("id", "created_at", "updated_at", "project_id", "organization_id", "name", "kind", "config", "schedule", "on_missing", "enabled", "last_run_at", "last_run_ok", "last_run_detail", "last_run_created", "last_run_updated", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING "id", "created_at", "updated_at", "project_id", "organization_id", "name", "kind", "config", "schedule", "on_missing", "enabled", "last_run_at", "last_run_ok", "last_run_detail", "last_run_created", "last_run_updated", "deleted_at"`
 
 const updatePrefix = `UPDATE "participant_sources" SET `
 const deletePrefix = `DELETE FROM "participant_sources"`
@@ -1654,26 +1699,28 @@ const deletePrefix = `DELETE FROM "participant_sources"`
 const (
 	dUpdatedAt      uint64 = 1 << 0
 	dProjectID      uint64 = 1 << 1
-	dName           uint64 = 1 << 2
-	dKind           uint64 = 1 << 3
-	dConfig         uint64 = 1 << 4
-	dSchedule       uint64 = 1 << 5
-	dOnMissing      uint64 = 1 << 6
-	dEnabled        uint64 = 1 << 7
-	dLastRunAt      uint64 = 1 << 8
-	dLastRunOk      uint64 = 1 << 9
-	dLastRunDetail  uint64 = 1 << 10
-	dLastRunCreated uint64 = 1 << 11
-	dLastRunUpdated uint64 = 1 << 12
-	dDeletedAt      uint64 = 1 << 13
+	dOrganizationID uint64 = 1 << 2
+	dName           uint64 = 1 << 3
+	dKind           uint64 = 1 << 4
+	dConfig         uint64 = 1 << 5
+	dSchedule       uint64 = 1 << 6
+	dOnMissing      uint64 = 1 << 7
+	dEnabled        uint64 = 1 << 8
+	dLastRunAt      uint64 = 1 << 9
+	dLastRunOk      uint64 = 1 << 10
+	dLastRunDetail  uint64 = 1 << 11
+	dLastRunCreated uint64 = 1 << 12
+	dLastRunUpdated uint64 = 1 << 13
+	dDeletedAt      uint64 = 1 << 14
 )
 
-const nUpdatable = 14
+const nUpdatable = 15
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
 	{A: "\"updated_at\" = $", B: ""},       // updated_at
 	{A: "\"project_id\" = $", B: ""},       // project_id
+	{A: "\"organization_id\" = $", B: ""},  // organization_id
 	{A: "\"name\" = $", B: ""},             // name
 	{A: "\"kind\" = $", B: ""},             // kind
 	{A: "\"config\" = $", B: ""},           // config
@@ -1694,6 +1741,7 @@ var setFrags = [nUpdatable]runtime.Frag{
 var exprFrags = [nUpdatable]runtime.Frag{
 	{A: "\"updated_at\" = now()", B: ""},  // updated_at = the database's clock
 	{},                                    // project_id has no server-side form
+	{},                                    // organization_id has no server-side form
 	{},                                    // name has no server-side form
 	{},                                    // kind has no server-side form
 	{},                                    // config has no server-side form
@@ -1716,6 +1764,7 @@ var exprFrags = [nUpdatable]runtime.Frag{
 var addFrags = [nUpdatable]runtime.Frag{
 	{}, // updated_at cannot be added to
 	{}, // project_id cannot be added to
+	{}, // organization_id cannot be added to
 	{}, // name cannot be added to
 	{}, // kind cannot be added to
 	{}, // config cannot be added to
@@ -1743,21 +1792,22 @@ const (
 	iCreatedAt      uint64 = 1 << 1
 	iUpdatedAt      uint64 = 1 << 2
 	iProjectID      uint64 = 1 << 3
-	iName           uint64 = 1 << 4
-	iKind           uint64 = 1 << 5
-	iConfig         uint64 = 1 << 6
-	iSchedule       uint64 = 1 << 7
-	iOnMissing      uint64 = 1 << 8
-	iEnabled        uint64 = 1 << 9
-	iLastRunAt      uint64 = 1 << 10
-	iLastRunOk      uint64 = 1 << 11
-	iLastRunDetail  uint64 = 1 << 12
-	iLastRunCreated uint64 = 1 << 13
-	iLastRunUpdated uint64 = 1 << 14
-	iDeletedAt      uint64 = 1 << 15
+	iOrganizationID uint64 = 1 << 4
+	iName           uint64 = 1 << 5
+	iKind           uint64 = 1 << 6
+	iConfig         uint64 = 1 << 7
+	iSchedule       uint64 = 1 << 8
+	iOnMissing      uint64 = 1 << 9
+	iEnabled        uint64 = 1 << 10
+	iLastRunAt      uint64 = 1 << 11
+	iLastRunOk      uint64 = 1 << 12
+	iLastRunDetail  uint64 = 1 << 13
+	iLastRunCreated uint64 = 1 << 14
+	iLastRunUpdated uint64 = 1 << 15
+	iDeletedAt      uint64 = 1 << 16
 )
 
-const nInsertable = 16
+const nInsertable = 17
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1765,6 +1815,7 @@ var insCols = [nInsertable]string{
 	"\"created_at\"",
 	"\"updated_at\"",
 	"\"project_id\"",
+	"\"organization_id\"",
 	"\"name\"",
 	"\"kind\"",
 	"\"config\"",
@@ -1785,7 +1836,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"participant_sources\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"name\", \"kind\", \"config\", \"schedule\", \"on_missing\", \"enabled\", \"last_run_at\", \"last_run_ok\", \"last_run_detail\", \"last_run_created\", \"last_run_updated\", \"deleted_at\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"name\", \"kind\", \"config\", \"schedule\", \"on_missing\", \"enabled\", \"last_run_at\", \"last_run_ok\", \"last_run_detail\", \"last_run_created\", \"last_run_updated\", \"deleted_at\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1804,7 +1855,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"name\", \"kind\", \"config\", \"schedule\", \"on_missing\", \"enabled\", \"last_run_at\", \"last_run_ok\", \"last_run_detail\", \"last_run_created\", \"last_run_updated\", \"deleted_at\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"name\", \"kind\", \"config\", \"schedule\", \"on_missing\", \"enabled\", \"last_run_at\", \"last_run_ok\", \"last_run_detail\", \"last_run_created\", \"last_run_updated\", \"deleted_at\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1873,6 +1924,20 @@ func (m *Mut) SetProjectID(v [16]byte) {
 	m.row.ProjectID = v
 	m.dirty |= dProjectID
 	m.expr &^= dProjectID
+}
+
+func (m *Mut) SetOrganizationID(v [16]byte) {
+	m.row.OrganizationID = runtime.Null[[16]byte]{V: v, Valid: true}
+	m.dirty |= dOrganizationID
+	m.expr &^= dOrganizationID
+}
+
+// SetOrganizationIDNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetOrganizationIDNull() {
+	m.row.OrganizationID = runtime.Null[[16]byte]{}
+	m.dirty |= dOrganizationID
+	m.expr &^= dOrganizationID
 }
 
 func (m *Mut) SetName(v string) {
@@ -2073,28 +2138,30 @@ func (n *Ins) insertArgs(args []any) []any {
 		case 3:
 			args = append(args, n.row.ProjectID)
 		case 4:
-			args = append(args, n.row.Name)
+			args = append(args, n.row.OrganizationID.Arg())
 		case 5:
-			args = append(args, n.row.Kind)
+			args = append(args, n.row.Name)
 		case 6:
-			args = append(args, n.row.Config.OrNull())
+			args = append(args, n.row.Kind)
 		case 7:
-			args = append(args, n.row.Schedule.Arg())
+			args = append(args, n.row.Config.OrNull())
 		case 8:
-			args = append(args, n.row.OnMissing)
+			args = append(args, n.row.Schedule.Arg())
 		case 9:
-			args = append(args, n.row.Enabled)
+			args = append(args, n.row.OnMissing)
 		case 10:
-			args = append(args, n.row.LastRunAt.Arg())
+			args = append(args, n.row.Enabled)
 		case 11:
-			args = append(args, n.row.LastRunOk.Arg())
+			args = append(args, n.row.LastRunAt.Arg())
 		case 12:
-			args = append(args, n.row.LastRunDetail.Arg())
+			args = append(args, n.row.LastRunOk.Arg())
 		case 13:
-			args = append(args, n.row.LastRunCreated)
+			args = append(args, n.row.LastRunDetail.Arg())
 		case 14:
-			args = append(args, n.row.LastRunUpdated)
+			args = append(args, n.row.LastRunCreated)
 		case 15:
+			args = append(args, n.row.LastRunUpdated)
+		case 16:
 			args = append(args, n.row.DeletedAt.Arg())
 		}
 	}
@@ -2119,6 +2186,18 @@ func (n *Ins) SetUpdatedAt(v time.Time) {
 func (n *Ins) SetProjectID(v [16]byte) {
 	n.row.ProjectID = v
 	n.set |= iProjectID
+}
+
+func (n *Ins) SetOrganizationID(v [16]byte) {
+	n.row.OrganizationID = runtime.Null[[16]byte]{V: v, Valid: true}
+	n.set |= iOrganizationID
+}
+
+// SetOrganizationIDNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetOrganizationIDNull() {
+	n.row.OrganizationID = runtime.Null[[16]byte]{}
+	n.set |= iOrganizationID
 }
 
 func (n *Ins) SetName(v string) {
@@ -2272,7 +2351,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 14)
+	set := make([]string, 0, 15)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -2285,13 +2364,13 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [2][]uint8{
-	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
-	{2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},
+	{2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},
 }
 
 var assignNames = [2][]string{
-	{"updated_at", "project_id", "name", "kind", "config", "schedule", "on_missing", "enabled", "last_run_at", "last_run_ok", "last_run_detail", "last_run_created", "last_run_updated", "deleted_at"},
-	{"updated_at", "kind", "config", "schedule", "on_missing", "enabled", "last_run_at", "last_run_ok", "last_run_detail", "last_run_created", "last_run_updated", "deleted_at"},
+	{"updated_at", "project_id", "organization_id", "name", "kind", "config", "schedule", "on_missing", "enabled", "last_run_at", "last_run_ok", "last_run_detail", "last_run_created", "last_run_updated", "deleted_at"},
+	{"updated_at", "organization_id", "kind", "config", "schedule", "on_missing", "enabled", "last_run_at", "last_run_ok", "last_run_detail", "last_run_created", "last_run_updated", "deleted_at"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -2354,6 +2433,7 @@ func assignAdded(c string, add uint64) (string, bool) {
 var assignFor = map[string]string{
 	"updated_at":       "\"updated_at\" = EXCLUDED.\"updated_at\"",
 	"project_id":       "\"project_id\" = EXCLUDED.\"project_id\"",
+	"organization_id":  "\"organization_id\" = EXCLUDED.\"organization_id\"",
 	"name":             "\"name\" = EXCLUDED.\"name\"",
 	"kind":             "\"kind\" = EXCLUDED.\"kind\"",
 	"config":           "\"config\" = EXCLUDED.\"config\"",
@@ -2453,7 +2533,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0xffff}
+		n := Ins{row: *r, set: 0x1ffff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -2466,11 +2546,12 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 16)
+	args := make([]any, 0, 17)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
 	args = append(args, r.ProjectID)
+	args = append(args, r.OrganizationID.Arg())
 	args = append(args, r.Name)
 	args = append(args, r.Kind)
 	args = append(args, r.Config.OrNull())
@@ -2513,6 +2594,7 @@ var copyCols = []string{
 	"created_at",
 	"updated_at",
 	"project_id",
+	"organization_id",
 	"name",
 	"kind",
 	"config",
@@ -2531,7 +2613,7 @@ var copyCols = []string{
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [16]any
+	buf  [17]any
 }
 
 func (s *rowSource) Next() bool {
@@ -2547,18 +2629,19 @@ func (s *rowSource) Values() []any {
 	s.buf[1] = &r.CreatedAt
 	s.buf[2] = &r.UpdatedAt
 	s.buf[3] = &r.ProjectID
-	s.buf[4] = &r.Name
-	s.buf[5] = &r.Kind
-	s.buf[6] = &r.Config
-	s.buf[7] = r.Schedule.Ptr()
-	s.buf[8] = &r.OnMissing
-	s.buf[9] = &r.Enabled
-	s.buf[10] = r.LastRunAt.Ptr()
-	s.buf[11] = r.LastRunOk.Ptr()
-	s.buf[12] = r.LastRunDetail.Ptr()
-	s.buf[13] = &r.LastRunCreated
-	s.buf[14] = &r.LastRunUpdated
-	s.buf[15] = r.DeletedAt.Ptr()
+	s.buf[4] = r.OrganizationID.Ptr()
+	s.buf[5] = &r.Name
+	s.buf[6] = &r.Kind
+	s.buf[7] = &r.Config
+	s.buf[8] = r.Schedule.Ptr()
+	s.buf[9] = &r.OnMissing
+	s.buf[10] = &r.Enabled
+	s.buf[11] = r.LastRunAt.Ptr()
+	s.buf[12] = r.LastRunOk.Ptr()
+	s.buf[13] = r.LastRunDetail.Ptr()
+	s.buf[14] = &r.LastRunCreated
+	s.buf[15] = &r.LastRunUpdated
+	s.buf[16] = r.DeletedAt.Ptr()
 	return s.buf[:]
 }
 
@@ -2579,11 +2662,12 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0, 0)
-	args := make([]any, 0, 16)
+	args := make([]any, 0, 17)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
 	args = append(args, r.ProjectID)
+	args = append(args, r.OrganizationID.Arg())
 	args = append(args, r.Name)
 	args = append(args, r.Kind)
 	args = append(args, r.Config.OrNull())
@@ -2910,28 +2994,30 @@ func (m Mut) updateArgs(args []any) []any {
 		case 1:
 			args = append(args, m.row.ProjectID)
 		case 2:
-			args = append(args, m.row.Name)
+			args = append(args, m.row.OrganizationID.Arg())
 		case 3:
-			args = append(args, m.row.Kind)
+			args = append(args, m.row.Name)
 		case 4:
-			args = append(args, m.row.Config.OrNull())
+			args = append(args, m.row.Kind)
 		case 5:
-			args = append(args, m.row.Schedule.Arg())
+			args = append(args, m.row.Config.OrNull())
 		case 6:
-			args = append(args, m.row.OnMissing)
+			args = append(args, m.row.Schedule.Arg())
 		case 7:
-			args = append(args, m.row.Enabled)
+			args = append(args, m.row.OnMissing)
 		case 8:
-			args = append(args, m.row.LastRunAt.Arg())
+			args = append(args, m.row.Enabled)
 		case 9:
-			args = append(args, m.row.LastRunOk.Arg())
+			args = append(args, m.row.LastRunAt.Arg())
 		case 10:
-			args = append(args, m.row.LastRunDetail.Arg())
+			args = append(args, m.row.LastRunOk.Arg())
 		case 11:
-			args = append(args, m.row.LastRunCreated)
+			args = append(args, m.row.LastRunDetail.Arg())
 		case 12:
-			args = append(args, m.row.LastRunUpdated)
+			args = append(args, m.row.LastRunCreated)
 		case 13:
+			args = append(args, m.row.LastRunUpdated)
+		case 14:
 			args = append(args, m.row.DeletedAt.Arg())
 		}
 	}

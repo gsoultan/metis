@@ -585,6 +585,7 @@ func _assertParticipantSourceShape(m m0.ParticipantSource) {
 	_ = shape{
 		m.Model,
 		m.Project,
+		m.Organization,
 		m.Name,
 		m.Kind,
 		m.Config,
@@ -638,6 +639,7 @@ func _assertPersonFieldShape(m m0.PersonField) {
 	_ = shape{
 		m.Model,
 		m.Project,
+		m.Organization,
 		m.Key,
 		m.Label,
 		m.Kind,
@@ -781,6 +783,36 @@ func _assertProjectShape(m m0.Project) {
 		m.Name,
 		m.Description,
 		m.DeletedAt,
+	}
+}
+
+// _assertProjectPeopleGroupShape fails to compile if m0.ProjectPeopleGroup gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertProjectPeopleGroupShape(m m0.ProjectPeopleGroup) {
+	type shape m0.ProjectPeopleGroup
+	_ = shape{
+		m.Project,
+		m.WorkflowGroup,
+	}
+}
+
+// _assertProjectPeopleMemberShape fails to compile if m0.ProjectPeopleMember gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertProjectPeopleMemberShape(m m0.ProjectPeopleMember) {
+	type shape m0.ProjectPeopleMember
+	_ = shape{
+		m.Project,
+		m.WorkflowUser,
+	}
+}
+
+// _assertProjectPeopleScopeShape fails to compile if m0.ProjectPeopleScope gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertProjectPeopleScopeShape(m m0.ProjectPeopleScope) {
+	type shape m0.ProjectPeopleScope
+	_ = shape{
+		m.Project,
+		m.Mode,
 	}
 }
 
@@ -1145,6 +1177,9 @@ func _assertWorkflowGroupShape(m m0.WorkflowGroup) {
 	_ = shape{
 		m.Model,
 		m.Project,
+		m.Organization,
+		m.Parent,
+		m.Kind,
 		m.Name,
 		m.Description,
 		m.Members,
@@ -1159,6 +1194,8 @@ func _assertWorkflowGroupMembershipShape(m m0.WorkflowGroupMembership) {
 	_ = shape{
 		m.WorkflowUser,
 		m.WorkflowGroup,
+		m.Role,
+		m.Main,
 	}
 }
 
@@ -1169,6 +1206,7 @@ func _assertWorkflowUserShape(m m0.WorkflowUser) {
 	_ = shape{
 		m.Model,
 		m.Project,
+		m.Organization,
 		m.Username,
 		m.PasswordHash,
 		m.TokensValidFrom,

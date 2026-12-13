@@ -51,6 +51,9 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/processdefinitionrelease"
 	"github.com/gsoultan/metis/server/repositories/store/processinstance"
 	"github.com/gsoultan/metis/server/repositories/store/project"
+	"github.com/gsoultan/metis/server/repositories/store/projectpeoplegroup"
+	"github.com/gsoultan/metis/server/repositories/store/projectpeoplemember"
+	"github.com/gsoultan/metis/server/repositories/store/projectpeoplescope"
 	"github.com/gsoultan/metis/server/repositories/store/release"
 	"github.com/gsoultan/metis/server/repositories/store/resource"
 	"github.com/gsoultan/metis/server/repositories/store/retentionhold"
@@ -129,26 +132,29 @@ var FlushOrder = map[string]int{
 	"process_definition_releases": 47,
 	"process_definitions":         48,
 	"process_instances":           49,
-	"service_calls":               50,
-	"tasks":                       51,
-	"user_organizations":          52,
-	"user_projects":               53,
-	"user_second_factors":         54,
-	"variable_snapshots":          55,
-	"webhook_deliveries":          56,
-	"workflow_group_memberships":  57,
-	"batch_operation_items":       58,
-	"broadcast_events":            59,
-	"compensatable_activities":    60,
-	"deployment_resources":        61,
-	"deviation_requests":          62,
-	"event_subscriptions":         63,
-	"external_tasks":              64,
-	"instance_deviations":         65,
-	"jobs":                        66,
-	"notifications":               67,
-	"outgoing_webhook_deliveries": 68,
-	"incidents":                   69,
+	"project_people_groups":       50,
+	"project_people_members":      51,
+	"project_people_scopes":       52,
+	"service_calls":               53,
+	"tasks":                       54,
+	"user_organizations":          55,
+	"user_projects":               56,
+	"user_second_factors":         57,
+	"variable_snapshots":          58,
+	"webhook_deliveries":          59,
+	"workflow_group_memberships":  60,
+	"batch_operation_items":       61,
+	"broadcast_events":            62,
+	"compensatable_activities":    63,
+	"deployment_resources":        64,
+	"deviation_requests":          65,
+	"event_subscriptions":         66,
+	"external_tasks":              67,
+	"instance_deviations":         68,
+	"jobs":                        69,
+	"notifications":               70,
+	"outgoing_webhook_deliveries": 71,
+	"incidents":                   72,
 }
 
 // NewUnit stages writes across this context and flushes them in foreign-key
@@ -7225,6 +7231,131 @@ func (p OutgoingWebhookWithProjectQuery) All(ctx context.Context, ex runtime.Exe
 	return out, nil
 }
 
+// ParticipantSourceWithOrganizationRow is participant_sources with its Organization loaded.
+type ParticipantSourceWithOrganizationRow struct {
+	participantsource.Row
+	// A pointer because the link is optional. nil means the row has no
+	// Organization, which is different from having one that failed to load.
+	Organization *organization.Row
+}
+
+type ParticipantSourceWithOrganizationQuery struct {
+	q participantsource.Query
+}
+
+// ParticipantSourceWithOrganization starts the plan.
+func ParticipantSourceWithOrganization() ParticipantSourceWithOrganizationQuery {
+	return ParticipantSourceWithOrganizationQuery{q: participantsource.New()}
+}
+
+func (p ParticipantSourceWithOrganizationQuery) Where(ps ...participantsource.Pred) ParticipantSourceWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p ParticipantSourceWithOrganizationQuery) WhereIf(cond bool, pr participantsource.Pred) ParticipantSourceWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p ParticipantSourceWithOrganizationQuery) Any(ps ...participantsource.Pred) ParticipantSourceWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p ParticipantSourceWithOrganizationQuery) Not(pr participantsource.Pred) ParticipantSourceWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p ParticipantSourceWithOrganizationQuery) NotAny(ps ...participantsource.Pred) ParticipantSourceWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p ParticipantSourceWithOrganizationQuery) Order(ts ...participantsource.Sort) ParticipantSourceWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p ParticipantSourceWithOrganizationQuery) Limit(n int64) ParticipantSourceWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p ParticipantSourceWithOrganizationQuery) Offset(n int64) ParticipantSourceWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p ParticipantSourceWithOrganizationQuery) After(r ParticipantSourceWithOrganizationRow) ParticipantSourceWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p ParticipantSourceWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p ParticipantSourceWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]ParticipantSourceWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]ParticipantSourceWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = ParticipantSourceWithOrganizationRow{Row: r}
+		key, ok := r.OrganizationID.Get()
+		if !ok {
+			continue
+		}
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key, ok := out[i].Row.OrganizationID.Get()
+		if !ok {
+			continue
+		}
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "participant_sources", "organizations")
+		}
+		out[i].Organization = &targets[j]
+	}
+	return out, nil
+}
+
 // ParticipantSourceWithProjectRow is participant_sources with its Project loaded.
 type ParticipantSourceWithProjectRow struct {
 	participantsource.Row
@@ -7689,6 +7820,131 @@ func (p PersonDeviceWithProjectQuery) All(ctx context.Context, ex runtime.Execut
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "person_devices", "projects")
 		}
 		out[i].Project = targets[j]
+	}
+	return out, nil
+}
+
+// PersonFieldWithOrganizationRow is person_fields with its Organization loaded.
+type PersonFieldWithOrganizationRow struct {
+	personfield.Row
+	// A pointer because the link is optional. nil means the row has no
+	// Organization, which is different from having one that failed to load.
+	Organization *organization.Row
+}
+
+type PersonFieldWithOrganizationQuery struct {
+	q personfield.Query
+}
+
+// PersonFieldWithOrganization starts the plan.
+func PersonFieldWithOrganization() PersonFieldWithOrganizationQuery {
+	return PersonFieldWithOrganizationQuery{q: personfield.New()}
+}
+
+func (p PersonFieldWithOrganizationQuery) Where(ps ...personfield.Pred) PersonFieldWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p PersonFieldWithOrganizationQuery) WhereIf(cond bool, pr personfield.Pred) PersonFieldWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p PersonFieldWithOrganizationQuery) Any(ps ...personfield.Pred) PersonFieldWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p PersonFieldWithOrganizationQuery) Not(pr personfield.Pred) PersonFieldWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p PersonFieldWithOrganizationQuery) NotAny(ps ...personfield.Pred) PersonFieldWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p PersonFieldWithOrganizationQuery) Order(ts ...personfield.Sort) PersonFieldWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p PersonFieldWithOrganizationQuery) Limit(n int64) PersonFieldWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p PersonFieldWithOrganizationQuery) Offset(n int64) PersonFieldWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p PersonFieldWithOrganizationQuery) After(r PersonFieldWithOrganizationRow) PersonFieldWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p PersonFieldWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p PersonFieldWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]PersonFieldWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]PersonFieldWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = PersonFieldWithOrganizationRow{Row: r}
+		key, ok := r.OrganizationID.Get()
+		if !ok {
+			continue
+		}
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key, ok := out[i].Row.OrganizationID.Get()
+		if !ok {
+			continue
+		}
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "person_fields", "organizations")
+		}
+		out[i].Organization = &targets[j]
 	}
 	return out, nil
 }
@@ -9473,6 +9729,591 @@ func (p ProcessInstanceWithProjectQuery) All(ctx context.Context, ex runtime.Exe
 			// A foreign key pointing at a row that is not there. The database
 			// forbids it, so reaching this means the constraint was dropped.
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "process_instances", "projects")
+		}
+		out[i].Project = targets[j]
+	}
+	return out, nil
+}
+
+// ProjectPeopleGroupWithProjectRow is project_people_groups with its Project loaded.
+type ProjectPeopleGroupWithProjectRow struct {
+	projectpeoplegroup.Row
+	Project project.Row
+}
+
+type ProjectPeopleGroupWithProjectQuery struct {
+	q projectpeoplegroup.Query
+}
+
+// ProjectPeopleGroupWithProject starts the plan.
+func ProjectPeopleGroupWithProject() ProjectPeopleGroupWithProjectQuery {
+	return ProjectPeopleGroupWithProjectQuery{q: projectpeoplegroup.New()}
+}
+
+func (p ProjectPeopleGroupWithProjectQuery) Where(ps ...projectpeoplegroup.Pred) ProjectPeopleGroupWithProjectQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p ProjectPeopleGroupWithProjectQuery) WhereIf(cond bool, pr projectpeoplegroup.Pred) ProjectPeopleGroupWithProjectQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p ProjectPeopleGroupWithProjectQuery) Any(ps ...projectpeoplegroup.Pred) ProjectPeopleGroupWithProjectQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p ProjectPeopleGroupWithProjectQuery) Not(pr projectpeoplegroup.Pred) ProjectPeopleGroupWithProjectQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p ProjectPeopleGroupWithProjectQuery) NotAny(ps ...projectpeoplegroup.Pred) ProjectPeopleGroupWithProjectQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p ProjectPeopleGroupWithProjectQuery) Order(ts ...projectpeoplegroup.Sort) ProjectPeopleGroupWithProjectQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p ProjectPeopleGroupWithProjectQuery) Limit(n int64) ProjectPeopleGroupWithProjectQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p ProjectPeopleGroupWithProjectQuery) Offset(n int64) ProjectPeopleGroupWithProjectQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p ProjectPeopleGroupWithProjectQuery) After(r ProjectPeopleGroupWithProjectRow) ProjectPeopleGroupWithProjectQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p ProjectPeopleGroupWithProjectQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p ProjectPeopleGroupWithProjectQuery) All(ctx context.Context, ex runtime.Executor) ([]ProjectPeopleGroupWithProjectRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]ProjectPeopleGroupWithProjectRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = ProjectPeopleGroupWithProjectRow{Row: r}
+		key := r.ProjectID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := project.New().Unordered().
+		Where(project.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.ProjectID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "project_people_groups", "projects")
+		}
+		out[i].Project = targets[j]
+	}
+	return out, nil
+}
+
+// ProjectPeopleGroupWithWorkflowGroupRow is project_people_groups with its WorkflowGroup loaded.
+type ProjectPeopleGroupWithWorkflowGroupRow struct {
+	projectpeoplegroup.Row
+	WorkflowGroup workflowgroup.Row
+}
+
+type ProjectPeopleGroupWithWorkflowGroupQuery struct {
+	q projectpeoplegroup.Query
+}
+
+// ProjectPeopleGroupWithWorkflowGroup starts the plan.
+func ProjectPeopleGroupWithWorkflowGroup() ProjectPeopleGroupWithWorkflowGroupQuery {
+	return ProjectPeopleGroupWithWorkflowGroupQuery{q: projectpeoplegroup.New()}
+}
+
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) Where(ps ...projectpeoplegroup.Pred) ProjectPeopleGroupWithWorkflowGroupQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) WhereIf(cond bool, pr projectpeoplegroup.Pred) ProjectPeopleGroupWithWorkflowGroupQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) Any(ps ...projectpeoplegroup.Pred) ProjectPeopleGroupWithWorkflowGroupQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) Not(pr projectpeoplegroup.Pred) ProjectPeopleGroupWithWorkflowGroupQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) NotAny(ps ...projectpeoplegroup.Pred) ProjectPeopleGroupWithWorkflowGroupQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) Order(ts ...projectpeoplegroup.Sort) ProjectPeopleGroupWithWorkflowGroupQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) Limit(n int64) ProjectPeopleGroupWithWorkflowGroupQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) Offset(n int64) ProjectPeopleGroupWithWorkflowGroupQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) After(r ProjectPeopleGroupWithWorkflowGroupRow) ProjectPeopleGroupWithWorkflowGroupQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p ProjectPeopleGroupWithWorkflowGroupQuery) All(ctx context.Context, ex runtime.Executor) ([]ProjectPeopleGroupWithWorkflowGroupRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]ProjectPeopleGroupWithWorkflowGroupRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = ProjectPeopleGroupWithWorkflowGroupRow{Row: r}
+		key := r.WorkflowGroupID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := workflowgroup.New().Unordered().
+		Where(workflowgroup.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.WorkflowGroupID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "project_people_groups", "workflow_groups")
+		}
+		out[i].WorkflowGroup = targets[j]
+	}
+	return out, nil
+}
+
+// ProjectPeopleMemberWithProjectRow is project_people_members with its Project loaded.
+type ProjectPeopleMemberWithProjectRow struct {
+	projectpeoplemember.Row
+	Project project.Row
+}
+
+type ProjectPeopleMemberWithProjectQuery struct {
+	q projectpeoplemember.Query
+}
+
+// ProjectPeopleMemberWithProject starts the plan.
+func ProjectPeopleMemberWithProject() ProjectPeopleMemberWithProjectQuery {
+	return ProjectPeopleMemberWithProjectQuery{q: projectpeoplemember.New()}
+}
+
+func (p ProjectPeopleMemberWithProjectQuery) Where(ps ...projectpeoplemember.Pred) ProjectPeopleMemberWithProjectQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p ProjectPeopleMemberWithProjectQuery) WhereIf(cond bool, pr projectpeoplemember.Pred) ProjectPeopleMemberWithProjectQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p ProjectPeopleMemberWithProjectQuery) Any(ps ...projectpeoplemember.Pred) ProjectPeopleMemberWithProjectQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p ProjectPeopleMemberWithProjectQuery) Not(pr projectpeoplemember.Pred) ProjectPeopleMemberWithProjectQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p ProjectPeopleMemberWithProjectQuery) NotAny(ps ...projectpeoplemember.Pred) ProjectPeopleMemberWithProjectQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p ProjectPeopleMemberWithProjectQuery) Order(ts ...projectpeoplemember.Sort) ProjectPeopleMemberWithProjectQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p ProjectPeopleMemberWithProjectQuery) Limit(n int64) ProjectPeopleMemberWithProjectQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p ProjectPeopleMemberWithProjectQuery) Offset(n int64) ProjectPeopleMemberWithProjectQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p ProjectPeopleMemberWithProjectQuery) After(r ProjectPeopleMemberWithProjectRow) ProjectPeopleMemberWithProjectQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p ProjectPeopleMemberWithProjectQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p ProjectPeopleMemberWithProjectQuery) All(ctx context.Context, ex runtime.Executor) ([]ProjectPeopleMemberWithProjectRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]ProjectPeopleMemberWithProjectRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = ProjectPeopleMemberWithProjectRow{Row: r}
+		key := r.ProjectID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := project.New().Unordered().
+		Where(project.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.ProjectID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "project_people_members", "projects")
+		}
+		out[i].Project = targets[j]
+	}
+	return out, nil
+}
+
+// ProjectPeopleMemberWithWorkflowUserRow is project_people_members with its WorkflowUser loaded.
+type ProjectPeopleMemberWithWorkflowUserRow struct {
+	projectpeoplemember.Row
+	WorkflowUser workflowuser.Row
+}
+
+type ProjectPeopleMemberWithWorkflowUserQuery struct {
+	q projectpeoplemember.Query
+}
+
+// ProjectPeopleMemberWithWorkflowUser starts the plan.
+func ProjectPeopleMemberWithWorkflowUser() ProjectPeopleMemberWithWorkflowUserQuery {
+	return ProjectPeopleMemberWithWorkflowUserQuery{q: projectpeoplemember.New()}
+}
+
+func (p ProjectPeopleMemberWithWorkflowUserQuery) Where(ps ...projectpeoplemember.Pred) ProjectPeopleMemberWithWorkflowUserQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p ProjectPeopleMemberWithWorkflowUserQuery) WhereIf(cond bool, pr projectpeoplemember.Pred) ProjectPeopleMemberWithWorkflowUserQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p ProjectPeopleMemberWithWorkflowUserQuery) Any(ps ...projectpeoplemember.Pred) ProjectPeopleMemberWithWorkflowUserQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p ProjectPeopleMemberWithWorkflowUserQuery) Not(pr projectpeoplemember.Pred) ProjectPeopleMemberWithWorkflowUserQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p ProjectPeopleMemberWithWorkflowUserQuery) NotAny(ps ...projectpeoplemember.Pred) ProjectPeopleMemberWithWorkflowUserQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p ProjectPeopleMemberWithWorkflowUserQuery) Order(ts ...projectpeoplemember.Sort) ProjectPeopleMemberWithWorkflowUserQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p ProjectPeopleMemberWithWorkflowUserQuery) Limit(n int64) ProjectPeopleMemberWithWorkflowUserQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p ProjectPeopleMemberWithWorkflowUserQuery) Offset(n int64) ProjectPeopleMemberWithWorkflowUserQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p ProjectPeopleMemberWithWorkflowUserQuery) After(r ProjectPeopleMemberWithWorkflowUserRow) ProjectPeopleMemberWithWorkflowUserQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p ProjectPeopleMemberWithWorkflowUserQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p ProjectPeopleMemberWithWorkflowUserQuery) All(ctx context.Context, ex runtime.Executor) ([]ProjectPeopleMemberWithWorkflowUserRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]ProjectPeopleMemberWithWorkflowUserRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = ProjectPeopleMemberWithWorkflowUserRow{Row: r}
+		key := r.WorkflowUserID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := workflowuser.New().Unordered().
+		Where(workflowuser.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.WorkflowUserID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "project_people_members", "workflow_users")
+		}
+		out[i].WorkflowUser = targets[j]
+	}
+	return out, nil
+}
+
+// ProjectPeopleScopeWithProjectRow is project_people_scopes with its Project loaded.
+type ProjectPeopleScopeWithProjectRow struct {
+	projectpeoplescope.Row
+	Project project.Row
+}
+
+type ProjectPeopleScopeWithProjectQuery struct {
+	q projectpeoplescope.Query
+}
+
+// ProjectPeopleScopeWithProject starts the plan.
+func ProjectPeopleScopeWithProject() ProjectPeopleScopeWithProjectQuery {
+	return ProjectPeopleScopeWithProjectQuery{q: projectpeoplescope.New()}
+}
+
+func (p ProjectPeopleScopeWithProjectQuery) Where(ps ...projectpeoplescope.Pred) ProjectPeopleScopeWithProjectQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p ProjectPeopleScopeWithProjectQuery) WhereIf(cond bool, pr projectpeoplescope.Pred) ProjectPeopleScopeWithProjectQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p ProjectPeopleScopeWithProjectQuery) Any(ps ...projectpeoplescope.Pred) ProjectPeopleScopeWithProjectQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p ProjectPeopleScopeWithProjectQuery) Not(pr projectpeoplescope.Pred) ProjectPeopleScopeWithProjectQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p ProjectPeopleScopeWithProjectQuery) NotAny(ps ...projectpeoplescope.Pred) ProjectPeopleScopeWithProjectQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p ProjectPeopleScopeWithProjectQuery) Order(ts ...projectpeoplescope.Sort) ProjectPeopleScopeWithProjectQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p ProjectPeopleScopeWithProjectQuery) Limit(n int64) ProjectPeopleScopeWithProjectQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p ProjectPeopleScopeWithProjectQuery) Offset(n int64) ProjectPeopleScopeWithProjectQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p ProjectPeopleScopeWithProjectQuery) After(r ProjectPeopleScopeWithProjectRow) ProjectPeopleScopeWithProjectQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p ProjectPeopleScopeWithProjectQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p ProjectPeopleScopeWithProjectQuery) All(ctx context.Context, ex runtime.Executor) ([]ProjectPeopleScopeWithProjectRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]ProjectPeopleScopeWithProjectRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = ProjectPeopleScopeWithProjectRow{Row: r}
+		key := r.ProjectID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := project.New().Unordered().
+		Where(project.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.ProjectID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "project_people_scopes", "projects")
 		}
 		out[i].Project = targets[j]
 	}
@@ -13352,6 +14193,256 @@ func (p WorkflowGroupWithMembersQuery) All(ctx context.Context, ex runtime.Execu
 	return out, nil
 }
 
+// WorkflowGroupWithOrganizationRow is workflow_groups with its Organization loaded.
+type WorkflowGroupWithOrganizationRow struct {
+	workflowgroup.Row
+	// A pointer because the link is optional. nil means the row has no
+	// Organization, which is different from having one that failed to load.
+	Organization *organization.Row
+}
+
+type WorkflowGroupWithOrganizationQuery struct {
+	q workflowgroup.Query
+}
+
+// WorkflowGroupWithOrganization starts the plan.
+func WorkflowGroupWithOrganization() WorkflowGroupWithOrganizationQuery {
+	return WorkflowGroupWithOrganizationQuery{q: workflowgroup.New()}
+}
+
+func (p WorkflowGroupWithOrganizationQuery) Where(ps ...workflowgroup.Pred) WorkflowGroupWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p WorkflowGroupWithOrganizationQuery) WhereIf(cond bool, pr workflowgroup.Pred) WorkflowGroupWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p WorkflowGroupWithOrganizationQuery) Any(ps ...workflowgroup.Pred) WorkflowGroupWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p WorkflowGroupWithOrganizationQuery) Not(pr workflowgroup.Pred) WorkflowGroupWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p WorkflowGroupWithOrganizationQuery) NotAny(ps ...workflowgroup.Pred) WorkflowGroupWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p WorkflowGroupWithOrganizationQuery) Order(ts ...workflowgroup.Sort) WorkflowGroupWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p WorkflowGroupWithOrganizationQuery) Limit(n int64) WorkflowGroupWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p WorkflowGroupWithOrganizationQuery) Offset(n int64) WorkflowGroupWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p WorkflowGroupWithOrganizationQuery) After(r WorkflowGroupWithOrganizationRow) WorkflowGroupWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p WorkflowGroupWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p WorkflowGroupWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]WorkflowGroupWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]WorkflowGroupWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = WorkflowGroupWithOrganizationRow{Row: r}
+		key, ok := r.OrganizationID.Get()
+		if !ok {
+			continue
+		}
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key, ok := out[i].Row.OrganizationID.Get()
+		if !ok {
+			continue
+		}
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "workflow_groups", "organizations")
+		}
+		out[i].Organization = &targets[j]
+	}
+	return out, nil
+}
+
+// WorkflowGroupWithParentRow is workflow_groups with its Parent loaded.
+type WorkflowGroupWithParentRow struct {
+	workflowgroup.Row
+	// A pointer because the link is optional. nil means the row has no
+	// Parent, which is different from having one that failed to load.
+	Parent *workflowgroup.Row
+}
+
+type WorkflowGroupWithParentQuery struct {
+	q workflowgroup.Query
+}
+
+// WorkflowGroupWithParent starts the plan.
+func WorkflowGroupWithParent() WorkflowGroupWithParentQuery {
+	return WorkflowGroupWithParentQuery{q: workflowgroup.New()}
+}
+
+func (p WorkflowGroupWithParentQuery) Where(ps ...workflowgroup.Pred) WorkflowGroupWithParentQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p WorkflowGroupWithParentQuery) WhereIf(cond bool, pr workflowgroup.Pred) WorkflowGroupWithParentQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p WorkflowGroupWithParentQuery) Any(ps ...workflowgroup.Pred) WorkflowGroupWithParentQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p WorkflowGroupWithParentQuery) Not(pr workflowgroup.Pred) WorkflowGroupWithParentQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p WorkflowGroupWithParentQuery) NotAny(ps ...workflowgroup.Pred) WorkflowGroupWithParentQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p WorkflowGroupWithParentQuery) Order(ts ...workflowgroup.Sort) WorkflowGroupWithParentQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p WorkflowGroupWithParentQuery) Limit(n int64) WorkflowGroupWithParentQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p WorkflowGroupWithParentQuery) Offset(n int64) WorkflowGroupWithParentQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p WorkflowGroupWithParentQuery) After(r WorkflowGroupWithParentRow) WorkflowGroupWithParentQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p WorkflowGroupWithParentQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p WorkflowGroupWithParentQuery) All(ctx context.Context, ex runtime.Executor) ([]WorkflowGroupWithParentRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]WorkflowGroupWithParentRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = WorkflowGroupWithParentRow{Row: r}
+		key, ok := r.ParentID.Get()
+		if !ok {
+			continue
+		}
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := workflowgroup.New().Unordered().
+		Where(workflowgroup.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key, ok := out[i].Row.ParentID.Get()
+		if !ok {
+			continue
+		}
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "workflow_groups", "workflow_groups")
+		}
+		out[i].Parent = &targets[j]
+	}
+	return out, nil
+}
+
 // WorkflowGroupWithProjectRow is workflow_groups with its Project loaded.
 type WorkflowGroupWithProjectRow struct {
 	workflowgroup.Row
@@ -13648,6 +14739,131 @@ func (p WorkflowUserWithGroupsQuery) All(ctx context.Context, ex runtime.Executo
 		if i, ok := at[k.WorkflowUserID]; ok {
 			out[i].Groups = append(out[i].Groups, k)
 		}
+	}
+	return out, nil
+}
+
+// WorkflowUserWithOrganizationRow is workflow_users with its Organization loaded.
+type WorkflowUserWithOrganizationRow struct {
+	workflowuser.Row
+	// A pointer because the link is optional. nil means the row has no
+	// Organization, which is different from having one that failed to load.
+	Organization *organization.Row
+}
+
+type WorkflowUserWithOrganizationQuery struct {
+	q workflowuser.Query
+}
+
+// WorkflowUserWithOrganization starts the plan.
+func WorkflowUserWithOrganization() WorkflowUserWithOrganizationQuery {
+	return WorkflowUserWithOrganizationQuery{q: workflowuser.New()}
+}
+
+func (p WorkflowUserWithOrganizationQuery) Where(ps ...workflowuser.Pred) WorkflowUserWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p WorkflowUserWithOrganizationQuery) WhereIf(cond bool, pr workflowuser.Pred) WorkflowUserWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p WorkflowUserWithOrganizationQuery) Any(ps ...workflowuser.Pred) WorkflowUserWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p WorkflowUserWithOrganizationQuery) Not(pr workflowuser.Pred) WorkflowUserWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p WorkflowUserWithOrganizationQuery) NotAny(ps ...workflowuser.Pred) WorkflowUserWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p WorkflowUserWithOrganizationQuery) Order(ts ...workflowuser.Sort) WorkflowUserWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p WorkflowUserWithOrganizationQuery) Limit(n int64) WorkflowUserWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p WorkflowUserWithOrganizationQuery) Offset(n int64) WorkflowUserWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p WorkflowUserWithOrganizationQuery) After(r WorkflowUserWithOrganizationRow) WorkflowUserWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p WorkflowUserWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p WorkflowUserWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]WorkflowUserWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]WorkflowUserWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = WorkflowUserWithOrganizationRow{Row: r}
+		key, ok := r.OrganizationID.Get()
+		if !ok {
+			continue
+		}
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key, ok := out[i].Row.OrganizationID.Get()
+		if !ok {
+			continue
+		}
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "workflow_users", "organizations")
+		}
+		out[i].Organization = &targets[j]
 	}
 	return out, nil
 }

@@ -54,6 +54,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **The database is ready for People at the organization level.** Migration 75
+  gives every person, team, person field and directory source the organization
+  its project belongs to, lets a team sit inside another and carry a kind
+  (division, department, team or your own), lets a team member be its head and
+  mark one team as their main one, and records which of the organization's
+  people each project can give work to. Every project is set to exactly the
+  people it has today, and nothing reads the new columns yet, so no inbox,
+  routing rule or API answer changes with this release.
+
 - **People who match can list rules in order.** A user task's people match
   takes `rules`, each with conditions on the request (`when`: a variable such
   as the amount, or a detail of the starter such as their grade) and on the
