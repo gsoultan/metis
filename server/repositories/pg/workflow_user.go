@@ -315,6 +315,9 @@ func (r *workflowUserRepository) Upsert(ctx context.Context, participant entitie
 	if err != nil {
 		return false, fmt.Errorf("could not save participant %q: %w", participant.Username, err)
 	}
+	if err := keepInProject(ctx, ex, participant.Project.ID, row.ID); err != nil {
+		return false, err
+	}
 	if len(participant.Fields) > 0 {
 		if _, err := r.SetFields(ctx, participant.Project.ID, row.ID, participant.Fields); err != nil {
 			return false, err

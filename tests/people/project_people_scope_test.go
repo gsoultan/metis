@@ -66,7 +66,7 @@ func (w world) exec(t *testing.T, sql string, args ...any) {
 func TestAProjectGivesWorkOnlyToThePeopleItsScopeNames(t *testing.T) {
 	w := newWorld(t)
 	other := w.newProject(t, w.org, "Hiring")
-	w.personIn(t, other, "cy")
+	cy := w.personIn(t, other, "cy")
 	dee := w.personIn(t, other, "dee")
 
 	// Another organization's people are never anyone's to pick.
@@ -113,23 +113,31 @@ func TestAProjectGivesWorkOnlyToThePeopleItsScopeNames(t *testing.T) {
 		}
 		w.exec(t, "INSERT INTO workflow_group_memberships (workflow_group_id, workflow_user_id) VALUES ($1, $2)", below, dee)
 		w.exec(t, "UPDATE project_people_scopes SET mode = 'groups' WHERE project_id = $1", other)
+		w.exec(t, "DELETE FROM project_people_members WHERE project_id = $1", other)
 		w.exec(t, "INSERT INTO project_people_groups (project_id, workflow_group_id) VALUES ($1, $2)", other, top)
 		if got := w.usernamesIn(t, other); !slices.Equal(got, []string{"dee"}) {
 			t.Fatalf("groups: got %v, want dee only", got)
 		}
 	})
 
-	t.Run("groups with none named means nobody", func(t *testing.T) {
-		w.exec(t, "DELETE FROM project_people_groups WHERE project_id = $1", other)
-		if got := w.usernamesIn(t, other); len(got) != 0 {
-			t.Fatalf("no groups: got %v, want nobody", got)
+	t.Run("groups also let in the people picked by name", func(t *testing.T) {
+		w.exec(t, "INSERT INTO project_people_members (project_id, workflow_user_id) VALUES ($1, $2)", other, cy)
+		if got := w.usernamesIn(t, other); !slices.Equal(got, []string{"cy", "dee"}) {
+			t.Fatalf("groups and cy: got %v, want cy and dee", got)
 		}
 	})
 
-	t.Run("a project without a scope sees its own people only", func(t *testing.T) {
+	t.Run("groups with none named let in only the people picked by name", func(t *testing.T) {
+		w.exec(t, "DELETE FROM project_people_groups WHERE project_id = $1", other)
+		if got := w.usernamesIn(t, other); !slices.Equal(got, []string{"cy"}) {
+			t.Fatalf("no groups: got %v, want cy only", got)
+		}
+	})
+
+	t.Run("a project without a scope sees only the people on its list", func(t *testing.T) {
 		w.exec(t, "DELETE FROM project_people_scopes WHERE project_id = $1", other)
-		if got := w.usernamesIn(t, other); !slices.Equal(got, []string{"cy", "dee"}) {
-			t.Fatalf("no scope: got %v, want cy and dee", got)
+		if got := w.usernamesIn(t, other); !slices.Equal(got, []string{"cy"}) {
+			t.Fatalf("no scope: got %v, want cy", got)
 		}
 	})
 
@@ -139,6 +147,27 @@ func TestAProjectGivesWorkOnlyToThePeopleItsScopeNames(t *testing.T) {
 		if err == nil {
 			t.Fatal("an unknown scope was read")
 		}
+	})
+
+	t.Run("a person taken off the list leaves the project that made them", func(t *testing.T) {
+		w.exec(t, "UPDATE project_people_scopes SET mode = 'picked' WHERE project_id = $1", other)
+		w.exec(t, "DELETE FROM project_people_members WHERE project_id = $1 AND workflow_user_id = $2", other, cy)
+		if got := w.usernamesIn(t, other); len(got) != 0 {
+			t.Fatalf("after taking cy off: got %v, want nobody", got)
+		}
+	})
+
+	t.Run("a person written without an organization stays with their project", func(t *testing.T) {
+		// What a replica of the release before writes: no organization, no list.
+		w.exec(t, "INSERT INTO workflow_users (project_id, username, active) VALUES ($1, 'old', true)", other)
+		if got := w.usernamesIn(t, other); !slices.Equal(got, []string{"old"}) {
+			t.Fatalf("with a person from the release before: got %v, want old", got)
+		}
+		w.exec(t, "UPDATE project_people_scopes SET mode = 'everyone' WHERE project_id = $1", w.project)
+		if got := w.usernamesIn(t, w.project); slices.Contains(got, "old") {
+			t.Fatalf("a person with no organization reached another project: %v", got)
+		}
+		w.exec(t, "UPDATE project_people_scopes SET mode = 'picked' WHERE project_id = $1", w.project)
 	})
 
 	t.Run("a person is stamped with the organization of their project", func(t *testing.T) {

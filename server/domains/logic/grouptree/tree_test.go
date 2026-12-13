@@ -162,12 +162,12 @@ func TestAMoveThatWouldMakeALoopOrGoTooDeepIsRefused(t *testing.T) {
 }
 
 func TestAChainDeeperThanTheLimitIsRefused(t *testing.T) {
-	groups := make([]Group, MaxDepth)
-	for i := range groups {
-		groups[i].ID = uuid.New()
-		if i > 0 {
-			groups[i].Parent = groups[i-1].ID
-		}
+	groups := make([]Group, 0, MaxDepth+1)
+	parent := uuid.Nil
+	for range MaxDepth {
+		g := Group{ID: uuid.New(), Parent: parent}
+		groups = append(groups, g)
+		parent = g.ID
 	}
 	extra := Group{ID: uuid.New()}
 	tree := New(append(groups, extra))

@@ -2,6 +2,7 @@ package pg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -60,7 +61,8 @@ func resolveProjectPeople(ctx context.Context, ex runtime.Executor, projectID uu
 	case scopeEveryone:
 		return p, nil
 	case scopePicked, scopeGroups:
-		return p, p.readNamed(ctx, ex)
+		err := p.readNamed(ctx, ex)
+		return p, err
 	default:
 		// A mode this release does not know is not guessed at: it lets in
 		// nobody, not everybody.
@@ -128,11 +130,14 @@ func (p *projectPeople) groupPeople(ctx context.Context, ex runtime.Executor) ([
 // people narrows a read of workflow_users to the people the project can give
 // work to.
 //
-// In picked mode that is the people the project holds itself (whose
-// project_id it is) and the people on its list. The first half is what keeps
-// a person made by a replica of the release before, which writes no list,
-// from disappearing. In groups and everyone mode, holding a person is not
-// enough: only the scope lets them in.
+// In picked mode that is the people on the project's list. A person made in
+// the project is put on it when they are made, so taking somebody off the list
+// takes them out of the project even though they were made there. The one
+// exception is a person with no organization yet: a replica of the release
+// before writes neither the organization nor the list, and such a person stays
+// with the project that holds them until a later migration fills both in. In
+// groups and everyone mode, holding a person is not enough: only the scope
+// lets them in.
 //
 // Everything named by id must still be in the project's organization, so a
 // list row pointing at another organization's person lets in no one.
@@ -145,7 +150,7 @@ func (p projectPeople) people(q workflowuser.Query) workflowuser.Query {
 		return q.Where(inOrganization, workflowuser.ID.In(p.named...))
 	default:
 		return q.AnyOf(
-			workflowuser.And(workflowuser.ProjectID.Eq(p.project)),
+			workflowuser.And(workflowuser.ProjectID.Eq(p.project), workflowuser.OrganizationID.IsNull()),
 			workflowuser.And(inOrganization, workflowuser.ID.In(p.named...)),
 		)
 	}
@@ -157,4 +162,19 @@ func wrapIf(err error, doing string) error {
 		return nil
 	}
 	return fmt.Errorf("%s: %w", doing, err)
+}
+
+// keepInProject puts a person on the list of people their project picked, so
+// a project keeps the people it makes whatever its scope is later set to. It
+// says nothing if they are on it already: an import that runs twice must not
+// fail the second time.
+func keepInProject(ctx context.Context, ex runtime.Executor, projectID, personID [16]byte) error {
+	ins := projectpeoplemember.Create()
+	ins.SetProjectID(projectID)
+	ins.SetWorkflowUserID(personID)
+	ins.DoNothing()
+	if _, err := ins.Insert(ctx, ex); err != nil && !errors.Is(err, runtime.ErrConflict) {
+		return fmt.Errorf("could not keep the person in their project: %w", err)
+	}
+	return nil
 }
