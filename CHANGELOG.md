@@ -63,6 +63,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   people it has today, and nothing reads the new columns yet, so no inbox,
   routing rule or API answer changes with this release.
 
+- **A project finds its people through the scope it keeps.** Every inbox,
+  directory list, people match and People sign-in now reads a project's people
+  through its setting: everyone in the organization, the people in chosen
+  groups and the groups below them, or chosen people. Projects upgraded from
+  an earlier release, and new projects, keep exactly their own people, so
+  nobody new can be given work until an administrator widens a project. A
+  project whose setting is missing reads as its own people only, and people
+  from another organization are never included. New people, groups, person
+  fields and directory sources now record their project's organization.
+
 - **People who match can list rules in order.** A user task's people match
   takes `rules`, each with conditions on the request (`when`: a variable such
   as the amount, or a detail of the starter such as their grade) and on the
