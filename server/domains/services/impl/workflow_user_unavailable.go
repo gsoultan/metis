@@ -126,3 +126,23 @@ func (unavailableWorkflowUsers) PeopleScope(context.Context, uuid.UUID) (entitie
 func (unavailableWorkflowUsers) SetPeopleScope(context.Context, uuid.UUID, entities.PeopleScope, bool) (entities.PeopleScopeImpact, error) {
 	return entities.PeopleScopeImpact{}, apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) ListOrganizationGroups(context.Context, uuid.UUID) ([]entities.OrganizationGroup, error) {
+	return nil, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) OrganizationGroupMembers(context.Context, uuid.UUID, uuid.UUID) ([]entities.GroupMember, error) {
+	return nil, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) ChangeOrganizationGroup(context.Context, uuid.UUID, uuid.UUID, entities.GroupChange) (entities.OrganizationGroup, error) {
+	return entities.OrganizationGroup{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) SetOrganizationGroupMember(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string, bool) error {
+	return apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) RemoveOrganizationGroupMember(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {
+	return apierr.Invalidf("%s", unavailableReason)
+}

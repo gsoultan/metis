@@ -1,0 +1,145 @@
+package impl
+
+import (
+	"context"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+
+	"github.com/gsoultan/metis/internal/pkg/apierr"
+	"github.com/gsoultan/metis/server/domains/entities"
+)
+
+var errNoOrganizationGroups = apierr.Invalidf("this server does not manage an organization's groups")
+
+func (s *workflowUserService) ListOrganizationGroups(ctx context.Context, organizationID uuid.UUID) ([]entities.OrganizationGroup, error) {
+	if s.groups == nil {
+		return nil, errNoOrganizationGroups
+	}
+	if organizationID == uuid.Nil {
+		return nil, apierr.Invalidf("an organization is required")
+	}
+	return s.groups.List(ctx, organizationID)
+}
+
+func (s *workflowUserService) OrganizationGroupMembers(ctx context.Context, organizationID, groupID uuid.UUID) ([]entities.GroupMember, error) {
+	if s.groups == nil {
+		return nil, errNoOrganizationGroups
+	}
+	if organizationID == uuid.Nil || groupID == uuid.Nil {
+		return nil, apierr.Invalidf("an organization and a group are required")
+	}
+	return s.groups.Members(ctx, organizationID, groupID)
+}
+
+func (s *workflowUserService) ChangeOrganizationGroup(ctx context.Context, organizationID, groupID uuid.UUID, change entities.GroupChange) (entities.OrganizationGroup, error) {
+	if s.groups == nil {
+		return entities.OrganizationGroup{}, errNoOrganizationGroups
+	}
+	if organizationID == uuid.Nil || groupID == uuid.Nil {
+		return entities.OrganizationGroup{}, apierr.Invalidf("an organization and a group are required")
+	}
+	cleaned, err := cleanGroupChange(change)
+	if err != nil {
+		return entities.OrganizationGroup{}, err
+	}
+	group, err := s.groups.Change(ctx, organizationID, groupID, cleaned)
+	if err != nil {
+		return group, err
+	}
+	parent := ""
+	if group.ParentID != nil {
+		parent = group.ParentID.String()
+	}
+	log.Info().
+		Str("organization_id", organizationID.String()).
+		Str("group_id", groupID.String()).
+		Str("kind", group.Kind).
+		Str("parent_id", parent).
+		Str("changed_by", callerName(ctx)).
+		Msg("A group was moved or given a kind")
+	return group, nil
+}
+
+func (s *workflowUserService) SetOrganizationGroupMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, role string, main bool) error {
+	if s.groups == nil {
+		return errNoOrganizationGroups
+	}
+	if organizationID == uuid.Nil || groupID == uuid.Nil || personID == uuid.Nil {
+		return apierr.Invalidf("an organization, a group and a person are required")
+	}
+	if role == "" {
+		role = entities.GroupRoleMember
+	}
+	if role != entities.GroupRoleMember && role != entities.GroupRoleHead {
+		return apierr.Invalidf("role must be %q or %q, not %q", entities.GroupRoleMember, entities.GroupRoleHead, role)
+	}
+	if err := s.groups.SetMember(ctx, organizationID, groupID, personID, role, main); err != nil {
+		return err
+	}
+	log.Info().
+		Str("organization_id", organizationID.String()).
+		Str("group_id", groupID.String()).
+		Str("participant_id", personID.String()).
+		Str("role", role).
+		Bool("main", main).
+		Str("changed_by", callerName(ctx)).
+		Msg("A person's part in a group was set")
+	return nil
+}
+
+func (s *workflowUserService) RemoveOrganizationGroupMember(ctx context.Context, organizationID, groupID, personID uuid.UUID) error {
+	if s.groups == nil {
+		return errNoOrganizationGroups
+	}
+	if organizationID == uuid.Nil || groupID == uuid.Nil || personID == uuid.Nil {
+		return apierr.Invalidf("an organization, a group and a person are required")
+	}
+	if err := s.groups.RemoveMember(ctx, organizationID, groupID, personID); err != nil {
+		return err
+	}
+	log.Info().
+		Str("organization_id", organizationID.String()).
+		Str("group_id", groupID.String()).
+		Str("participant_id", personID.String()).
+		Str("changed_by", callerName(ctx)).
+		Msg("A person was taken out of a group")
+	return nil
+}
+
+// cleanGroupChange trims a kind and refuses one that is too long or carries
+// control characters, and refuses a change that asks for nothing or for two
+// places at once.
+func cleanGroupChange(change entities.GroupChange) (entities.GroupChange, error) {
+	if change.Kind == nil && change.Parent == nil && !change.ToTop {
+		return change, apierr.Invalidf("say what to change: kind, parent_id or to_top")
+	}
+	if change.Parent != nil && change.ToTop {
+		return change, apierr.Invalidf("a group moves either into another group or to the top, not both")
+	}
+	if change.Parent != nil && *change.Parent == uuid.Nil {
+		return change, apierr.Invalidf("parent_id has no id; use to_top to move a group to the top")
+	}
+	if change.Kind != nil {
+		kind := strings.TrimSpace(*change.Kind)
+		if utf8.RuneCountInString(kind) > entities.MaxGroupKindLength {
+			return change, apierr.Invalidf("a kind is at most %d characters", entities.MaxGroupKindLength)
+		}
+		if strings.IndexFunc(kind, unicode.IsControl) >= 0 {
+			return change, apierr.Invalidf("a kind cannot hold control characters")
+		}
+		change.Kind = &kind
+	}
+	return change, nil
+}
+
+// callerName is the signed-in caller's username, or empty.
+func callerName(ctx context.Context) string {
+	if caller := signedIn(ctx); caller != nil {
+		return caller.Username
+	}
+	return ""
+}

@@ -49,6 +49,12 @@ type Endpoints struct {
 	PreviewPeopleMatch      endpoint.Endpoint
 	GetPeopleScope          endpoint.Endpoint
 	SetPeopleScope          endpoint.Endpoint
+
+	ListOrganizationGroups        endpoint.Endpoint
+	OrganizationGroupMembers      endpoint.Endpoint
+	ChangeOrganizationGroup       endpoint.Endpoint
+	SetOrganizationGroupMember    endpoint.Endpoint
+	RemoveOrganizationGroupMember endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
@@ -77,7 +83,13 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		SetParticipantFields:    MakeSetParticipantFieldsEndpoint(s),
 		GetPeopleScope:          MakeGetPeopleScopeEndpoint(s),
 		SetPeopleScope:          MakeSetPeopleScopeEndpoint(s),
-		PreviewPeopleMatch:      MakePreviewPeopleMatchEndpoint(s),
+
+		ListOrganizationGroups:        MakeListOrganizationGroupsEndpoint(s),
+		OrganizationGroupMembers:      MakeOrganizationGroupMembersEndpoint(s),
+		ChangeOrganizationGroup:       MakeChangeOrganizationGroupEndpoint(s),
+		SetOrganizationGroupMember:    MakeSetOrganizationGroupMemberEndpoint(s),
+		RemoveOrganizationGroupMember: MakeRemoveOrganizationGroupMemberEndpoint(s),
+		PreviewPeopleMatch:            MakePreviewPeopleMatchEndpoint(s),
 	}
 }
 

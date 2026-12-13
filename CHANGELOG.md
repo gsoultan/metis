@@ -54,6 +54,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **An organization's groups nest and have heads.**
+  `GET /api/v1/organizations/{id}/people-groups` lists the organization's
+  People groups with where each sits, its kind and its heads.
+  `PATCH …/people-groups/{group}` with `{"kind"}`, `{"parent_id"}` or
+  `{"to_top": true}` sets a kind or moves a group; a move that would put a
+  group inside itself, or more than 12 deep, is refused, and two moves at
+  once are taken one after the other. `GET …/people-groups/{group}/members`
+  lists who is in a group; `PUT …/members/{person}` with
+  `{"role": "member" | "head", "main"}` puts somebody in it or makes them its
+  head, and `main` makes it their only main group in the organization;
+  `DELETE` takes them out. Reading takes the role that reads People, changes
+  the role that manages them. Groups are still made, and still found by name,
+  in their project.
+
 - **Choose which of the organization's people a project gives work to.**
   `GET /api/v1/participants/scope?project_id=…` returns a project's setting:
   `everyone` in the organization, `groups` (the people in the chosen groups

@@ -110,6 +110,53 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	orgGroup := func(r *http.Request) participant.OrganizationGroupRequest {
+		return participant.OrganizationGroupRequest{
+			OrganizationID: r.PathValue("id"), GroupID: r.PathValue("group"), PersonID: r.PathValue("person"),
+		}
+	}
+	m.Handle("GET /api/v1/organizations/{id}/people-groups", httptransport.NewServer(
+		eps.ListOrganizationGroups,
+		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("GET /api/v1/organizations/{id}/people-groups/{group}/members", httptransport.NewServer(
+		eps.OrganizationGroupMembers,
+		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("PATCH /api/v1/organizations/{id}/people-groups/{group}", httptransport.NewServer(
+		eps.ChangeOrganizationGroup,
+		func(_ context.Context, r *http.Request) (any, error) {
+			req := participant.ChangeOrganizationGroupRequest{OrganizationGroupRequest: orgGroup(r)}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&req.GroupChange); err != nil {
+				return nil, apierr.Invalidf(`the body must be JSON like {"kind": "Department"}, {"parent_id": "…"} or {"to_top": true}: %v`, err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("PUT /api/v1/organizations/{id}/people-groups/{group}/members/{person}", httptransport.NewServer(
+		eps.SetOrganizationGroupMember,
+		func(_ context.Context, r *http.Request) (any, error) {
+			req := participant.SetOrganizationGroupMemberRequest{OrganizationGroupRequest: orgGroup(r)}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&req); err != nil {
+				return nil, apierr.Invalidf(`the body must be JSON like {"role": "head", "main": true}: %v`, err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("DELETE /api/v1/organizations/{id}/people-groups/{group}/members/{person}", httptransport.NewServer(
+		eps.RemoveOrganizationGroupMember,
+		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("GET /api/v1/participants/scope", httptransport.NewServer(
 		eps.GetPeopleScope,
 		func(_ context.Context, r *http.Request) (any, error) {

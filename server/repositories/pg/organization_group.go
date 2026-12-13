@@ -1,0 +1,343 @@
+package pg
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/gsoultan/metis/internal/pkg/apierr"
+	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/grouptree"
+	"github.com/gsoultan/metis/server/repositories/contracts"
+	"github.com/gsoultan/metis/server/repositories/db"
+	"github.com/gsoultan/metis/server/repositories/store/organization"
+	"github.com/gsoultan/metis/server/repositories/store/workflowgroup"
+	"github.com/gsoultan/metis/server/repositories/store/workflowgroupmembership"
+	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
+	"github.com/gsoultan/storm/v2/runtime"
+)
+
+type organizationGroupRepository struct {
+	conn  *db.Conn
+	scope *conn
+}
+
+// NewOrganizationGroupRepository returns the storm-backed store of how an
+// organization's groups nest and who leads them.
+func NewOrganizationGroupRepository(c *db.Conn) contracts.OrganizationGroupRepository {
+	return &organizationGroupRepository{conn: c, scope: &conn{conn: c}}
+}
+
+func (r *organizationGroupRepository) List(ctx context.Context, organizationID uuid.UUID) ([]entities.OrganizationGroup, error) {
+	if err := r.scope.requireOwnOrganization(ctx, organizationID); err != nil {
+		return nil, err
+	}
+	ex, err := r.conn.Executor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := organizationGroups(ctx, ex, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	memberships, people, err := membershipsOf(ctx, ex, organizationID, groups)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]entities.OrganizationGroup, 0, len(groups))
+	for _, g := range groups {
+		out = append(out, organizationGroupFrom(g, memberships, people))
+	}
+	return out, nil
+}
+
+func (r *organizationGroupRepository) Members(ctx context.Context, organizationID, groupID uuid.UUID) ([]entities.GroupMember, error) {
+	if err := r.scope.requireOwnOrganization(ctx, organizationID); err != nil {
+		return nil, err
+	}
+	ex, err := r.conn.Executor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	group, err := groupOf(ctx, ex, organizationID, groupID)
+	if err != nil {
+		return nil, err
+	}
+	memberships, people, err := membershipsOf(ctx, ex, organizationID, []workflowgroup.Row{group})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]entities.GroupMember, 0, len(memberships))
+	for _, m := range memberships {
+		person, ok := people[m.WorkflowUserID]
+		if !ok {
+			continue
+		}
+		out = append(out, entities.GroupMember{Person: person, Role: m.Role, Main: m.Main})
+	}
+	slices.SortFunc(out, func(a, b entities.GroupMember) int { return strings.Compare(a.Person.Username, b.Person.Username) })
+	return out, nil
+}
+
+// Change moves a group or sets its kind. A move holds the organization's row
+// for the length of the transaction, so two moves at once cannot each pass
+// the loop check against a tree the other is changing.
+func (r *organizationGroupRepository) Change(ctx context.Context, organizationID, groupID uuid.UUID, change entities.GroupChange) (entities.OrganizationGroup, error) {
+	if err := r.scope.requireOwnOrganization(ctx, organizationID); err != nil {
+		return entities.OrganizationGroup{}, err
+	}
+	var changed entities.OrganizationGroup
+	err := r.conn.Transact(ctx, func(txCtx context.Context) error {
+		ex, err := r.conn.Executor(txCtx)
+		if err != nil {
+			return err
+		}
+		if _, _, err := organization.New().Where(organization.ID.Eq(organizationID)).ForUpdate().One(txCtx, ex); err != nil {
+			return fmt.Errorf("could not hold the organization's groups: %w", err)
+		}
+		if _, err := groupOf(txCtx, ex, organizationID, groupID); err != nil {
+			return err
+		}
+		var m workflowgroup.Mut
+		if err := applyGroupChange(txCtx, ex, organizationID, groupID, change, &m); err != nil {
+			return err
+		}
+		if _, err := workflowgroup.New().Where(workflowgroup.ID.Eq(groupID)).UpdateAll(txCtx, ex, m); err != nil {
+			return fmt.Errorf("could not change the group: %w", err)
+		}
+		group, err := groupOf(txCtx, ex, organizationID, groupID)
+		if err != nil {
+			return err
+		}
+		memberships, people, err := membershipsOf(txCtx, ex, organizationID, []workflowgroup.Row{group})
+		if err != nil {
+			return err
+		}
+		changed = organizationGroupFrom(group, memberships, people)
+		return nil
+	})
+	return changed, err
+}
+
+// applyGroupChange writes into m what change asks for, after checking a move
+// against the organization's tree as it is now.
+func applyGroupChange(ctx context.Context, ex runtime.Executor, organizationID, groupID uuid.UUID, change entities.GroupChange, m *workflowgroup.Mut) error {
+	if change.Kind != nil {
+		if *change.Kind == "" {
+			m.SetKindNull()
+		} else {
+			m.SetKind(*change.Kind)
+		}
+	}
+	switch {
+	case change.ToTop:
+		m.SetParentIDNull()
+	case change.Parent != nil:
+		groups, err := organizationGroups(ctx, ex, organizationID)
+		if err != nil {
+			return err
+		}
+		if err := treeOf(groups).CheckMove(groupID, *change.Parent); err != nil {
+			return moveRefusal(err)
+		}
+		m.SetParentID(*change.Parent)
+	}
+	m.SetUpdatedAtNow()
+	return nil
+}
+
+// moveRefusal says why a move was refused in the words an administrator
+// reads.
+func moveRefusal(err error) error {
+	switch {
+	case errors.Is(err, grouptree.ErrUnknownGroup):
+		return apierr.Invalidf("the group to move it into is not one of this organization's")
+	case errors.Is(err, grouptree.ErrLoop):
+		return apierr.Invalidf("a group cannot sit inside itself or inside a group within it")
+	case errors.Is(err, grouptree.ErrTooDeep):
+		return apierr.Invalidf("groups can sit at most %d deep", grouptree.MaxDepth)
+	default:
+		return err
+	}
+}
+
+func (r *organizationGroupRepository) SetMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, role string, main bool) error {
+	if err := r.scope.requireOwnOrganization(ctx, organizationID); err != nil {
+		return err
+	}
+	return r.conn.Transact(ctx, func(txCtx context.Context) error {
+		ex, err := r.conn.Executor(txCtx)
+		if err != nil {
+			return err
+		}
+		if _, err := groupOf(txCtx, ex, organizationID, groupID); err != nil {
+			return err
+		}
+		inOrganization, err := workflowuser.New().
+			Where(workflowuser.ID.Eq(personID), workflowuser.OrganizationID.Eq(organizationID)).
+			Exists(txCtx, ex)
+		if err != nil {
+			return fmt.Errorf("could not check the person: %w", err)
+		}
+		if !inOrganization {
+			return fmt.Errorf("%w: no such person in this organization", apierr.ErrNotFound)
+		}
+		if main {
+			if err := clearMainGroup(txCtx, ex, organizationID, personID); err != nil {
+				return err
+			}
+		}
+		ins := workflowgroupmembership.Create()
+		ins.SetWorkflowUserID(personID)
+		ins.SetWorkflowGroupID(groupID)
+		ins.SetRole(role)
+		ins.SetMain(main)
+		ins.OnConflictWorkflowUserIDWorkflowGroupID()
+		if _, err := ins.Insert(txCtx, ex); err != nil {
+			return fmt.Errorf("could not put the person in the group: %w", err)
+		}
+		return nil
+	})
+}
+
+// clearMainGroup makes none of a person's groups in the organization their
+// main one, so the one about to be set is the only one.
+func clearMainGroup(ctx context.Context, ex runtime.Executor, organizationID, personID uuid.UUID) error {
+	groups, err := organizationGroups(ctx, ex, organizationID)
+	if err != nil {
+		return err
+	}
+	ids := make([][16]byte, 0, len(groups))
+	for _, g := range groups {
+		ids = append(ids, g.ID)
+	}
+	var m workflowgroupmembership.Mut
+	m.SetMain(false)
+	if _, err := workflowgroupmembership.New().Where(
+		workflowgroupmembership.WorkflowUserID.Eq(personID),
+		workflowgroupmembership.WorkflowGroupID.In(ids...),
+		workflowgroupmembership.Main.Eq(true),
+	).UpdateAll(ctx, ex, m); err != nil {
+		return fmt.Errorf("could not clear the person's main group: %w", err)
+	}
+	return nil
+}
+
+func (r *organizationGroupRepository) RemoveMember(ctx context.Context, organizationID, groupID, personID uuid.UUID) error {
+	if err := r.scope.requireOwnOrganization(ctx, organizationID); err != nil {
+		return err
+	}
+	ex, err := r.conn.Executor(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := groupOf(ctx, ex, organizationID, groupID); err != nil {
+		return err
+	}
+	if _, err := workflowgroupmembership.New().Where(
+		workflowgroupmembership.WorkflowGroupID.Eq(groupID),
+		workflowgroupmembership.WorkflowUserID.Eq(personID),
+	).DeleteAll(ctx, ex); err != nil {
+		return fmt.Errorf("could not take the person out of the group: %w", err)
+	}
+	return nil
+}
+
+// organizationGroups reads every live group of the organization, by name.
+func organizationGroups(ctx context.Context, ex runtime.Executor, organizationID uuid.UUID) ([]workflowgroup.Row, error) {
+	groups, err := everyRow[workflowgroup.Row](ctx, ex,
+		workflowgroup.New().Where(workflowgroup.OrganizationID.Eq(organizationID)))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the organization's groups: %w", err)
+	}
+	slices.SortFunc(groups, func(a, b workflowgroup.Row) int { return strings.Compare(a.Name, b.Name) })
+	return groups, nil
+}
+
+// groupOf reads one of the organization's groups. A group of another
+// organization is not found, the same as one that does not exist.
+func groupOf(ctx context.Context, ex runtime.Executor, organizationID, groupID uuid.UUID) (workflowgroup.Row, error) {
+	row, found, err := workflowgroup.New().
+		Where(workflowgroup.ID.Eq(groupID), workflowgroup.OrganizationID.Eq(organizationID)).
+		One(ctx, ex)
+	if err != nil {
+		return row, fmt.Errorf("could not read the group: %w", err)
+	}
+	if !found {
+		return row, fmt.Errorf("%w: no such group in this organization", apierr.ErrNotFound)
+	}
+	return row, nil
+}
+
+// membershipsOf reads the memberships of groups and the people in them who
+// belong to the organization.
+func membershipsOf(ctx context.Context, ex runtime.Executor, organizationID uuid.UUID, groups []workflowgroup.Row) ([]workflowgroupmembership.Row, map[[16]byte]entities.PersonRef, error) {
+	ids := make([][16]byte, 0, len(groups))
+	for _, g := range groups {
+		ids = append(ids, g.ID)
+	}
+	memberships, err := everyRow[workflowgroupmembership.Row](ctx, ex,
+		workflowgroupmembership.New().Where(workflowgroupmembership.WorkflowGroupID.In(ids...)))
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not read the groups' members: %w", err)
+	}
+	personIDs := make([][16]byte, 0, len(memberships))
+	for _, m := range memberships {
+		personIDs = append(personIDs, m.WorkflowUserID)
+	}
+	rows, err := everyRow[workflowuser.Row](ctx, ex, workflowuser.New().Where(
+		workflowuser.ID.In(slices.Compact(slices.SortedFunc(slices.Values(personIDs), compareKeys))...),
+		workflowuser.OrganizationID.Eq(organizationID),
+	))
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not read the groups' members: %w", err)
+	}
+	people := make(map[[16]byte]entities.PersonRef, len(rows))
+	for _, p := range rows {
+		people[p.ID] = entities.PersonRef{ID: p.ID, Username: p.Username, DisplayName: valueOr(p.DisplayName)}
+	}
+	return memberships, people, nil
+}
+
+// organizationGroupFrom shapes a group row with its members and heads.
+func organizationGroupFrom(g workflowgroup.Row, memberships []workflowgroupmembership.Row, people map[[16]byte]entities.PersonRef) entities.OrganizationGroup {
+	out := entities.OrganizationGroup{
+		ID: g.ID, Name: g.Name, Kind: valueOr(g.Kind), ProjectID: g.ProjectID, Heads: []entities.PersonRef{},
+	}
+	if parent, ok := g.ParentID.Get(); ok {
+		id := uuid.UUID(parent)
+		out.ParentID = &id
+	}
+	for _, m := range memberships {
+		person, ok := people[m.WorkflowUserID]
+		if m.WorkflowGroupID != g.ID || !ok {
+			continue
+		}
+		out.Members++
+		if m.Role == entities.GroupRoleHead {
+			out.Heads = append(out.Heads, person)
+		}
+	}
+	slices.SortFunc(out.Heads, func(a, b entities.PersonRef) int { return strings.Compare(a.Username, b.Username) })
+	return out
+}
+
+// treeOf builds the organization's group tree from its rows.
+func treeOf(groups []workflowgroup.Row) *grouptree.Tree {
+	nodes := make([]grouptree.Group, 0, len(groups))
+	for _, g := range groups {
+		node := grouptree.Group{ID: g.ID, Name: g.Name, Kind: valueOr(g.Kind)}
+		if parent, ok := g.ParentID.Get(); ok {
+			node.Parent = parent
+		}
+		nodes = append(nodes, node)
+	}
+	return grouptree.New(nodes)
+}
+
+func compareKeys(a, b [16]byte) int {
+	return slices.Compare(a[:], b[:])
+}
