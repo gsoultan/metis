@@ -313,6 +313,12 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// can claim, as an import's teams column does, so it takes the same role.
 	participantEndpoints.SetParticipantGroups = designer("SetParticipantGroups")(participantEndpoints.SetParticipantGroups)
 	participantEndpoints.SetParticipantAway = designer("SetParticipantAway")(participantEndpoints.SetParticipantAway)
+	// Who a project can give work to is read by whoever reads People. Changing
+	// it decides who can be offered and claim the project's tasks, as putting
+	// somebody in a team does, so it takes the same role; a dry run reads out
+	// who the change would leave out, so it takes that role too.
+	participantEndpoints.GetPeopleScope = protected("GetPeopleScope")(participantEndpoints.GetPeopleScope)
+	participantEndpoints.SetPeopleScope = designer("SetPeopleScope")(participantEndpoints.SetPeopleScope)
 	participantEndpoints.ParticipantManagers = protected("ListParticipantManagers")(participantEndpoints.ParticipantManagers)
 	participantEndpoints.ParticipantReports = protected("ListParticipantReports")(participantEndpoints.ParticipantReports)
 	// Removing somebody takes the same role importing does — they are the same

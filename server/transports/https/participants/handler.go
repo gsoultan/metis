@@ -110,6 +110,29 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("GET /api/v1/participants/scope", httptransport.NewServer(
+		eps.GetPeopleScope,
+		func(_ context.Context, r *http.Request) (any, error) {
+			return participant.GetPeopleScopeRequest{ProjectID: r.URL.Query().Get("project_id")}, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
+	// PUT with ?dry_run=true says what the change would do and makes none of
+	// it, so the page can show who would be left out before anyone confirms.
+	m.Handle("PUT /api/v1/participants/scope", httptransport.NewServer(
+		eps.SetPeopleScope,
+		func(_ context.Context, r *http.Request) (any, error) {
+			q := r.URL.Query()
+			req := participant.SetPeopleScopeRequest{ProjectID: q.Get("project_id"), DryRun: q.Get("dry_run") == "true"}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+				return nil, apierr.Invalidf(`the body must be JSON like {"mode": "groups", "groups": ["…"], "people": []}: %v`, err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("PUT /api/v1/participants/{id}/groups", httptransport.NewServer(
 		eps.SetParticipantGroups,
 		func(_ context.Context, r *http.Request) (any, error) {

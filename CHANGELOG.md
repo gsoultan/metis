@@ -54,6 +54,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Choose which of the organization's people a project gives work to.**
+  `GET /api/v1/participants/scope?project_id=…` returns a project's setting:
+  `everyone` in the organization, `groups` (the people in the chosen groups
+  and the groups inside them, plus people chosen by name), or `picked` (people
+  chosen by name). `PUT` with `{"mode", "groups", "people"}` changes it, and
+  with `&dry_run=true` only reports what the change would do: how many people
+  the project reaches before and after, who would be let in and left out, and
+  how many open tasks the people left out hold. Those tasks are not moved.
+  Reading takes the role that reads People, changing it the role that manages
+  them, and groups or people of another organization are refused.
+
 - **The database is ready for People at the organization level.** Migration 75
   gives every person, team, person field and directory source the organization
   its project belongs to, lets a team sit inside another and carry a kind

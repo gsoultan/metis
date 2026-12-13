@@ -188,7 +188,8 @@ func (a *App) participantService() servicecontracts.WorkflowUserService {
 	}
 	if a.participants == nil {
 		a.participants = serviceimpl.NewWorkflowUserService(pg.NewWorkflowUserRepository(a.storm),
-			serviceimpl.WithPersonFields(pg.NewPersonFieldRepository(a.storm), pg.NewPeopleDirectoryRepository(a.storm)))
+			serviceimpl.WithPersonFields(pg.NewPersonFieldRepository(a.storm), pg.NewPeopleDirectoryRepository(a.storm)),
+			serviceimpl.WithPeopleScopes(pg.NewProjectPeopleScopeRepository(a.storm)))
 	}
 	return a.participants
 }
