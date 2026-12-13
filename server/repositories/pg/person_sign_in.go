@@ -33,8 +33,12 @@ func (r *personSignInRepository) GetForSignIn(ctx context.Context, projectID uui
 	if err != nil {
 		return entities.WorkflowUser{}, "", err
 	}
-	row, found, err := workflowuser.New().
-		Where(workflowuser.ProjectID.Eq(projectID), workflowuser.Username.Eq(username)).
+	people, err := resolveProjectPeople(ctx, ex, projectID)
+	if err != nil {
+		return entities.WorkflowUser{}, "", err
+	}
+	row, found, err := people.people(workflowuser.New()).
+		Where(workflowuser.Username.Eq(username)).
 		One(ctx, ex)
 	if err != nil {
 		return entities.WorkflowUser{}, "", fmt.Errorf("could not read participant %q: %w", username, err)

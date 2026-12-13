@@ -58,8 +58,11 @@ func (r *workflowUserRepository) ListByProject(ctx context.Context, projectID uu
 	}
 	// The id breaks ties so the cursor is a position; a username is unique
 	// within a project, so it never has to.
-	query := workflowuser.New().
-		Where(workflowuser.ProjectID.Eq(projectID)).
+	people, err := resolveProjectPeople(ctx, ex, projectID)
+	if err != nil {
+		return nil, err
+	}
+	query := people.people(workflowuser.New()).
 		Order(workflowuser.Username.Asc(), workflowuser.ID.Asc())
 	var rows []workflowuser.Row
 	if limit > 0 {
@@ -93,7 +96,11 @@ func (r *workflowUserRepository) ListByProjectPaged(ctx context.Context, project
 	if err != nil {
 		return empty, err
 	}
-	query := workflowuser.New().Where(workflowuser.ProjectID.Eq(projectID))
+	people, err := resolveProjectPeople(ctx, ex, projectID)
+	if err != nil {
+		return empty, err
+	}
+	query := people.people(workflowuser.New())
 	if pattern, ok := containsPattern(search); ok {
 		query = query.Any(
 			workflowuser.Username.ILike(pattern),
@@ -155,11 +162,12 @@ func (r *workflowUserRepository) GetByExternalID(ctx context.Context, projectID 
 	if err != nil {
 		return entities.WorkflowUser{}, err
 	}
-	row, found, err := workflowuser.New().
-		Where(
-			workflowuser.ProjectID.Eq(projectID),
-			workflowuser.ExternalID.Eq(externalID),
-		).
+	people, err := resolveProjectPeople(ctx, ex, projectID)
+	if err != nil {
+		return entities.WorkflowUser{}, err
+	}
+	row, found, err := people.people(workflowuser.New()).
+		Where(workflowuser.ExternalID.Eq(externalID)).
 		One(ctx, ex)
 	if err != nil {
 		return entities.WorkflowUser{}, fmt.Errorf("could not read the participant with external ID %q: %w", externalID, err)
@@ -179,11 +187,12 @@ func (r *workflowUserRepository) GetByUsername(ctx context.Context, projectID uu
 	if err != nil {
 		return entities.WorkflowUser{}, err
 	}
-	row, found, err := workflowuser.New().
-		Where(
-			workflowuser.ProjectID.Eq(projectID),
-			workflowuser.Username.Eq(username),
-		).
+	people, err := resolveProjectPeople(ctx, ex, projectID)
+	if err != nil {
+		return entities.WorkflowUser{}, err
+	}
+	row, found, err := people.people(workflowuser.New()).
+		Where(workflowuser.Username.Eq(username)).
 		One(ctx, ex)
 	if err != nil {
 		return entities.WorkflowUser{}, fmt.Errorf("could not read participant %q: %w", username, err)
@@ -204,8 +213,12 @@ func (r *workflowUserRepository) Matching(ctx context.Context, projectID uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	query := workflowuser.New().
-		Where(workflowuser.ProjectID.Eq(projectID), workflowuser.Active.Eq(true)).
+	people, err := resolveProjectPeople(ctx, ex, projectID)
+	if err != nil {
+		return nil, err
+	}
+	query := people.people(workflowuser.New()).
+		Where(workflowuser.Active.Eq(true)).
 		Order(workflowuser.Username.Asc(), workflowuser.ID.Asc())
 	if username != "" {
 		query = query.UsernameEq(username)
@@ -266,8 +279,13 @@ func (r *workflowUserRepository) Upsert(ctx context.Context, participant entitie
 		return false, fmt.Errorf("could not check for participant %q: %w", participant.Username, err)
 	}
 
+	organization, err := organizationOf(ctx, ex, participant.Project.ID)
+	if err != nil {
+		return false, err
+	}
 	ins := workflowuser.Create()
 	ins.SetProjectID(participant.Project.ID)
+	ins.SetOrganizationID(organization)
 	ins.SetUsername(participant.Username)
 	ins.SetActive(participant.Active)
 	setOrNullString(ins.SetDisplayName, ins.SetDisplayNameNull, participant.DisplayName)
@@ -297,6 +315,9 @@ func (r *workflowUserRepository) Upsert(ctx context.Context, participant entitie
 	if err != nil {
 		return false, fmt.Errorf("could not save participant %q: %w", participant.Username, err)
 	}
+	if err := keepInProject(ctx, ex, participant.Project.ID, row.ID); err != nil {
+		return false, err
+	}
 	if len(participant.Fields) > 0 {
 		if _, err := r.SetFields(ctx, participant.Project.ID, row.ID, participant.Fields); err != nil {
 			return false, err
@@ -320,8 +341,12 @@ func (r *workflowUserRepository) SetFields(ctx context.Context, projectID, id uu
 		if err != nil {
 			return err
 		}
-		row, found, err := workflowuser.New().
-			Where(workflowuser.ID.Eq(id), workflowuser.ProjectID.Eq(projectID)).
+		people, err := resolveProjectPeople(txCtx, ex, projectID)
+		if err != nil {
+			return err
+		}
+		row, found, err := people.people(workflowuser.New()).
+			Where(workflowuser.ID.Eq(id)).
 			ForNoKeyUpdate().
 			One(txCtx, ex)
 		if err != nil {
@@ -360,8 +385,12 @@ func (r *workflowUserRepository) ClearField(ctx context.Context, projectID uuid.
 		if err != nil {
 			return err
 		}
-		rows, err := everyRow[workflowuser.Row](txCtx, ex, workflowuser.New().
-			Where(workflowuser.ProjectID.Eq(projectID), workflowuser.Fields.HasAnyKey(key)).
+		people, err := resolveProjectPeople(txCtx, ex, projectID)
+		if err != nil {
+			return err
+		}
+		rows, err := everyRow[workflowuser.Row](txCtx, ex, people.people(workflowuser.New()).
+			Where(workflowuser.Fields.HasAnyKey(key)).
 			Order(workflowuser.ID.Asc()))
 		if err != nil {
 			return fmt.Errorf("could not find who has %q: %w", key, err)
@@ -401,8 +430,12 @@ func (r *workflowUserRepository) SetAway(ctx context.Context, projectID, id uuid
 	if err != nil {
 		return err
 	}
-	row, found, err := workflowuser.New().
-		Where(workflowuser.ID.Eq(id), workflowuser.ProjectID.Eq(projectID)).
+	people, err := resolveProjectPeople(ctx, ex, projectID)
+	if err != nil {
+		return err
+	}
+	row, found, err := people.people(workflowuser.New()).
+		Where(workflowuser.ID.Eq(id)).
 		One(ctx, ex)
 	if err != nil {
 		return fmt.Errorf("could not read the participant: %w", err)
@@ -438,8 +471,12 @@ func (r *workflowUserRepository) SetPassword(ctx context.Context, projectID, id 
 	if err != nil {
 		return err
 	}
-	row, found, err := workflowuser.New().
-		Where(workflowuser.ID.Eq(id), workflowuser.ProjectID.Eq(projectID)).
+	people, err := resolveProjectPeople(ctx, ex, projectID)
+	if err != nil {
+		return err
+	}
+	row, found, err := people.people(workflowuser.New()).
+		Where(workflowuser.ID.Eq(id)).
 		One(ctx, ex)
 	if err != nil {
 		return fmt.Errorf("could not read the participant: %w", err)
@@ -475,8 +512,13 @@ func (r *workflowUserRepository) EnsureGroup(ctx context.Context, projectID uuid
 		return groupFrom(existing), false, nil
 	}
 
+	organization, err := organizationOf(ctx, ex, projectID)
+	if err != nil {
+		return entities.WorkflowGroup{}, false, err
+	}
 	ins := workflowgroup.Create()
 	ins.SetProjectID(projectID)
+	ins.SetOrganizationID(organization)
 	ins.SetName(name)
 	ins.OnConflictProjectIDName()
 	row, err := ins.Insert(ctx, ex)

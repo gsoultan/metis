@@ -65,8 +65,12 @@ func (r *workflowUserRepository) Rename(ctx context.Context, projectID, id uuid.
 		if err != nil {
 			return err
 		}
-		row, found, err := workflowuser.New().
-			Where(workflowuser.ID.Eq(id), workflowuser.ProjectID.Eq(projectID)).
+		people, err := resolveProjectPeople(ctx, ex, projectID)
+		if err != nil {
+			return err
+		}
+		row, found, err := people.people(workflowuser.New()).
+			Where(workflowuser.ID.Eq(id)).
 			One(ctx, ex)
 		if err != nil {
 			return fmt.Errorf("could not read the participant: %w", err)

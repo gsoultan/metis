@@ -72,8 +72,13 @@ func (r *personFieldRepository) Save(ctx context.Context, field entities.PersonF
 	if err != nil {
 		return entities.PersonField{}, fmt.Errorf("could not encode the options of %q: %w", field.Key, err)
 	}
+	organization, err := organizationOf(ctx, ex, field.Project.ID)
+	if err != nil {
+		return entities.PersonField{}, err
+	}
 	ins := personfield.Create()
 	ins.SetProjectID(field.Project.ID)
+	ins.SetOrganizationID(organization)
 	ins.SetKey(field.Key)
 	ins.SetLabel(field.Label)
 	ins.SetKind(field.Kind)

@@ -111,8 +111,13 @@ func (r *participantSourceRepository) Save(ctx context.Context, source entities.
 	}
 
 	if source.ID == uuid.Nil {
+		organization, err := organizationOf(ctx, ex, source.Project.ID)
+		if err != nil {
+			return uuid.Nil, err
+		}
 		ins := participantsource.Create()
 		ins.SetProjectID(source.Project.ID)
+		ins.SetOrganizationID(organization)
 		ins.SetName(source.Name)
 		ins.SetKind(source.Kind)
 		ins.SetConfig(storm.JSON(encoded))
