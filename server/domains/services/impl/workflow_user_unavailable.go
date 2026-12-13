@@ -118,3 +118,11 @@ func (unavailableWorkflowUsers) ManagersOf(context.Context, uuid.UUID, uuid.UUID
 func (unavailableWorkflowUsers) ReportsOf(context.Context, uuid.UUID, uuid.UUID, string, int) (entities.PeopleChain, error) {
 	return entities.PeopleChain{}, apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) PeopleScope(context.Context, uuid.UUID) (entities.PeopleScope, error) {
+	return entities.PeopleScope{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) SetPeopleScope(context.Context, uuid.UUID, entities.PeopleScope, bool) (entities.PeopleScopeImpact, error) {
+	return entities.PeopleScopeImpact{}, apierr.Invalidf("%s", unavailableReason)
+}

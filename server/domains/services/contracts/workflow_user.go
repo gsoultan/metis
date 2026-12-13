@@ -90,4 +90,13 @@ type WorkflowUserService interface {
 	// SetWorkflowUserPassword gives a person in the project's directory a new
 	// password for the People login, ending the sessions they had.
 	SetWorkflowUserPassword(ctx context.Context, projectID, id uuid.UUID, password string) error
+
+	// PeopleScope returns which of the organization's people the project
+	// can give work to.
+	PeopleScope(ctx context.Context, projectID uuid.UUID) (entities.PeopleScope, error)
+
+	// SetPeopleScope works out what a new scope would change and, unless
+	// dryRun, makes it. Open tasks are not moved: a task held by somebody the
+	// change leaves out stays theirs until it is handed over.
+	SetPeopleScope(ctx context.Context, projectID uuid.UUID, scope entities.PeopleScope, dryRun bool) (entities.PeopleScopeImpact, error)
 }

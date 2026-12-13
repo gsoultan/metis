@@ -22,6 +22,9 @@ type workflowUserService struct {
 	// WithPersonFields: it then keeps no person fields, and refuses to.
 	fields    repocontracts.PersonFieldRepository
 	directory repocontracts.PeopleDirectoryRepository
+	// scopes is nil on a service built without WithPeopleScopes: every
+	// project then keeps its own people, and changing that is refused.
+	scopes repocontracts.ProjectPeopleScopeRepository
 }
 
 // WorkflowUserOption configures the participant service.
@@ -31,6 +34,12 @@ type WorkflowUserOption func(*workflowUserService)
 // people, and the directory it reads a starter's teams from.
 func WithPersonFields(fields repocontracts.PersonFieldRepository, directory repocontracts.PeopleDirectoryRepository) WorkflowUserOption {
 	return func(s *workflowUserService) { s.fields, s.directory = fields, directory }
+}
+
+// WithPeopleScopes gives the service the setting that says which of an
+// organization's people each project can give work to.
+func WithPeopleScopes(scopes repocontracts.ProjectPeopleScopeRepository) WorkflowUserOption {
+	return func(s *workflowUserService) { s.scopes = scopes }
 }
 
 // NewWorkflowUserService returns the service that manages participants.

@@ -53,6 +53,8 @@ var actionNouns = []struct{ noun, area string }{
 	{"Participant", areaPeople},
 	// The facts a project keeps about its people, which steps route work by.
 	{"PersonField", areaPeople},
+	// Which of the organization's people a project can give work to.
+	{"PeopleScope", areaPeople},
 	{"PeopleMatch", areaPeople},
 	// What a project's People lack before the switch-over, read and filled.
 	{"DirectoryGap", areaPeople},

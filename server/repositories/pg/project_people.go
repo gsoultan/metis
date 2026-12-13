@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/logic/grouptree"
 	"github.com/gsoultan/metis/server/repositories/store/projectpeoplegroup"
 	"github.com/gsoultan/metis/server/repositories/store/projectpeoplemember"
@@ -36,32 +37,70 @@ type projectPeople struct {
 	named [][16]byte
 }
 
-// resolveProjectPeople reads a project's scope.
+// resolveProjectPeople reads a project's scope and resolves it.
 //
 // A project with no scope row is treated as picked with nobody added: it
-// sees the people it holds itself and no one else in the organization. That
+// sees the people on its own list and no one else in the organization. That
 // is what every project was before people were the organization's, and what a
 // project made by a replica of the release before is, so a missing row never
 // widens what a project sees.
 func resolveProjectPeople(ctx context.Context, ex runtime.Executor, projectID uuid.UUID) (projectPeople, error) {
-	p := projectPeople{project: projectID, mode: scopePicked}
 	organization, err := organizationOf(ctx, ex, projectID)
 	if err != nil {
-		return p, err
+		return projectPeople{project: projectID, mode: scopePicked}, err
 	}
-	p.organization = organization
-	scope, found, err := projectpeoplescope.New().Where(projectpeoplescope.ProjectID.Eq(projectID)).One(ctx, ex)
+	scope, err := readScope(ctx, ex, projectID)
 	if err != nil {
-		return p, fmt.Errorf("could not read who the project can give work to: %w", err)
+		return projectPeople{project: projectID, mode: scopePicked}, err
+	}
+	return resolveScope(ctx, ex, projectID, organization, scope)
+}
+
+// readScope reads a project's stored scope: its mode, chosen groups and
+// chosen people.
+func readScope(ctx context.Context, ex runtime.Executor, projectID uuid.UUID) (entities.PeopleScope, error) {
+	scope := entities.PeopleScope{Mode: scopePicked, Groups: []uuid.UUID{}, People: []uuid.UUID{}}
+	row, found, err := projectpeoplescope.New().Where(projectpeoplescope.ProjectID.Eq(projectID)).One(ctx, ex)
+	if err != nil {
+		return scope, fmt.Errorf("could not read who the project can give work to: %w", err)
 	}
 	if found {
-		p.mode = scope.Mode
+		scope.Mode = row.Mode
 	}
+	picked, err := everyRow[projectpeoplemember.Row](ctx, ex,
+		projectpeoplemember.New().Where(projectpeoplemember.ProjectID.Eq(projectID)))
+	if err != nil {
+		return scope, fmt.Errorf("could not read the project's people: %w", err)
+	}
+	for _, m := range picked {
+		scope.People = append(scope.People, m.WorkflowUserID)
+	}
+	chosen, err := everyRow[projectpeoplegroup.Row](ctx, ex,
+		projectpeoplegroup.New().Where(projectpeoplegroup.ProjectID.Eq(projectID)))
+	if err != nil {
+		return scope, fmt.Errorf("could not read the project's groups: %w", err)
+	}
+	for _, g := range chosen {
+		scope.Groups = append(scope.Groups, g.WorkflowGroupID)
+	}
+	return scope, nil
+}
+
+// resolveScope turns a scope, stored or proposed, into who it lets in.
+func resolveScope(ctx context.Context, ex runtime.Executor, projectID uuid.UUID, organization [16]byte, scope entities.PeopleScope) (projectPeople, error) {
+	p := projectPeople{project: projectID, organization: organization, mode: scope.Mode}
 	switch p.mode {
 	case scopeEveryone:
 		return p, nil
 	case scopePicked, scopeGroups:
-		err := p.readNamed(ctx, ex)
+		for _, id := range scope.People {
+			p.named = append(p.named, id)
+		}
+		if p.mode != scopeGroups {
+			return p, nil
+		}
+		inGroups, err := p.groupPeople(ctx, ex, scope.Groups)
+		p.named = append(p.named, inGroups...)
 		return p, err
 	default:
 		// A mode this release does not know is not guessed at: it lets in
@@ -70,38 +109,15 @@ func resolveProjectPeople(ctx context.Context, ex runtime.Executor, projectID uu
 	}
 }
 
-// readNamed fills named from the picked list and, in groups mode, the groups.
-func (p *projectPeople) readNamed(ctx context.Context, ex runtime.Executor) error {
-	picked, err := everyRow[projectpeoplemember.Row](ctx, ex,
-		projectpeoplemember.New().Where(projectpeoplemember.ProjectID.Eq(p.project)))
-	if err != nil {
-		return fmt.Errorf("could not read the project's people: %w", err)
-	}
-	for _, m := range picked {
-		p.named = append(p.named, m.WorkflowUserID)
-	}
-	if p.mode != scopeGroups {
-		return nil
-	}
-	inGroups, err := p.groupPeople(ctx, ex)
-	if err != nil {
-		return err
-	}
-	p.named = append(p.named, inGroups...)
-	return nil
-}
-
-// groupPeople returns the people in the project's chosen groups and in the
-// groups inside them, as deep as a group tree may go.
-func (p *projectPeople) groupPeople(ctx context.Context, ex runtime.Executor) ([][16]byte, error) {
-	chosen, err := everyRow[projectpeoplegroup.Row](ctx, ex,
-		projectpeoplegroup.New().Where(projectpeoplegroup.ProjectID.Eq(p.project)))
-	if err != nil || len(chosen) == 0 {
-		return nil, wrapIf(err, "could not read the project's groups")
+// groupPeople returns the people in the chosen groups and in the groups
+// inside them, as deep as a group tree may go.
+func (p *projectPeople) groupPeople(ctx context.Context, ex runtime.Executor, chosen []uuid.UUID) ([][16]byte, error) {
+	if len(chosen) == 0 {
+		return nil, nil
 	}
 	roots := make([][16]byte, 0, len(chosen))
 	for _, g := range chosen {
-		roots = append(roots, g.WorkflowGroupID)
+		roots = append(roots, g)
 	}
 	groups, err := workflowgroup.Descend(ctx, ex, roots, grouptree.MaxDepth)
 	if err != nil {

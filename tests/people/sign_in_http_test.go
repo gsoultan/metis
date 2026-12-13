@@ -55,7 +55,8 @@ func newWorld(t *testing.T) world {
 	}
 	svc := services.NewServiceFacade(repo, observersimpl.NewEventDispatcher(), sse, "people-sign-in-test-secret",
 		impl.NewWorkflowUserService(pg.NewWorkflowUserRepository(conn),
-			impl.WithPersonFields(pg.NewPersonFieldRepository(conn), pg.NewPeopleDirectoryRepository(conn))), nil, nil,
+			impl.WithPersonFields(pg.NewPersonFieldRepository(conn), pg.NewPeopleDirectoryRepository(conn)),
+			impl.WithPeopleScopes(pg.NewProjectPeopleScopeRepository(conn))), nil, nil,
 		services.WithPeopleSignIn(impl.NewPeopleSignInService(pg.NewPersonSignInRepository(conn), keys,
 			impl.WithPersonAPIKeys(pg.NewPersonAPIKeyRepository(conn)))),
 		services.WithPersonDevices(pg.NewPersonDeviceRepository(conn)))
