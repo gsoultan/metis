@@ -88,15 +88,22 @@ type WorkflowUserRepository interface {
 	// teams were created. A participant outside the project is not found.
 	SetGroups(ctx context.Context, projectID, participantID uuid.UUID, names []string) (created int, err error)
 
-	// Delete removes somebody from a project's directory.
+	// RemoveFromProject takes somebody out of a project's directory.
 	//
-	// The row is marked, not destroyed, and it keeps its key: an import naming
-	// them again reinstates the same person rather than creating a second one,
-	// so the tasks they completed and the groups they were in are still theirs.
+	// People are the organization's, so this takes them off the project's
+	// list and marks the row deleted only when no other project still reaches
+	// them. A marked row keeps its key: an import naming them again
+	// reinstates the same person rather than creating a second one, so the
+	// tasks they completed and the groups they were in are still theirs.
+	//
+	// A person the project does not reach is not found. A person it reaches
+	// through its groups or through everyone, and whom another project also
+	// reaches, is refused as invalid: only changing the project's people scope
+	// takes them out.
 	//
 	// Their open tasks are untouched, because a task names its assignee rather
 	// than referencing them — see TestATaskNamesItsAssigneeWithoutReferencingThem.
 	// That is deliberate: work in somebody's inbox does not evaporate because
 	// they left, it stays for whoever picks it up.
-	Delete(ctx context.Context, id uuid.UUID) error
+	RemoveFromProject(ctx context.Context, projectID, id uuid.UUID) error
 }

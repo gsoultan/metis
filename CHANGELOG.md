@@ -10,6 +10,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **Removing a person from one project no longer deletes them from every
+  project.** People belong to the organization, and a project can reach
+  somebody it did not make, by picking them, through a group or by giving work
+  to everyone. Removing that person deleted their row, so an admin of one
+  project could take them away from all the others. Removing now takes them
+  off that project's list and deletes them only when no other project still
+  reaches them. A project that reaches somebody through its groups or through
+  everyone, while another project also reaches them, is told to change its
+  people scope instead.
+
 - **Built with Go 1.27.5 and golang.org/x/net v0.64.0.** CI, the container
   image and go.mod move from Go 1.27.4 and x/net v0.63.0, which fixes
   GO-2026-7049 (an HTTP/2 connection through an HTTPS proxy pooled under the
