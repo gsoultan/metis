@@ -409,3 +409,22 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 	}
 	return contracts.NewPage(out, total, p), nil
 }
+
+func (r *organizationGroupRepository) EveryPerson(ctx context.Context, organizationID uuid.UUID) ([]entities.WorkflowUser, error) {
+	if err := r.scope.requireOwnOrganization(ctx, organizationID); err != nil {
+		return nil, err
+	}
+	ex, err := r.conn.Executor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := everyRow[workflowuser.Row](ctx, ex, workflowuser.New().Where(workflowuser.OrganizationID.Eq(organizationID)))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the organization's people: %w", err)
+	}
+	out := make([]entities.WorkflowUser, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, participantFrom(row))
+	}
+	return out, nil
+}

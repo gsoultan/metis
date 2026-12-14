@@ -66,3 +66,24 @@ type OrganizationPerson struct {
 	Groups    []uuid.UUID `json:"groups"`
 	MainGroup *uuid.UUID  `json:"main_group,omitzero"`
 }
+
+// DuplicatePeople is a set of an organization's person records that are
+// probably one person, made once in each of several projects.
+type DuplicatePeople struct {
+	// Reason is the strongest thing they share: "external_id", "username"
+	// or "email".
+	Reason string `json:"reason"`
+	// Conflicts names what the records disagree on, which merging them has
+	// to settle: "username", "email", "external_id", "display_name" or
+	// "field:<key>".
+	Conflicts []string          `json:"conflicts"`
+	People    []DuplicatePerson `json:"people"`
+}
+
+// DuplicatePerson is one record of a DuplicatePeople set.
+type DuplicatePerson struct {
+	PersonRef
+	Email      string    `json:"email,omitzero"`
+	ExternalID string    `json:"external_id,omitzero"`
+	ProjectID  uuid.UUID `json:"project_id"`
+}

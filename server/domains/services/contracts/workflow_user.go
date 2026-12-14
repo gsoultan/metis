@@ -122,4 +122,8 @@ type WorkflowUserService interface {
 	// PageOrganizationPeople returns one page of an organization's people,
 	// with the groups each is in.
 	PageOrganizationPeople(ctx context.Context, organizationID uuid.UUID, search string, page repocontracts.Pagination) (repocontracts.Page[entities.OrganizationPerson], error)
+
+	// FindDuplicatePeople lists the sets of an organization's person records
+	// that are probably one person. It changes nothing.
+	FindDuplicatePeople(ctx context.Context, organizationID uuid.UUID) ([]entities.DuplicatePeople, error)
 }
