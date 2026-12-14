@@ -209,25 +209,39 @@ func (p Postgres) query(ctx context.Context, fn func(*caduceus.Conn) error) erro
 	return errors.Join(fn(conn), conn.Close(ctx))
 }
 
+// ErrNoPgDump is a host without pg_dump to take the pre-upgrade backup with.
+var ErrNoPgDump = errors.New("pg_dump is not installed; install the PostgreSQL client tools so the upgrade can take a backup first")
+
+// PgDumpError is pg_dump exiting with an error, with what it printed, so the
+// Upgrades page can say why in pg_dump's own words.
+type PgDumpError struct {
+	Err    error
+	Output string
+}
+
+func (e *PgDumpError) Error() string { return fmt.Sprintf("pg_dump: %v: %s", e.Err, e.Output) }
+
+func (e *PgDumpError) Unwrap() error { return e.Err }
+
 // Backup runs pg_dump in its custom format, which pg_restore reads. The
 // connection goes to pg_dump in its environment, never on its command line,
 // where every user on the host could read the password.
 func (p Postgres) Backup(ctx context.Context, path string) (int64, error) {
 	if _, err := exec.LookPath("pg_dump"); err != nil {
-		return 0, errors.New("pg_dump is not installed; install the PostgreSQL client tools so the upgrade can take a backup first")
+		return 0, ErrNoPgDump
 	}
 	env, err := libpqEnvironment(p.DSN)
 	if err != nil {
 		return 0, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("create the backup folder: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, "pg_dump", "--format=custom", "--file="+path) // #nosec G204 -- the path is built by the plan
 	cmd.Env = append(os.Environ(), env...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		removing(path)
-		return 0, fmt.Errorf("pg_dump: %w: %s", err, strings.TrimSpace(string(out)))
+		return 0, &PgDumpError{Err: err, Output: strings.TrimSpace(string(out))}
 	}
 	info, err := os.Stat(path)
 	if err != nil {

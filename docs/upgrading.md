@@ -57,6 +57,8 @@ leaves the host exactly as it was:
    backup in custom format into `/var/lib/metis/backups`. No backup, no
    upgrade: install the PostgreSQL client tools (`postgresql-client`) on the
    host first. `pg_dump` must be at least the server's major version.
+   When the backup fails, the outcome says why: `pg_dump` missing, older
+   than the server (with both versions), or `pg_dump`'s own error.
 7. Stops the service, installs the package with the host's package manager,
    starts it and waits up to five minutes for `/healthz` to report the new
    release and `/readyz` to answer.

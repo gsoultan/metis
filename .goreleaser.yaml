@@ -119,6 +119,18 @@ nfpms:
     bindir: /usr/bin
     # A static binary: no shared libraries to depend on. The engine needs a
     # PostgreSQL, but not necessarily on this host, so it is not a dependency.
+    # The upgrade from the Upgrades page backs the database up with pg_dump
+    # first, and refuses without it, so the client tools are recommended:
+    # apt and dnf install them by default. pg_dump must be at least the
+    # server's major version; a server newer than the distribution's client
+    # needs the client from PostgreSQL's own repository.
+    overrides:
+      deb:
+        recommends:
+          - postgresql-client
+      rpm:
+        recommends:
+          - postgresql
     contents:
       - src: deploy/linux/metis.service
         dst: /usr/lib/systemd/system/metis.service
