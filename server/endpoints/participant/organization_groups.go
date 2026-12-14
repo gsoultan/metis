@@ -209,3 +209,30 @@ func MakeListOrganizationPeopleEndpoint(s services.ServiceFacade) endpoint.Endpo
 		}, nil
 	}
 }
+
+type FindDuplicatePeopleResponse struct {
+	Duplicates []entities.DuplicatePeople `json:"duplicates"`
+	Err        error                      `json:"err,omitzero"`
+}
+
+func (r FindDuplicatePeopleResponse) Failed() error { return r.Err }
+
+// MakeFindDuplicatePeopleEndpoint lists the sets of an organization's person
+// records that are probably one person.
+func MakeFindDuplicatePeopleEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(OrganizationGroupRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected an OrganizationGroupRequest, got %T", request)
+		}
+		organizationID, _, _, err := req.ids(false, false)
+		if err != nil {
+			return FindDuplicatePeopleResponse{Duplicates: []entities.DuplicatePeople{}, Err: err}, nil
+		}
+		duplicates, err := s.FindDuplicatePeople(ctx, organizationID)
+		if duplicates == nil {
+			duplicates = []entities.DuplicatePeople{}
+		}
+		return FindDuplicatePeopleResponse{Duplicates: duplicates, Err: err}, nil
+	}
+}

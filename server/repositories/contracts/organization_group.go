@@ -27,4 +27,7 @@ type OrganizationGroupRepository interface {
 	// People returns one page of the organization's people by username,
 	// those whose username, name or email contains search when it is set.
 	People(ctx context.Context, organizationID uuid.UUID, search string, p Pagination) (Page[entities.OrganizationPerson], error)
+	// EveryPerson returns every live person of the organization with their
+	// field values: what finding duplicates compares.
+	EveryPerson(ctx context.Context, organizationID uuid.UUID) ([]entities.WorkflowUser, error)
 }

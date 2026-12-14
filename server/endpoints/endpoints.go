@@ -329,6 +329,10 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.SetOrganizationGroupMember = designer("SetOrganizationGroupMember")(participantEndpoints.SetOrganizationGroupMember)
 	participantEndpoints.RemoveOrganizationGroupMember = designer("RemoveOrganizationGroupMember")(participantEndpoints.RemoveOrganizationGroupMember)
 	participantEndpoints.ListOrganizationPeople = protected("ListOrganizationPeople")(participantEndpoints.ListOrganizationPeople)
+	// Finding duplicates compares every project's records, emails and field
+	// values included, and is the first step of merging them, so it takes the
+	// role that manages People.
+	participantEndpoints.FindDuplicatePeople = designer("FindOrganizationPeopleDuplicates")(participantEndpoints.FindDuplicatePeople)
 	participantEndpoints.ParticipantManagers = protected("ListParticipantManagers")(participantEndpoints.ParticipantManagers)
 	participantEndpoints.ParticipantReports = protected("ListParticipantReports")(participantEndpoints.ParticipantReports)
 	// Removing somebody takes the same role importing does — they are the same

@@ -3,6 +3,7 @@ package people_test
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -204,5 +205,36 @@ func TestAnOrganizationsPeopleAreListedWithTheirGroups(t *testing.T) {
 	elsewhere := uuid.Must(uuid.NewV7())
 	if code, raw := w.do(t, http.MethodGet, "/api/v1/organizations/"+elsewhere.String()+"/people", w.userToken, nil); code == http.StatusOK {
 		t.Fatalf("listed another organization's people: %d %s", code, raw)
+	}
+}
+
+// TestDuplicatePeopleAcrossProjectsAreFound: a person made once in each of
+// two projects is listed as one likely person, with what the records
+// disagree on, and listing them changes nothing.
+func TestDuplicatePeopleAcrossProjectsAreFound(t *testing.T) {
+	w := newWorld(t)
+	ada := w.personID(t, "ada")
+	hiring := w.newProject(t, w.org, "Hiring")
+	again := w.personIn(t, hiring, "Ada")
+	w.personIn(t, hiring, "nobody-else")
+
+	code, raw := w.do(t, http.MethodGet, "/api/v1/organizations/"+w.org.String()+"/people/duplicates", w.userToken, nil)
+	var out struct {
+		Duplicates []entities.DuplicatePeople `json:"duplicates"`
+	}
+	if code != http.StatusOK || json.Unmarshal([]byte(raw), &out) != nil {
+		t.Fatalf("find duplicates: %d %s", code, raw)
+	}
+	if len(out.Duplicates) != 1 {
+		t.Fatalf("duplicates = %s, want one set", raw)
+	}
+	set := out.Duplicates[0]
+	ids := []uuid.UUID{set.People[0].ID, set.People[1].ID}
+	if set.Reason != "username" || len(set.People) != 2 || !slices.Contains(ids, ada) || !slices.Contains(ids, again) ||
+		!slices.Contains(set.Conflicts, "username") {
+		t.Fatalf("set = %+v, want ada and Ada by username, disagreeing on the username", set)
+	}
+	if got := w.usernamesIn(t, hiring); !slices.Contains(got, "Ada") {
+		t.Fatalf("finding duplicates changed the project: %v", got)
 	}
 }

@@ -54,6 +54,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Find the people an organization has twice.** `GET
+  /api/v1/organizations/{id}/people/duplicates` lists the sets of person
+  records that are probably one person, made once in each of several
+  projects: those sharing an external id, a username (ignoring case) or an
+  email (ignoring case), joined transitively. Each set says the strongest
+  reason and what the records disagree on (`username`, `email`,
+  `external_id`, `display_name` or `field:<key>`). It changes nothing; it is
+  the first step of merging them, and takes the role that manages People.
+
 - **An organization's People in one list.** `GET
   /api/v1/organizations/{id}/people?q=&page=&page_size=` lists everybody in
   the organization, whichever project made them, by username, with the
