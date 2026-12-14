@@ -428,3 +428,35 @@ func (r *organizationGroupRepository) EveryPerson(ctx context.Context, organizat
 	}
 	return out, nil
 }
+
+// DeletePerson removes a person from the organization: from every project
+// and every group at once, which is why only the organization can do it.
+//
+// The row is marked, not destroyed, and keeps its key, so an import naming
+// them again reinstates the same person with their history. Their open tasks
+// stay where they are, as they do whenever somebody leaves.
+func (r *organizationGroupRepository) DeletePerson(ctx context.Context, organizationID, personID uuid.UUID) error {
+	if err := r.scope.requireOwnOrganization(ctx, organizationID); err != nil {
+		return err
+	}
+	ex, err := r.conn.Executor(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := workflowuser.New().Where(workflowuser.ID.Eq(personID), workflowuser.OrganizationID.Eq(organizationID)).Count(ctx, ex)
+	if err != nil {
+		return fmt.Errorf("could not read the person: %w", err)
+	}
+	if n == 0 {
+		// Another organization's person is not found, as a person who was
+		// never there is.
+		return fmt.Errorf("%w: no such person in this organization", apierr.ErrNotFound)
+	}
+	if err := workflowuser.Delete(ctx, ex, personID); err != nil {
+		if errors.Is(err, runtime.ErrNoRow) {
+			return fmt.Errorf("%w: no such person in this organization", apierr.ErrNotFound)
+		}
+		return fmt.Errorf("could not delete the person: %w", err)
+	}
+	return nil
+}
