@@ -25,6 +25,9 @@ type workflowUserService struct {
 	// scopes is nil on a service built without WithPeopleScopes: every
 	// project then keeps its own people, and changing that is refused.
 	scopes repocontracts.ProjectPeopleScopeRepository
+	// groups is nil on a service built without WithOrganizationGroups: an
+	// organization's groups are then not managed here.
+	groups repocontracts.OrganizationGroupRepository
 }
 
 // WorkflowUserOption configures the participant service.
@@ -40,6 +43,12 @@ func WithPersonFields(fields repocontracts.PersonFieldRepository, directory repo
 // organization's people each project can give work to.
 func WithPeopleScopes(scopes repocontracts.ProjectPeopleScopeRepository) WorkflowUserOption {
 	return func(s *workflowUserService) { s.scopes = scopes }
+}
+
+// WithOrganizationGroups gives the service how an organization's groups
+// nest and who leads them.
+func WithOrganizationGroups(groups repocontracts.OrganizationGroupRepository) WorkflowUserOption {
+	return func(s *workflowUserService) { s.groups = groups }
 }
 
 // NewWorkflowUserService returns the service that manages participants.

@@ -319,6 +319,15 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// who the change would leave out, so it takes that role too.
 	participantEndpoints.GetPeopleScope = protected("GetPeopleScope")(participantEndpoints.GetPeopleScope)
 	participantEndpoints.SetPeopleScope = designer("SetPeopleScope")(participantEndpoints.SetPeopleScope)
+	// An organization's groups and who leads them are read by whoever reads
+	// People. Moving a group or making somebody its head decides who rules
+	// such as "the head of the starter's department" reach, as putting
+	// somebody in a team does, so it takes the same role.
+	participantEndpoints.ListOrganizationGroups = protected("ListOrganizationGroups")(participantEndpoints.ListOrganizationGroups)
+	participantEndpoints.OrganizationGroupMembers = protected("ListOrganizationGroupMembers")(participantEndpoints.OrganizationGroupMembers)
+	participantEndpoints.ChangeOrganizationGroup = designer("ChangeOrganizationGroup")(participantEndpoints.ChangeOrganizationGroup)
+	participantEndpoints.SetOrganizationGroupMember = designer("SetOrganizationGroupMember")(participantEndpoints.SetOrganizationGroupMember)
+	participantEndpoints.RemoveOrganizationGroupMember = designer("RemoveOrganizationGroupMember")(participantEndpoints.RemoveOrganizationGroupMember)
 	participantEndpoints.ParticipantManagers = protected("ListParticipantManagers")(participantEndpoints.ParticipantManagers)
 	participantEndpoints.ParticipantReports = protected("ListParticipantReports")(participantEndpoints.ParticipantReports)
 	// Removing somebody takes the same role importing does — they are the same

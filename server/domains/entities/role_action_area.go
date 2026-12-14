@@ -55,6 +55,8 @@ var actionNouns = []struct{ noun, area string }{
 	{"PersonField", areaPeople},
 	// Which of the organization's people a project can give work to.
 	{"PeopleScope", areaPeople},
+	// An organization's groups as People shows them, not the groups of accounts.
+	{"OrganizationGroup", areaPeople},
 	{"PeopleMatch", areaPeople},
 	// What a project's People lack before the switch-over, read and filled.
 	{"DirectoryGap", areaPeople},

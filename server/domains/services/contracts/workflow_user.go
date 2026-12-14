@@ -99,4 +99,22 @@ type WorkflowUserService interface {
 	// dryRun, makes it. Open tasks are not moved: a task held by somebody the
 	// change leaves out stays theirs until it is handed over.
 	SetPeopleScope(ctx context.Context, projectID uuid.UUID, scope entities.PeopleScope, dryRun bool) (entities.PeopleScopeImpact, error)
+
+	// ListOrganizationGroups lists an organization's groups with where each
+	// sits, its kind and its heads.
+	ListOrganizationGroups(ctx context.Context, organizationID uuid.UUID) ([]entities.OrganizationGroup, error)
+
+	// OrganizationGroupMembers lists the people in one group, by username.
+	OrganizationGroupMembers(ctx context.Context, organizationID, groupID uuid.UUID) ([]entities.GroupMember, error)
+
+	// ChangeOrganizationGroup sets a group's kind or moves it inside another
+	// group, or to the top.
+	ChangeOrganizationGroup(ctx context.Context, organizationID, groupID uuid.UUID, change entities.GroupChange) (entities.OrganizationGroup, error)
+
+	// SetOrganizationGroupMember puts a person in a group as a member or a
+	// head, and with main makes it their main group.
+	SetOrganizationGroupMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, role string, main bool) error
+
+	// RemoveOrganizationGroupMember takes a person out of a group.
+	RemoveOrganizationGroupMember(ctx context.Context, organizationID, groupID, personID uuid.UUID) error
 }

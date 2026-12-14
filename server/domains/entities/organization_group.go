@@ -1,0 +1,50 @@
+package entities
+
+import "github.com/google/uuid"
+
+// The parts a person can have in a group.
+const (
+	// GroupRoleMember is somebody in the group.
+	GroupRoleMember = "member"
+	// GroupRoleHead leads it: who "the head of the starter's department"
+	// finds. A group can have more than one.
+	GroupRoleHead = "head"
+)
+
+// MaxGroupKindLength bounds a group's kind, the width of its column.
+const MaxGroupKindLength = 40
+
+// OrganizationGroup is one of an organization's groups as the organization's
+// People pages show it: where it sits, what kind it is and who leads it.
+type OrganizationGroup struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	// Kind is a label such as Division, Department or Team. Empty for none.
+	Kind string `json:"kind,omitzero"`
+	// ParentID is the group this one sits in; nil at the top.
+	ParentID *uuid.UUID `json:"parent_id,omitzero"`
+	// ProjectID is the project the group was made in.
+	ProjectID uuid.UUID `json:"project_id"`
+	// Members counts the people in the group itself, not in groups inside it.
+	Members int         `json:"members"`
+	Heads   []PersonRef `json:"heads"`
+}
+
+// GroupChange is a change to where a group sits or what kind it is. A nil
+// field is left as it is.
+type GroupChange struct {
+	// Kind sets the kind; an empty string clears it.
+	Kind *string `json:"kind,omitzero"`
+	// Parent moves the group: into the group named, or with ToTop to the top.
+	Parent *uuid.UUID `json:"parent_id,omitzero"`
+	ToTop  bool       `json:"to_top,omitzero"`
+}
+
+// GroupMember is a person's part in one group.
+type GroupMember struct {
+	Person PersonRef `json:"person"`
+	Role   string    `json:"role"`
+	// Main says this is the person's main group: the one "the starter's
+	// department" means. A person has at most one in an organization.
+	Main bool `json:"main"`
+}
