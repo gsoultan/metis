@@ -54,6 +54,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **An organization's People in one list.** `GET
+  /api/v1/organizations/{id}/people?q=&page=&page_size=` lists everybody in
+  the organization, whichever project made them, by username, with the
+  groups each is in and their main group. `q` finds a person by username,
+  name or email. Person field values are a project's and are not listed.
+
 - **An organization's groups nest and have heads.**
   `GET /api/v1/organizations/{id}/people-groups` lists the organization's
   People groups with where each sits, its kind and its heads.

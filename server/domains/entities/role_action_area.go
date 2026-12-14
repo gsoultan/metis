@@ -57,6 +57,8 @@ var actionNouns = []struct{ noun, area string }{
 	{"PeopleScope", areaPeople},
 	// An organization's groups as People shows them, not the groups of accounts.
 	{"OrganizationGroup", areaPeople},
+	// An organization's People, not its accounts.
+	{"OrganizationPeople", areaPeople},
 	{"PeopleMatch", areaPeople},
 	// What a project's People lack before the switch-over, read and filled.
 	{"DirectoryGap", areaPeople},

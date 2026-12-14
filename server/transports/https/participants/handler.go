@@ -121,6 +121,17 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("GET /api/v1/organizations/{id}/people", httptransport.NewServer(
+		eps.ListOrganizationPeople,
+		func(_ context.Context, r *http.Request) (any, error) {
+			page, pageSize := common.PageParams(r)
+			return participant.ListOrganizationPeopleRequest{
+				OrganizationGroupRequest: orgGroup(r), Search: r.URL.Query().Get("q"), Page: page, PageSize: pageSize,
+			}, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("GET /api/v1/organizations/{id}/people-groups/{group}/members", httptransport.NewServer(
 		eps.OrganizationGroupMembers,
 		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },
