@@ -126,4 +126,9 @@ type WorkflowUserService interface {
 	// FindDuplicatePeople lists the sets of an organization's person records
 	// that are probably one person. It changes nothing.
 	FindDuplicatePeople(ctx context.Context, organizationID uuid.UUID) ([]entities.DuplicatePeople, error)
+
+	// DeleteOrganizationPerson removes a person from the organization, and so
+	// from every project and group. Removing somebody from one project only
+	// takes them off that project; this is the one way to delete them.
+	DeleteOrganizationPerson(ctx context.Context, organizationID, personID uuid.UUID) error
 }

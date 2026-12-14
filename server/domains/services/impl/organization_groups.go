@@ -154,3 +154,23 @@ func (s *workflowUserService) PageOrganizationPeople(ctx context.Context, organi
 	}
 	return s.groups.People(ctx, organizationID, strings.TrimSpace(search), page)
 }
+
+// DeleteOrganizationPerson removes a person from the organization. It is
+// logged with who did it, because it takes them out of every project at once.
+func (s *workflowUserService) DeleteOrganizationPerson(ctx context.Context, organizationID, personID uuid.UUID) error {
+	if s.groups == nil {
+		return errNoOrganizationGroups
+	}
+	if organizationID == uuid.Nil || personID == uuid.Nil {
+		return apierr.Invalidf("an organization and a person are required")
+	}
+	if err := s.groups.DeletePerson(ctx, organizationID, personID); err != nil {
+		return err
+	}
+	log.Info().
+		Str("organization_id", organizationID.String()).
+		Str("participant_id", personID.String()).
+		Str("changed_by", callerName(ctx)).
+		Msg("A person was deleted from the organization")
+	return nil
+}

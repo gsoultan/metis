@@ -154,3 +154,7 @@ func (unavailableWorkflowUsers) PageOrganizationPeople(context.Context, uuid.UUI
 func (unavailableWorkflowUsers) FindDuplicatePeople(context.Context, uuid.UUID) ([]entities.DuplicatePeople, error) {
 	return nil, apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) DeleteOrganizationPerson(context.Context, uuid.UUID, uuid.UUID) error {
+	return apierr.Invalidf("%s", unavailableReason)
+}

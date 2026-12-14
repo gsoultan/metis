@@ -138,6 +138,12 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("DELETE /api/v1/organizations/{id}/people/{person}", httptransport.NewServer(
+		eps.DeleteOrganizationPerson,
+		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("GET /api/v1/organizations/{id}/people-groups/{group}/members", httptransport.NewServer(
 		eps.OrganizationGroupMembers,
 		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },

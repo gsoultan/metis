@@ -10,14 +10,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
-- **Removing a person from one project no longer deletes them from every
-  project.** People belong to the organization, and a project can reach
-  somebody it did not make, by picking them, through a group or by giving work
-  to everyone. Removing that person deleted their row, so an admin of one
-  project could take them away from all the others. Removing now takes them
-  off that project's list and deletes them only when no other project still
-  reaches them. A project that reaches somebody through its groups or through
-  everyone, while another project also reaches them, is told to change its
+- **Removing a person from a project no longer deletes them.** People belong
+  to the organization, and a project can reach somebody it did not make, by
+  picking them, through a group or by giving work to everyone. Removing a
+  person deleted their row, so an admin of one project could take them away
+  from every other. Removing now takes them off that project only, and they
+  stay in the organization's People. Deleting a person is the organization's
+  call: `DELETE /api/v1/organizations/{id}/people/{person}`. A project that
+  reaches somebody through its groups or through everyone is told to change its
   people scope instead.
 
 - **Built with Go 1.27.5 and golang.org/x/net v0.64.0.** CI, the container

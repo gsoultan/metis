@@ -30,4 +30,7 @@ type OrganizationGroupRepository interface {
 	// EveryPerson returns every live person of the organization with their
 	// field values: what finding duplicates compares.
 	EveryPerson(ctx context.Context, organizationID uuid.UUID) ([]entities.WorkflowUser, error)
+	// DeletePerson removes a person from the organization, and so from
+	// every project and group. Another organization's person is not found.
+	DeletePerson(ctx context.Context, organizationID, personID uuid.UUID) error
 }

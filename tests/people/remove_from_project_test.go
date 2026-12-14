@@ -26,11 +26,11 @@ func (w world) remove(t *testing.T, project, person uuid.UUID) error {
 	return w.svc.RemoveWorkflowUser(entities.WithSystemContext(t.Context()), project, person)
 }
 
-// TestRemovingAPersonFromOneProjectLeavesThemToTheOthers: people are the
-// organization's, so an admin of one project who removes somebody takes them
-// out of that project only. The person is deleted when the last project that
-// reaches them lets go, and not before.
-func TestRemovingAPersonFromOneProjectLeavesThemToTheOthers(t *testing.T) {
+// TestRemovingAPersonFromAProjectNeverDeletesThem: people are the
+// organization's. Removing somebody from a project takes them off that
+// project only; they stay in the organization's People. Deleting them is the
+// organization's call.
+func TestRemovingAPersonFromAProjectNeverDeletesThem(t *testing.T) {
 	w := newWorld(t)
 	sales := w.newProject(t, w.org, "Sales")
 	ada := w.personIn(t, w.project, "ada")
@@ -45,44 +45,65 @@ func TestRemovingAPersonFromOneProjectLeavesThemToTheOthers(t *testing.T) {
 	if !slices.Contains(w.usernamesIn(t, w.project), "ada") {
 		t.Fatal("removing ada from a project that picked her took her out of her own project")
 	}
-	if w.removed(t, ada) {
-		t.Fatal("removing ada from one project deleted her for every project")
-	}
 
-	// Her own project letting go while another still has her keeps her too.
-	w.exec(t, "INSERT INTO project_people_members (project_id, workflow_user_id) VALUES ($1, $2)", sales, ada)
+	// Her own project letting go leaves her in no project, and still in the
+	// organization.
 	if err := w.remove(t, w.project, ada); err != nil {
 		t.Fatalf("remove from her own project: %v", err)
 	}
 	if slices.Contains(w.usernamesIn(t, w.project), "ada") {
 		t.Fatal("ada is still in her own project after it removed her")
 	}
-	if !slices.Contains(w.usernamesIn(t, sales), "ada") || w.removed(t, ada) {
-		t.Fatal("her own project removing ada took her from a project that still picks her")
+	if w.removed(t, ada) {
+		t.Fatal("removing ada from the last project deleted her; only the organization may")
 	}
 
-	// The last project to let go deletes her.
-	if err := w.remove(t, sales, ada); err != nil {
-		t.Fatalf("remove from the last project: %v", err)
-	}
-	if !w.removed(t, ada) {
-		t.Fatal("ada is not deleted although no project reaches her any more")
-	}
-
-	// And a project that does not reach somebody cannot remove them.
-	bo := w.personIn(t, w.project, "bo")
-	if err := w.remove(t, sales, bo); !errors.Is(err, apierr.ErrNotFound) {
+	// Removing her again is not found: the project no longer reaches her.
+	if err := w.remove(t, w.project, ada); !errors.Is(err, apierr.ErrNotFound) {
 		t.Fatalf("removing somebody the project does not reach: got %v, want not found", err)
 	}
-	if w.removed(t, bo) {
-		t.Fatal("a project that does not reach bo removed him")
+
+	// A project can pick her again; she is the same person.
+	w.exec(t, "INSERT INTO project_people_members (project_id, workflow_user_id) VALUES ($1, $2)", sales, ada)
+	if !slices.Contains(w.usernamesIn(t, sales), "ada") {
+		t.Fatal("picking ada again did not bring her back")
+	}
+}
+
+// TestOnlyTheOrganizationDeletesAPerson: deleting takes the person out of
+// every project at once, and another organization cannot delete them.
+func TestOnlyTheOrganizationDeletesAPerson(t *testing.T) {
+	w := newWorld(t)
+	sales := w.newProject(t, w.org, "Sales")
+	ada := w.personIn(t, w.project, "ada")
+	w.exec(t, "INSERT INTO project_people_members (project_id, workflow_user_id) VALUES ($1, $2)", sales, ada)
+	system := entities.WithSystemContext(t.Context())
+
+	if err := w.svc.DeleteOrganizationPerson(system, uuid.Must(uuid.NewV7()), ada); err == nil {
+		t.Fatal("an organization that is not hers deleted ada")
+	}
+	if w.removed(t, ada) {
+		t.Fatal("the refused delete took ada out anyway")
+	}
+
+	if err := w.svc.DeleteOrganizationPerson(system, w.org, ada); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if !w.removed(t, ada) {
+		t.Fatal("ada is not deleted")
+	}
+	if slices.Contains(w.usernamesIn(t, w.project), "ada") || slices.Contains(w.usernamesIn(t, sales), "ada") {
+		t.Fatal("a deleted person is still in a project")
+	}
+	if err := w.svc.DeleteOrganizationPerson(system, w.org, ada); !errors.Is(err, apierr.ErrNotFound) {
+		t.Fatalf("deleting twice: got %v, want not found", err)
 	}
 }
 
 // TestAProjectThatReachesEveryoneCannotRemoveOnePerson: a project that gives
 // work to the whole organization reaches a person through its scope, not its
-// list. Removing them there would delete them for every project, so it is
-// refused with the way to do it instead.
+// list, so removing them there would change nothing. It is refused with the
+// way to do it instead.
 func TestAProjectThatReachesEveryoneCannotRemoveOnePerson(t *testing.T) {
 	w := newWorld(t)
 	sales := w.newProject(t, w.org, "Sales")
@@ -102,6 +123,6 @@ func TestAProjectThatReachesEveryoneCannotRemoveOnePerson(t *testing.T) {
 		t.Fatalf("remove from her own project: %v", err)
 	}
 	if w.removed(t, ada) || !slices.Contains(w.usernamesIn(t, sales), "ada") {
-		t.Fatal("ada was deleted although a project that gives work to everyone still reaches her")
+		t.Fatal("her own project letting go took ada from a project that gives work to everyone")
 	}
 }

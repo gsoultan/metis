@@ -236,3 +236,19 @@ func MakeFindDuplicatePeopleEndpoint(s services.ServiceFacade) endpoint.Endpoint
 		return FindDuplicatePeopleResponse{Duplicates: duplicates, Err: err}, nil
 	}
 }
+
+// MakeDeleteOrganizationPersonEndpoint removes a person from the
+// organization.
+func MakeDeleteOrganizationPersonEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(OrganizationGroupRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected an OrganizationGroupRequest, got %T", request)
+		}
+		organizationID, _, personID, err := req.ids(false, true)
+		if err != nil {
+			return OrganizationGroupMemberResponse{Err: err}, nil
+		}
+		return OrganizationGroupMemberResponse{Err: s.DeleteOrganizationPerson(ctx, organizationID, personID)}, nil
+	}
+}
