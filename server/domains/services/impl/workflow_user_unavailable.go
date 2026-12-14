@@ -158,3 +158,11 @@ func (unavailableWorkflowUsers) FindDuplicatePeople(context.Context, uuid.UUID) 
 func (unavailableWorkflowUsers) DeleteOrganizationPerson(context.Context, uuid.UUID, uuid.UUID) error {
 	return apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) CreateOrganizationGroup(context.Context, uuid.UUID, entities.NewGroup) (entities.OrganizationGroup, error) {
+	return entities.OrganizationGroup{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) DeleteOrganizationGroup(context.Context, uuid.UUID, uuid.UUID) error {
+	return apierr.Invalidf("%s", unavailableReason)
+}

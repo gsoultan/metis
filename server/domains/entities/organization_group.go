@@ -23,11 +23,26 @@ type OrganizationGroup struct {
 	Kind string `json:"kind,omitzero"`
 	// ParentID is the group this one sits in; nil at the top.
 	ParentID *uuid.UUID `json:"parent_id,omitzero"`
-	// ProjectID is the project the group was made in.
-	ProjectID uuid.UUID `json:"project_id"`
+	// ProjectID is the project the group was made in, and nil for a group
+	// made at the organization level.
+	ProjectID *uuid.UUID `json:"project_id,omitempty"`
 	// Members counts the people in the group itself, not in groups inside it.
 	Members int         `json:"members"`
 	Heads   []PersonRef `json:"heads"`
+}
+
+// MaxGroupNameLength bounds a group's name, the width of its column.
+const MaxGroupNameLength = 255
+
+// NewGroup is a group to make at the organization level.
+type NewGroup struct {
+	// Name is what a process names in its candidate groups. No other group
+	// of the organization may have it.
+	Name        string `json:"name"`
+	Kind        string `json:"kind,omitzero"`
+	Description string `json:"description,omitzero"`
+	// Parent is the group it sits in; nil for the top.
+	Parent *uuid.UUID `json:"parent_id,omitzero"`
 }
 
 // GroupChange is a change to where a group sits or what kind it is. A nil

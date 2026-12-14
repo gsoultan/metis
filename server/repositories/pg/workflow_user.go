@@ -139,9 +139,11 @@ func (r *workflowUserRepository) ListGroups(ctx context.Context, projectID uuid.
 	if err != nil {
 		return nil, err
 	}
-	rows, err := everyRow[workflowgroup.Row](ctx, ex, workflowgroup.New().
-		Where(workflowgroup.ProjectID.Eq(projectID)).
-		Order(workflowgroup.Name.Asc(), workflowgroup.ID.Asc()))
+	groups, err := projectGroups(ctx, ex, projectID, workflowgroup.New())
+	if err != nil {
+		return nil, err
+	}
+	rows, err := everyRow[workflowgroup.Row](ctx, ex, groups.Order(workflowgroup.Name.Asc(), workflowgroup.ID.Asc()))
 	if err != nil {
 		return nil, fmt.Errorf("could not list the project's groups: %w", err)
 	}
@@ -502,9 +504,11 @@ func (r *workflowUserRepository) EnsureGroup(ctx context.Context, projectID uuid
 	if err != nil {
 		return entities.WorkflowGroup{}, false, err
 	}
-	existing, found, err := workflowgroup.New().
-		Where(workflowgroup.ProjectID.Eq(projectID), workflowgroup.Name.Eq(name)).
-		One(ctx, ex)
+	groups, err := projectGroups(ctx, ex, projectID, workflowgroup.New())
+	if err != nil {
+		return entities.WorkflowGroup{}, false, err
+	}
+	existing, found, err := groups.Where(workflowgroup.Name.Eq(name)).One(ctx, ex)
 	if err != nil {
 		return entities.WorkflowGroup{}, false, fmt.Errorf("could not look up group %q: %w", name, err)
 	}
@@ -587,12 +591,15 @@ func awayFrom(row workflowuser.Row) *entities.Away {
 }
 
 func groupFrom(row workflowgroup.Row) entities.WorkflowGroup {
-	return entities.WorkflowGroup{
+	group := entities.WorkflowGroup{
 		ID:          row.ID,
-		Project:     &entities.Project{ID: row.ProjectID},
 		Name:        row.Name,
 		Description: valueOr(row.Description),
 	}
+	if project, ok := row.ProjectID.Get(); ok {
+		group.Project = &entities.Project{ID: project}
+	}
+	return group
 }
 
 // valueOr reads a nullable column as the zero value when absent, which is what

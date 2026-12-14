@@ -90,16 +90,21 @@ func (r *peopleDirectoryRepository) Participant(ctx context.Context, id uuid.UUI
 }
 
 // MembersOf matches the group by name or id, as a task's candidate group is
-// matched, and only within the project: another project's group of the same
-// name is somebody else's.
+// matched, among the groups the project can name: its own and its
+// organization's. Another project's group of the same name is somebody
+// else's.
 func (r *peopleDirectoryRepository) MembersOf(ctx context.Context, projectID uuid.UUID, group string) ([]entities.WorkflowUser, error) {
 	ex, err := r.conn.MainExecutor(ctx)
 	if err != nil {
 		return nil, err
 	}
-	q := workflowgroup.New().Where(workflowgroup.ProjectID.Eq(projectID), workflowgroup.Name.Eq(group))
+	inProject, err := projectGroups(ctx, ex, projectID, workflowgroup.New())
+	if err != nil {
+		return nil, err
+	}
+	q := inProject.Where(workflowgroup.Name.Eq(group))
 	if id, parseErr := uuid.Parse(group); parseErr == nil {
-		q = workflowgroup.New().Where(workflowgroup.ProjectID.Eq(projectID), workflowgroup.ID.Eq(id))
+		q = inProject.Where(workflowgroup.ID.Eq(id))
 	}
 	groups, err := everyRow[workflowgroup.Row](ctx, ex, q)
 	if err != nil {

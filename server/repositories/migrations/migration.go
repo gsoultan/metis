@@ -109,5 +109,6 @@ func Steps() []Migration {
 		{Version: personFieldVisibilityVersion, Name: "person field visibility", Run: addPersonFieldVisibility},
 		{Version: participantAwayVersion, Name: "participant away", Run: addParticipantAway},
 		{Version: organizationPeopleVersion, Name: "organization people", Run: addOrganizationPeople},
+		{Version: organizationGroupsVersion, Name: "organization groups", Run: addOrganizationGroups},
 	}
 }

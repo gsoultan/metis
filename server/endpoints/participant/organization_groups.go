@@ -252,3 +252,42 @@ func MakeDeleteOrganizationPersonEndpoint(s services.ServiceFacade) endpoint.End
 		return OrganizationGroupMemberResponse{Err: s.DeleteOrganizationPerson(ctx, organizationID, personID)}, nil
 	}
 }
+
+// CreateOrganizationGroupRequest makes a group for the organization.
+type CreateOrganizationGroupRequest struct {
+	OrganizationGroupRequest
+	entities.NewGroup
+}
+
+// MakeCreateOrganizationGroupEndpoint makes a group that belongs to the
+// organization and no one project. The reply is shaped as a change's is.
+func MakeCreateOrganizationGroupEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(CreateOrganizationGroupRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected a CreateOrganizationGroupRequest, got %T", request)
+		}
+		organizationID, _, _, err := req.ids(false, false)
+		if err != nil {
+			return ChangeOrganizationGroupResponse{Err: err}, nil
+		}
+		group, err := s.CreateOrganizationGroup(ctx, organizationID, req.NewGroup)
+		return ChangeOrganizationGroupResponse{Group: group, Err: err}, nil
+	}
+}
+
+// MakeDeleteOrganizationGroupEndpoint removes one of the organization's
+// groups.
+func MakeDeleteOrganizationGroupEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(OrganizationGroupRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected an OrganizationGroupRequest, got %T", request)
+		}
+		organizationID, groupID, _, err := req.ids(true, false)
+		if err != nil {
+			return OrganizationGroupMemberResponse{Err: err}, nil
+		}
+		return OrganizationGroupMemberResponse{Err: s.DeleteOrganizationGroup(ctx, organizationID, groupID)}, nil
+	}
+}

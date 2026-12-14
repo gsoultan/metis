@@ -150,6 +150,24 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("POST /api/v1/organizations/{id}/people-groups", httptransport.NewServer(
+		eps.CreateOrganizationGroup,
+		func(_ context.Context, r *http.Request) (any, error) {
+			req := participant.CreateOrganizationGroupRequest{OrganizationGroupRequest: orgGroup(r)}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&req.NewGroup); err != nil {
+				return nil, apierr.Invalidf(`the body must be JSON like {"name": "Sales", "kind": "Department", "parent_id": "…"}: %v`, err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("DELETE /api/v1/organizations/{id}/people-groups/{group}", httptransport.NewServer(
+		eps.DeleteOrganizationGroup,
+		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("PATCH /api/v1/organizations/{id}/people-groups/{group}", httptransport.NewServer(
 		eps.ChangeOrganizationGroup,
 		func(_ context.Context, r *http.Request) (any, error) {

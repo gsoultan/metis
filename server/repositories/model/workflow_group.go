@@ -21,7 +21,10 @@ import (
 type WorkflowGroup struct {
 	storm.Model
 
-	Project Project
+	// Project is the project the group was made in. A group made at the
+	// organization level has none: it belongs to every project of the
+	// organization alike.
+	Project *Project
 
 	// Organization is the organization the group belongs to. A group is the
 	// organization's, shared by its projects; Project is the project it was
