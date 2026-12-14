@@ -260,6 +260,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- **An upgrade stopped by its backup now says why.** The Upgrades page said
+  only that the database backup did not complete. It now says when `pg_dump`
+  is not installed on the host, when it is older than the database server
+  (naming both versions), and otherwise repeats `pg_dump`'s own error, with
+  what to do on the host.
+
+- **The deb and rpm packages recommend the PostgreSQL client tools**, which
+  apt and dnf install by default, so the pre-upgrade backup finds `pg_dump`.
+
 - **The Upgrades page stops reporting an upgrade the server has moved past,
   and says why one was refused in words.** A refused or rolled-back upgrade
   stayed on the page after the release it was going to had been installed

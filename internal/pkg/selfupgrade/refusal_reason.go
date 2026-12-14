@@ -27,6 +27,73 @@ func unverifiedRollbackReason(running, target string, err error) string {
 		running, target, running, why)
 }
 
+// backupReason says, in words, why the pre-upgrade backup was not taken, and
+// what to do about it when the fix is on the host. err is nil for a backup
+// that finished but wrote nothing.
+func backupReason(err error) string {
+	var dump *PgDumpError
+	switch {
+	case err == nil:
+		return "The database backup finished but wrote an empty file, so the upgrade was not started."
+	case errors.Is(err, ErrNoPgDump):
+		return "The database backup could not be taken because pg_dump is not installed on this host, so the upgrade was not started. " +
+			"Install the PostgreSQL client tools, at the database server's major version or newer, then ask for the upgrade again."
+	case errors.As(err, &dump):
+		if versions, ok := versionMismatch(dump.Output); ok {
+			return fmt.Sprintf("The database backup could not be taken because pg_dump on this host is older than the database server (%s), so the upgrade was not started. "+
+				"Install the PostgreSQL client tools at the server's major version or newer, then ask for the upgrade again.", versions)
+		}
+		return "The database backup did not complete, so the upgrade was not started. pg_dump said: " + sentence(pgDumpSaid(dump))
+	default:
+		return "The database backup did not complete, so the upgrade was not started: " + sentence(err.Error())
+	}
+}
+
+// maxPgDumpSaid bounds how much of pg_dump's output the page repeats; the
+// journal and Cause keep all of it.
+const maxPgDumpSaid = 400
+
+// pgDumpSaid is pg_dump's output on one line, without its "pg_dump:" and
+// "error:" prefixes, or its exit status when it printed nothing.
+func pgDumpSaid(e *PgDumpError) string {
+	var parts []string
+	for line := range strings.Lines(e.Output) {
+		line = strings.TrimSpace(line)
+		line = strings.TrimPrefix(line, "pg_dump:")
+		line = strings.TrimSpace(line)
+		line = strings.TrimPrefix(line, "error:")
+		if line = strings.TrimSpace(line); line != "" {
+			parts = append(parts, line)
+		}
+	}
+	said := strings.Join(parts, "; ")
+	if said == "" {
+		said = "it stopped with " + e.Err.Error()
+	}
+	if len(said) > maxPgDumpSaid {
+		cut := maxPgDumpSaid
+		for cut > 0 && !utf8.RuneStart(said[cut]) {
+			cut--
+		}
+		said = said[:cut] + "…"
+	}
+	return said
+}
+
+// versionMismatch finds pg_dump refusing a newer server, and the two versions
+// it names: "server version: 17.2; pg_dump version: 16.6".
+func versionMismatch(output string) (string, bool) {
+	if !strings.Contains(output, "server version mismatch") {
+		return "", false
+	}
+	for line := range strings.Lines(output) {
+		if _, versions, ok := strings.Cut(line, "server version:"); ok {
+			return "server version:" + strings.TrimRight(versions, "\r\n"), true
+		}
+	}
+	return "versions differ", true
+}
+
 // sentence makes an error message that is already in words read as a
 // sentence: a capital first letter and a full stop.
 func sentence(message string) string {

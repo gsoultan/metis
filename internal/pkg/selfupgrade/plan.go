@@ -131,7 +131,7 @@ func (r *run) execute(ctx context.Context) (Status, error) {
 	backup := filepath.Join(p.BackupDir, fmt.Sprintf("%s-pre-%s.dump", p.now().Format("20060102T150405Z"), p.To))
 	size, err := p.Database.Backup(ctx, backup)
 	if err != nil || size <= 0 {
-		return r.refuse("back up", "The database backup did not complete, so the upgrade was not started.", errors.Join(errors.New("the backup did not complete, so nothing was changed"), err))
+		return r.refuse("back up", backupReason(err), errors.Join(errors.New("the backup did not complete, so nothing was changed"), err))
 	}
 	r.status.Backup = backup
 	r.step("backed up", fmt.Sprintf("%s, %d bytes", backup, size))
