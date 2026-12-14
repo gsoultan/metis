@@ -48,3 +48,21 @@ type GroupMember struct {
 	// department" means. A person has at most one in an organization.
 	Main bool `json:"main"`
 }
+
+// OrganizationPerson is one of an organization's people as the
+// organization's People page lists them: who they are and which groups they
+// are in. Person field values are a project's and are not listed here.
+type OrganizationPerson struct {
+	ID          uuid.UUID `json:"id"`
+	Username    string    `json:"username"`
+	DisplayName string    `json:"display_name,omitzero"`
+	Email       string    `json:"email,omitzero"`
+	ExternalID  string    `json:"external_id,omitzero"`
+	Active      bool      `json:"active"`
+	// ProjectID is the project the person was made in.
+	ProjectID uuid.UUID `json:"project_id"`
+	// Groups are the groups the person is in, by id; MainGroup is the one
+	// marked main, if any.
+	Groups    []uuid.UUID `json:"groups"`
+	MainGroup *uuid.UUID  `json:"main_group,omitzero"`
+}

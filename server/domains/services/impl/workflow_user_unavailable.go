@@ -146,3 +146,7 @@ func (unavailableWorkflowUsers) SetOrganizationGroupMember(context.Context, uuid
 func (unavailableWorkflowUsers) RemoveOrganizationGroupMember(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error {
 	return apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) PageOrganizationPeople(context.Context, uuid.UUID, string, repocontracts.Pagination) (repocontracts.Page[entities.OrganizationPerson], error) {
+	return repocontracts.Page[entities.OrganizationPerson]{}, apierr.Invalidf("%s", unavailableReason)
+}

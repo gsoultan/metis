@@ -11,6 +11,7 @@ import (
 
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"
+	repocontracts "github.com/gsoultan/metis/server/repositories/contracts"
 )
 
 var errNoOrganizationGroups = apierr.Invalidf("this server does not manage an organization's groups")
@@ -142,4 +143,14 @@ func callerName(ctx context.Context) string {
 		return caller.Username
 	}
 	return ""
+}
+
+func (s *workflowUserService) PageOrganizationPeople(ctx context.Context, organizationID uuid.UUID, search string, page repocontracts.Pagination) (repocontracts.Page[entities.OrganizationPerson], error) {
+	if s.groups == nil {
+		return repocontracts.Page[entities.OrganizationPerson]{}, errNoOrganizationGroups
+	}
+	if organizationID == uuid.Nil {
+		return repocontracts.Page[entities.OrganizationPerson]{}, apierr.Invalidf("an organization is required")
+	}
+	return s.groups.People(ctx, organizationID, strings.TrimSpace(search), page)
 }

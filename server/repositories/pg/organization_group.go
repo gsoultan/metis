@@ -341,3 +341,71 @@ func treeOf(groups []workflowgroup.Row) *grouptree.Tree {
 func compareKeys(a, b [16]byte) int {
 	return slices.Compare(a[:], b[:])
 }
+
+func (r *organizationGroupRepository) People(ctx context.Context, organizationID uuid.UUID, search string, p contracts.Pagination) (contracts.Page[entities.OrganizationPerson], error) {
+	empty := contracts.NewPage([]entities.OrganizationPerson{}, 0, p)
+	if err := r.scope.requireOwnOrganization(ctx, organizationID); err != nil {
+		return empty, err
+	}
+	ex, err := r.conn.Executor(ctx)
+	if err != nil {
+		return empty, err
+	}
+	query := workflowuser.New().Where(workflowuser.OrganizationID.Eq(organizationID))
+	if pattern, ok := containsPattern(search); ok {
+		query = query.Any(
+			workflowuser.Username.ILike(pattern),
+			workflowuser.DisplayName.ILike(pattern),
+			workflowuser.Email.ILike(pattern),
+		)
+	}
+	total, err := query.Count(ctx, ex)
+	if err != nil {
+		return empty, fmt.Errorf("could not count the organization's people: %w", err)
+	}
+	n := p.Normalize()
+	rows, err := query.
+		Order(workflowuser.Username.Asc(), workflowuser.ID.Asc()).
+		Limit(int64(n.PageSize)).
+		Offset(int64(p.Offset())).
+		All(ctx, ex, nil)
+	if err != nil {
+		return empty, fmt.Errorf("could not list the organization's people: %w", err)
+	}
+	ids := make([][16]byte, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	groups, err := organizationGroups(ctx, ex, organizationID)
+	if err != nil {
+		return empty, err
+	}
+	inOrganization := make(map[[16]byte]bool, len(groups))
+	for _, g := range groups {
+		inOrganization[g.ID] = true
+	}
+	memberships, err := everyRow[workflowgroupmembership.Row](ctx, ex,
+		workflowgroupmembership.New().Where(workflowgroupmembership.WorkflowUserID.In(ids...)))
+	if err != nil {
+		return empty, fmt.Errorf("could not read the people's groups: %w", err)
+	}
+	out := make([]entities.OrganizationPerson, 0, len(rows))
+	for _, row := range rows {
+		person := entities.OrganizationPerson{
+			ID: row.ID, Username: row.Username, DisplayName: valueOr(row.DisplayName), Email: valueOr(row.Email),
+			ExternalID: valueOr(row.ExternalID), Active: row.Active, ProjectID: row.ProjectID, Groups: []uuid.UUID{},
+		}
+		for _, m := range memberships {
+			if m.WorkflowUserID != row.ID || !inOrganization[m.WorkflowGroupID] {
+				continue
+			}
+			person.Groups = append(person.Groups, m.WorkflowGroupID)
+			if m.Main {
+				main := uuid.UUID(m.WorkflowGroupID)
+				person.MainGroup = &main
+			}
+		}
+		out = append(out, person)
+	}
+	return contracts.NewPage(out, total, p), nil
+}

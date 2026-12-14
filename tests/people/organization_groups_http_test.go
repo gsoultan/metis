@@ -156,3 +156,53 @@ func TestAnOrganizationsGroupsNestAndHaveHeads(t *testing.T) {
 		}
 	})
 }
+
+// TestAnOrganizationsPeopleAreListedWithTheirGroups: the organization's
+// People page lists everybody in the organization, whichever project made
+// them, with the groups each is in and their main one, and finds them by
+// name.
+func TestAnOrganizationsPeopleAreListedWithTheirGroups(t *testing.T) {
+	w := newWorld(t)
+	ada := w.personID(t, "ada")
+	hiring := w.newProject(t, w.org, "Hiring")
+	w.personIn(t, hiring, "cy")
+	finance := w.newOrgGroup(t, "Finance")
+	if code, raw := w.do(t, http.MethodPut, w.orgGroupsPath("/"+finance.String()+"/members/"+ada.String()), w.userToken,
+		map[string]any{"main": true}); code != http.StatusOK {
+		t.Fatalf("put ada in finance: %d %s", code, raw)
+	}
+
+	list := func(query string) (int, []entities.OrganizationPerson, string) {
+		code, raw := w.do(t, http.MethodGet, "/api/v1/organizations/"+w.org.String()+"/people"+query, w.userToken, nil)
+		var out struct {
+			People []entities.OrganizationPerson `json:"people"`
+			Total  int64                         `json:"total"`
+		}
+		if code == http.StatusOK && json.Unmarshal([]byte(raw), &out) != nil {
+			t.Fatalf("read %s", raw)
+		}
+		return code, out.People, raw
+	}
+
+	code, people, raw := list("")
+	if code != http.StatusOK {
+		t.Fatalf("list: %d %s", code, raw)
+	}
+	names := map[string]entities.OrganizationPerson{}
+	for _, p := range people {
+		names[p.Username] = p
+	}
+	if _, ok := names["cy"]; !ok {
+		t.Fatalf("cy, made in another project, is missing: %s", raw)
+	}
+	if got := names["ada"]; len(got.Groups) != 1 || got.Groups[0] != finance || got.MainGroup == nil || *got.MainGroup != finance {
+		t.Fatalf("ada = %+v, want finance as her one and main group", got)
+	}
+	if _, people, raw := list("?q=CY&page=1&page_size=10"); len(people) != 1 || people[0].Username != "cy" {
+		t.Fatalf("search for cy: %s", raw)
+	}
+	elsewhere := uuid.Must(uuid.NewV7())
+	if code, raw := w.do(t, http.MethodGet, "/api/v1/organizations/"+elsewhere.String()+"/people", w.userToken, nil); code == http.StatusOK {
+		t.Fatalf("listed another organization's people: %d %s", code, raw)
+	}
+}

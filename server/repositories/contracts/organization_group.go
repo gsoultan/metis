@@ -24,4 +24,7 @@ type OrganizationGroupRepository interface {
 	// RemoveMember takes a person out of a group. Not being in it is not an
 	// error.
 	RemoveMember(ctx context.Context, organizationID, groupID, personID uuid.UUID) error
+	// People returns one page of the organization's people by username,
+	// those whose username, name or email contains search when it is set.
+	People(ctx context.Context, organizationID uuid.UUID, search string, p Pagination) (Page[entities.OrganizationPerson], error)
 }

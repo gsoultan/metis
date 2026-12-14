@@ -3,6 +3,7 @@ package participant
 import (
 	"context"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/go-kit/kit/endpoint"
 	"github.com/google/uuid"
@@ -10,6 +11,7 @@ import (
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/domains/services"
+	repocontracts "github.com/gsoultan/metis/server/repositories/contracts"
 )
 
 // OrganizationGroupRequest names an organization, and for the requests that
@@ -155,5 +157,55 @@ func MakeRemoveOrganizationGroupMemberEndpoint(s services.ServiceFacade) endpoin
 			return OrganizationGroupMemberResponse{Err: err}, nil
 		}
 		return OrganizationGroupMemberResponse{Err: s.RemoveOrganizationGroupMember(ctx, organizationID, groupID, personID)}, nil
+	}
+}
+
+// ListOrganizationPeopleRequest asks for one page of an organization's
+// people.
+type ListOrganizationPeopleRequest struct {
+	OrganizationGroupRequest
+	Search   string `json:"-"`
+	Page     int    `json:"-"`
+	PageSize int    `json:"-"`
+}
+
+type ListOrganizationPeopleResponse struct {
+	People []entities.OrganizationPerson `json:"people"`
+	PageInfo
+	Err error `json:"err,omitzero"`
+}
+
+func (r ListOrganizationPeopleResponse) Failed() error { return r.Err }
+
+// MakeListOrganizationPeopleEndpoint lists one page of an organization's
+// people with the groups each is in.
+func MakeListOrganizationPeopleEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(ListOrganizationPeopleRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected a ListOrganizationPeopleRequest, got %T", request)
+		}
+		empty := ListOrganizationPeopleResponse{People: []entities.OrganizationPerson{}}
+		organizationID, _, _, err := req.ids(false, false)
+		if err != nil {
+			empty.Err = err
+			return empty, nil
+		}
+		if utf8.RuneCountInString(req.Search) > maxSearchLength {
+			empty.Err = apierr.Invalidf("a search is at most %d characters", maxSearchLength)
+			return empty, nil
+		}
+		page, err := s.PageOrganizationPeople(ctx, organizationID, req.Search, repocontracts.Pagination{Page: req.Page, PageSize: req.PageSize})
+		if err != nil {
+			empty.Err = err
+			return empty, nil
+		}
+		return ListOrganizationPeopleResponse{
+			People: page.Items,
+			PageInfo: PageInfo{
+				Total: page.Total, Page: page.Page, PageSize: page.PageSize,
+				HasMore: page.HasMore(),
+			},
+		}, nil
 	}
 }

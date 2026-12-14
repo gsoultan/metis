@@ -55,6 +55,7 @@ type Endpoints struct {
 	ChangeOrganizationGroup       endpoint.Endpoint
 	SetOrganizationGroupMember    endpoint.Endpoint
 	RemoveOrganizationGroupMember endpoint.Endpoint
+	ListOrganizationPeople        endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
@@ -89,6 +90,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		ChangeOrganizationGroup:       MakeChangeOrganizationGroupEndpoint(s),
 		SetOrganizationGroupMember:    MakeSetOrganizationGroupMemberEndpoint(s),
 		RemoveOrganizationGroupMember: MakeRemoveOrganizationGroupMemberEndpoint(s),
+		ListOrganizationPeople:        MakeListOrganizationPeopleEndpoint(s),
 		PreviewPeopleMatch:            MakePreviewPeopleMatchEndpoint(s),
 	}
 }

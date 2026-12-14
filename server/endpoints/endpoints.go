@@ -328,6 +328,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.ChangeOrganizationGroup = designer("ChangeOrganizationGroup")(participantEndpoints.ChangeOrganizationGroup)
 	participantEndpoints.SetOrganizationGroupMember = designer("SetOrganizationGroupMember")(participantEndpoints.SetOrganizationGroupMember)
 	participantEndpoints.RemoveOrganizationGroupMember = designer("RemoveOrganizationGroupMember")(participantEndpoints.RemoveOrganizationGroupMember)
+	participantEndpoints.ListOrganizationPeople = protected("ListOrganizationPeople")(participantEndpoints.ListOrganizationPeople)
 	participantEndpoints.ParticipantManagers = protected("ListParticipantManagers")(participantEndpoints.ParticipantManagers)
 	participantEndpoints.ParticipantReports = protected("ListParticipantReports")(participantEndpoints.ParticipantReports)
 	// Removing somebody takes the same role importing does — they are the same

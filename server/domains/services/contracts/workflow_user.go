@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/server/domains/entities"
+	repocontracts "github.com/gsoultan/metis/server/repositories/contracts"
 )
 
 // WorkflowUserService manages the people a project's processes can assign work
@@ -117,4 +118,8 @@ type WorkflowUserService interface {
 
 	// RemoveOrganizationGroupMember takes a person out of a group.
 	RemoveOrganizationGroupMember(ctx context.Context, organizationID, groupID, personID uuid.UUID) error
+
+	// PageOrganizationPeople returns one page of an organization's people,
+	// with the groups each is in.
+	PageOrganizationPeople(ctx context.Context, organizationID uuid.UUID, search string, page repocontracts.Pagination) (repocontracts.Page[entities.OrganizationPerson], error)
 }
