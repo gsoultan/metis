@@ -326,6 +326,8 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.ListOrganizationGroups = protected("ListOrganizationGroups")(participantEndpoints.ListOrganizationGroups)
 	participantEndpoints.OrganizationGroupMembers = protected("ListOrganizationGroupMembers")(participantEndpoints.OrganizationGroupMembers)
 	participantEndpoints.ChangeOrganizationGroup = designer("ChangeOrganizationGroup")(participantEndpoints.ChangeOrganizationGroup)
+	participantEndpoints.CreateOrganizationGroup = designer("CreateOrganizationGroup")(participantEndpoints.CreateOrganizationGroup)
+	participantEndpoints.DeleteOrganizationGroup = designer("DeleteOrganizationGroup")(participantEndpoints.DeleteOrganizationGroup)
 	participantEndpoints.SetOrganizationGroupMember = designer("SetOrganizationGroupMember")(participantEndpoints.SetOrganizationGroupMember)
 	participantEndpoints.RemoveOrganizationGroupMember = designer("RemoveOrganizationGroupMember")(participantEndpoints.RemoveOrganizationGroupMember)
 	participantEndpoints.DeleteOrganizationPerson = designer("DeleteOrganizationPeople")(participantEndpoints.DeleteOrganizationPerson)

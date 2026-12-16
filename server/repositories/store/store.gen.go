@@ -14446,7 +14446,9 @@ func (p WorkflowGroupWithParentQuery) All(ctx context.Context, ex runtime.Execut
 // WorkflowGroupWithProjectRow is workflow_groups with its Project loaded.
 type WorkflowGroupWithProjectRow struct {
 	workflowgroup.Row
-	Project project.Row
+	// A pointer because the link is optional. nil means the row has no
+	// Project, which is different from having one that failed to load.
+	Project *project.Row
 }
 
 type WorkflowGroupWithProjectQuery struct {
@@ -14527,7 +14529,10 @@ func (p WorkflowGroupWithProjectQuery) All(ctx context.Context, ex runtime.Execu
 	ids := make([][16]byte, 0, len(parents))
 	for i, r := range parents {
 		out[i] = WorkflowGroupWithProjectRow{Row: r}
-		key := r.ProjectID
+		key, ok := r.ProjectID.Get()
+		if !ok {
+			continue
+		}
 		if !seen[key] {
 			seen[key] = true
 			ids = append(ids, key)
@@ -14548,14 +14553,17 @@ func (p WorkflowGroupWithProjectQuery) All(ctx context.Context, ex runtime.Execu
 		by[targets[i].ID] = i
 	}
 	for i := range out {
-		key := out[i].Row.ProjectID
+		key, ok := out[i].Row.ProjectID.Get()
+		if !ok {
+			continue
+		}
 		j, ok := by[key]
 		if !ok {
 			// A foreign key pointing at a row that is not there. The database
 			// forbids it, so reaching this means the constraint was dropped.
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "workflow_groups", "projects")
 		}
-		out[i].Project = targets[j]
+		out[i].Project = &targets[j]
 	}
 	return out, nil
 }

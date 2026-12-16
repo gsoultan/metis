@@ -53,7 +53,11 @@ func (r *workflowUserRepository) GroupNamesOf(ctx context.Context, projectID uui
 	if len(memberships) == 0 {
 		return out, nil
 	}
-	groups, err := everyRow[workflowgroup.Row](ctx, ex, workflowgroup.New().Where(workflowgroup.ProjectID.Eq(projectID)))
+	inProject, err := projectGroups(ctx, ex, projectID, workflowgroup.New())
+	if err != nil {
+		return nil, err
+	}
+	groups, err := everyRow[workflowgroup.Row](ctx, ex, inProject)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the project's teams: %w", err)
 	}
@@ -117,7 +121,25 @@ func (r *workflowUserRepository) SetGroups(ctx context.Context, projectID, parti
 		if err != nil {
 			return fmt.Errorf("could not read the participant's teams: %w", err)
 		}
+		// Only the groups this project can name are its to change: a person
+		// is the organization's, and the groups another project made for
+		// them are not this project's to take away.
+		nameable, err := projectGroups(ctx, ex, projectID, workflowgroup.New())
+		if err != nil {
+			return err
+		}
+		ours, err := everyRow[workflowgroup.Row](ctx, ex, nameable)
+		if err != nil {
+			return fmt.Errorf("could not read the project's teams: %w", err)
+		}
+		mine := make(map[[16]byte]bool, len(ours))
+		for _, g := range ours {
+			mine[g.ID] = true
+		}
 		for _, m := range current {
+			if !mine[m.WorkflowGroupID] {
+				continue
+			}
 			if _, keep := wanted[m.WorkflowGroupID]; keep {
 				delete(wanted, m.WorkflowGroupID)
 				continue

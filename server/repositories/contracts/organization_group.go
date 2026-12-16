@@ -15,6 +15,12 @@ type OrganizationGroupRepository interface {
 	// Members lists the people in one of the organization's groups, by
 	// username.
 	Members(ctx context.Context, organizationID, groupID uuid.UUID) ([]entities.GroupMember, error)
+	// Create makes a group that belongs to the organization and no one
+	// project. A name another of its groups has is refused.
+	Create(ctx context.Context, organizationID uuid.UUID, group entities.NewGroup) (entities.OrganizationGroup, error)
+	// Delete removes a group. It is refused while a project's people scope
+	// uses it or an unclaimed task is offered to it. Groups inside it move up.
+	Delete(ctx context.Context, organizationID, groupID uuid.UUID) error
 	// Change sets a group's kind or moves it. A move that would put a group
 	// inside itself or past the deepest a tree may go is refused.
 	Change(ctx context.Context, organizationID, groupID uuid.UUID, change entities.GroupChange) (entities.OrganizationGroup, error)

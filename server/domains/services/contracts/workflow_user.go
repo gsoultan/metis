@@ -108,6 +108,15 @@ type WorkflowUserService interface {
 	// OrganizationGroupMembers lists the people in one group, by username.
 	OrganizationGroupMembers(ctx context.Context, organizationID, groupID uuid.UUID) ([]entities.GroupMember, error)
 
+	// CreateOrganizationGroup makes a group that belongs to the organization
+	// and no one project, so every project of it can name the group.
+	CreateOrganizationGroup(ctx context.Context, organizationID uuid.UUID, group entities.NewGroup) (entities.OrganizationGroup, error)
+
+	// DeleteOrganizationGroup removes a group. It is refused while a project
+	// gives work to it through its people scope or an unclaimed task is
+	// offered to it.
+	DeleteOrganizationGroup(ctx context.Context, organizationID, groupID uuid.UUID) error
+
 	// ChangeOrganizationGroup sets a group's kind or moves it inside another
 	// group, or to the top.
 	ChangeOrganizationGroup(ctx context.Context, organizationID, groupID uuid.UUID, change entities.GroupChange) (entities.OrganizationGroup, error)

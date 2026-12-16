@@ -25,7 +25,7 @@ type Row struct {
 	ID             [16]byte
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
-	ProjectID      [16]byte
+	ProjectID      runtime.Null[[16]byte]
 	OrganizationID runtime.Null[[16]byte]
 	ParentID       runtime.Null[[16]byte]
 	Kind           runtime.Null[string]
@@ -107,7 +107,7 @@ func (q *Query) cursor(col uint32, r Row) {
 	case 2:
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.UpdatedAt)
 	case 3:
-		ok = runtime.Stash(q.raws[:], &q.nr, r.ProjectID)
+		ok = runtime.Stash(q.raws[:], &q.nr, r.ProjectID.V)
 	case 4:
 		ok = runtime.Stash(q.raws[:], &q.nr, r.OrganizationID.V)
 	case 5:
@@ -268,7 +268,7 @@ var (
 	ID             = UUIDCol{0}
 	CreatedAt      = TimeCol{1}
 	UpdatedAt      = TimeCol{2}
-	ProjectID      = UUIDCol{3}
+	ProjectID      = NullUUIDCol{3}
 	OrganizationID = NullUUIDCol{4}
 	ParentID       = NullUUIDCol{5}
 	Kind           = NullTextCol{6}
@@ -590,6 +590,8 @@ func (q Query) ProjectIDEq(v [16]byte) Query            { return q.Where(Project
 func (q Query) ProjectIDNotEq(v [16]byte) Query         { return q.Where(ProjectID.NotEq(v)) }
 func (q Query) ProjectIDIn(v ...[16]byte) Query         { return q.Where(ProjectID.In(v...)) }
 func (q Query) ProjectIDNotIn(v ...[16]byte) Query      { return q.Where(ProjectID.NotIn(v...)) }
+func (q Query) ProjectIDIsNull() Query                  { return q.Where(ProjectID.IsNull()) }
+func (q Query) ProjectIDIsNotNull() Query               { return q.Where(ProjectID.IsNotNull()) }
 func (q Query) OrganizationIDEq(v [16]byte) Query       { return q.Where(OrganizationID.Eq(v)) }
 func (q Query) OrganizationIDNotEq(v [16]byte) Query    { return q.Where(OrganizationID.NotEq(v)) }
 func (q Query) OrganizationIDIn(v ...[16]byte) Query    { return q.Where(OrganizationID.In(v...)) }
@@ -770,10 +772,12 @@ var fragTable = [11][34]runtime.Frag{
 		runtime.OpLte:   {A: "\"updated_at\" <= $"},
 	},
 	{ // project_id
-		runtime.OpEq:    {A: "\"project_id\" = $"},
-		runtime.OpNotEq: {A: "\"project_id\" <> $"},
-		runtime.OpIn:    {A: "\"project_id\" = ANY($", B: ")"},
-		runtime.OpNotIn: {A: "\"project_id\" <> ALL($", B: ")"},
+		runtime.OpEq:        {A: "\"project_id\" = $"},
+		runtime.OpNotEq:     {A: "\"project_id\" <> $"},
+		runtime.OpIn:        {A: "\"project_id\" = ANY($", B: ")"},
+		runtime.OpNotIn:     {A: "\"project_id\" <> ALL($", B: ")"},
+		runtime.OpIsNull:    {A: "\"project_id\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"project_id\" IS NOT NULL"},
 	},
 	{ // organization_id
 		runtime.OpEq:        {A: "\"organization_id\" = $"},
@@ -1109,10 +1113,10 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("updated_at", "timestamptz", 8, rv[2])
 	}
 	r.UpdatedAt = runtime.Timestamptz(rv[2])
-	if len(rv[3]) != 16 {
-		return runtime.ShapeErr("project_id", "uuid", 16, rv[3])
+	if b := rv[3]; b != nil && len(b) != 16 {
+		return runtime.ShapeErr("project_id", "uuid", 16, b)
 	}
-	copy(r.ProjectID[:], rv[3])
+	r.ProjectID = runtime.Nullable(rv[3], runtime.UUID)
 	if b := rv[4]; b != nil && len(b) != 16 {
 		return runtime.ShapeErr("organization_id", "uuid", 16, b)
 	}
@@ -1653,7 +1657,15 @@ func (m *Mut) SetUpdatedAtNow() {
 }
 
 func (m *Mut) SetProjectID(v [16]byte) {
-	m.row.ProjectID = v
+	m.row.ProjectID = runtime.Null[[16]byte]{V: v, Valid: true}
+	m.dirty |= dProjectID
+	m.expr &^= dProjectID
+}
+
+// SetProjectIDNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetProjectIDNull() {
+	m.row.ProjectID = runtime.Null[[16]byte]{}
 	m.dirty |= dProjectID
 	m.expr &^= dProjectID
 }
@@ -1774,7 +1786,7 @@ func (n *Ins) insertArgs(args []any) []any {
 		case 2:
 			args = append(args, n.row.UpdatedAt)
 		case 3:
-			args = append(args, n.row.ProjectID)
+			args = append(args, n.row.ProjectID.Arg())
 		case 4:
 			args = append(args, n.row.OrganizationID.Arg())
 		case 5:
@@ -1808,7 +1820,14 @@ func (n *Ins) SetUpdatedAt(v time.Time) {
 }
 
 func (n *Ins) SetProjectID(v [16]byte) {
-	n.row.ProjectID = v
+	n.row.ProjectID = runtime.Null[[16]byte]{V: v, Valid: true}
+	n.set |= iProjectID
+}
+
+// SetProjectIDNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetProjectIDNull() {
+	n.row.ProjectID = runtime.Null[[16]byte]{}
 	n.set |= iProjectID
 }
 
@@ -2076,7 +2095,7 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
-	args = append(args, r.ProjectID)
+	args = append(args, r.ProjectID.Arg())
 	args = append(args, r.OrganizationID.Arg())
 	args = append(args, r.ParentID.Arg())
 	args = append(args, r.Kind.Arg())
@@ -2140,7 +2159,7 @@ func (s *rowSource) Values() []any {
 	s.buf[0] = &r.ID
 	s.buf[1] = &r.CreatedAt
 	s.buf[2] = &r.UpdatedAt
-	s.buf[3] = &r.ProjectID
+	s.buf[3] = r.ProjectID.Ptr()
 	s.buf[4] = r.OrganizationID.Ptr()
 	s.buf[5] = r.ParentID.Ptr()
 	s.buf[6] = r.Kind.Ptr()
@@ -2171,7 +2190,7 @@ func InsertOp(r Row) runtime.BatchOp {
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
-	args = append(args, r.ProjectID)
+	args = append(args, r.ProjectID.Arg())
 	args = append(args, r.OrganizationID.Arg())
 	args = append(args, r.ParentID.Arg())
 	args = append(args, r.Kind.Arg())
@@ -2479,7 +2498,7 @@ func (m Mut) updateArgs(args []any) []any {
 		case 0:
 			args = append(args, m.row.UpdatedAt)
 		case 1:
-			args = append(args, m.row.ProjectID)
+			args = append(args, m.row.ProjectID.Arg())
 		case 2:
 			args = append(args, m.row.OrganizationID.Arg())
 		case 3:

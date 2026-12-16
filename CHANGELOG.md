@@ -64,6 +64,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **An organization makes and deletes its own groups.**
+  `POST /api/v1/organizations/{id}/people-groups` makes a group, such as a
+  division, department or team, that belongs to the organization and no
+  single project. Every project of the organization can name it in a task's
+  candidate groups. A name any of the organization's groups already has is
+  refused, so one name never means two groups.
+  `DELETE /api/v1/organizations/{id}/people-groups/{group}` removes a group.
+  The groups inside it move up and its memberships end. Deleting is refused
+  while a project's people scope gives work to the group, or while a task
+  waiting to be claimed is offered to it. Setting a person's teams in one
+  project no longer takes them out of teams that another project made.
+
 - **Find the people an organization has twice.** `GET
   /api/v1/organizations/{id}/people/duplicates` lists the sets of person
   records that are probably one person, made once in each of several

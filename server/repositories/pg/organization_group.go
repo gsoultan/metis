@@ -305,7 +305,11 @@ func membershipsOf(ctx context.Context, ex runtime.Executor, organizationID uuid
 // organizationGroupFrom shapes a group row with its members and heads.
 func organizationGroupFrom(g workflowgroup.Row, memberships []workflowgroupmembership.Row, people map[[16]byte]entities.PersonRef) entities.OrganizationGroup {
 	out := entities.OrganizationGroup{
-		ID: g.ID, Name: g.Name, Kind: valueOr(g.Kind), ProjectID: g.ProjectID, Heads: []entities.PersonRef{},
+		ID: g.ID, Name: g.Name, Kind: valueOr(g.Kind), Heads: []entities.PersonRef{},
+	}
+	if project, ok := g.ProjectID.Get(); ok {
+		id := uuid.UUID(project)
+		out.ProjectID = &id
 	}
 	if parent, ok := g.ParentID.Get(); ok {
 		id := uuid.UUID(parent)
