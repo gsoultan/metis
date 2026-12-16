@@ -38,10 +38,11 @@ type Row struct {
 	AwayFrom        runtime.Null[time.Time]
 	AwayUntil       runtime.Null[time.Time]
 	AwayNote        runtime.Null[string]
+	MergedIntoID    runtime.Null[[16]byte]
 	DeletedAt       runtime.Null[time.Time]
 }
 
-const nCols = 17
+const nCols = 18
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -140,6 +141,8 @@ func (q *Query) cursor(col uint32, r Row) {
 	case 15:
 		ok = runtime.Stash(q.strs[:], &q.ns, r.AwayNote.V)
 	case 16:
+		ok = runtime.Stash(q.raws[:], &q.nr, r.MergedIntoID.V)
+	case 17:
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.DeletedAt.V)
 	}
 	q.over = q.over || !ok
@@ -312,7 +315,8 @@ var (
 	AwayFrom        = NullTimeCol{13}
 	AwayUntil       = NullTimeCol{14}
 	AwayNote        = NullTextCol{15}
-	DeletedAt       = NullTimeCol{16}
+	MergedIntoID    = NullUUIDCol{16}
+	DeletedAt       = NullTimeCol{17}
 )
 
 // UUIDCol addresses a uuid column.
@@ -619,16 +623,16 @@ func (q *Query) leaf(p Pred) {
 	case runtime.ArglessOp(p.op):
 	case runtime.ListOp(p.op):
 		switch p.col {
-		case 0, 3, 4:
+		case 0, 3, 4, 16:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
 		case 5, 6, 8, 9, 10, 12, 15:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
 		}
 	default:
 		switch p.col {
-		case 0, 3, 4:
+		case 0, 3, 4, 16:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
-		case 1, 2, 7, 13, 14, 16:
+		case 1, 2, 7, 13, 14, 17:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
 		case 5, 6, 8, 9, 10, 15:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
@@ -649,8 +653,8 @@ func (q *Query) leaf(p Pred) {
 // least one related row; HasNoPosts() matches the rest. Both compose
 // under Where/Any/Not like any predicate, because both lower to constant
 // fragments: no bound value, one compiled statement per structure.
-func HasGroups() Pred   { return Pred{col: 17, op: runtime.OpExists} }
-func HasNoGroups() Pred { return Pred{col: 17, op: runtime.OpNotExists} }
+func HasGroups() Pred   { return Pred{col: 18, op: runtime.OpExists} }
+func HasNoGroups() Pred { return Pred{col: 18, op: runtime.OpNotExists} }
 
 // Chained predicate sugar. Identical to Where(Col.Op(v)).
 func (q Query) IDEq(v [16]byte) Query                   { return q.Where(ID.Eq(v)) }
@@ -810,6 +814,12 @@ func (q Query) AwayNoteContains(v string) Query         { return q.Where(AwayNot
 func (q Query) AwayNoteIsNull() Query                   { return q.Where(AwayNote.IsNull()) }
 func (q Query) AwayNoteIsNotNull() Query                { return q.Where(AwayNote.IsNotNull()) }
 func (q Query) AwayNoteIsNullOrEmpty() Query            { return q.Where(AwayNote.IsNullOrEmpty()) }
+func (q Query) MergedIntoIDEq(v [16]byte) Query         { return q.Where(MergedIntoID.Eq(v)) }
+func (q Query) MergedIntoIDNotEq(v [16]byte) Query      { return q.Where(MergedIntoID.NotEq(v)) }
+func (q Query) MergedIntoIDIn(v ...[16]byte) Query      { return q.Where(MergedIntoID.In(v...)) }
+func (q Query) MergedIntoIDNotIn(v ...[16]byte) Query   { return q.Where(MergedIntoID.NotIn(v...)) }
+func (q Query) MergedIntoIDIsNull() Query               { return q.Where(MergedIntoID.IsNull()) }
+func (q Query) MergedIntoIDIsNotNull() Query            { return q.Where(MergedIntoID.IsNotNull()) }
 func (q Query) DeletedAtEq(v time.Time) Query           { return q.Where(DeletedAt.Eq(v)) }
 func (q Query) DeletedAtNotEq(v time.Time) Query        { return q.Where(DeletedAt.NotEq(v)) }
 func (q Query) DeletedAtGt(v time.Time) Query           { return q.Where(DeletedAt.Gt(v)) }
@@ -824,7 +834,7 @@ func (q Query) DeletedAtIsNotNull() Query               { return q.Where(Deleted
 // can narrow what it sees and cannot widen it. Reaching the deleted
 // rows is a different function, and visibly so.
 const softDeleteWhere = `"deleted_at" IS NULL`
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at" FROM "workflow_users"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "merged_into_id", "deleted_at" FROM "workflow_users"`
 const countPrefix = `SELECT count(*) FROM "workflow_users"`
 const existsPrefix = `SELECT 1 FROM "workflow_users"`
 const existsSuffix = ` LIMIT 1`
@@ -875,6 +885,7 @@ var orderTable = [nCols][4]string{
 	{"\"away_from\"", "\"away_from\" DESC", "\"away_from\" ASC NULLS FIRST", "\"away_from\" DESC NULLS LAST"},
 	{"\"away_until\"", "\"away_until\" DESC", "\"away_until\" ASC NULLS FIRST", "\"away_until\" DESC NULLS LAST"},
 	{"\"away_note\"", "\"away_note\" DESC", "\"away_note\" ASC NULLS FIRST", "\"away_note\" DESC NULLS LAST"},
+	{"\"merged_into_id\"", "\"merged_into_id\" DESC", "\"merged_into_id\" ASC NULLS FIRST", "\"merged_into_id\" DESC NULLS LAST"},
 	{"\"deleted_at\"", "\"deleted_at\" DESC", "\"deleted_at\" ASC NULLS FIRST", "\"deleted_at\" DESC NULLS LAST"},
 }
 
@@ -897,6 +908,7 @@ var identTable = [nCols]string{
 	"\"away_from\"",
 	"\"away_until\"",
 	"\"away_note\"",
+	"\"merged_into_id\"",
 	"\"deleted_at\"",
 }
 
@@ -920,7 +932,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [18][34]runtime.Frag{
+var fragTable = [19][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -1110,6 +1122,14 @@ var fragTable = [18][34]runtime.Frag{
 		runtime.OpIsNotNull:     {A: "\"away_note\" IS NOT NULL"},
 		runtime.OpNullOrEmpty:   {A: "COALESCE(\"away_note\", '') = ''"},
 	},
+	{ // merged_into_id
+		runtime.OpEq:        {A: "\"merged_into_id\" = $"},
+		runtime.OpNotEq:     {A: "\"merged_into_id\" <> $"},
+		runtime.OpIn:        {A: "\"merged_into_id\" = ANY($", B: ")"},
+		runtime.OpNotIn:     {A: "\"merged_into_id\" <> ALL($", B: ")"},
+		runtime.OpIsNull:    {A: "\"merged_into_id\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"merged_into_id\" IS NOT NULL"},
+	},
 	{ // deleted_at
 		runtime.OpEq:        {A: "\"deleted_at\" = $"},
 		runtime.OpNotEq:     {A: "\"deleted_at\" <> $"},
@@ -1205,7 +1225,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"away_from\", \"away_until\", \"away_note\", \"deleted_at\" FROM \"workflow_users\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"away_from\", \"away_until\", \"away_note\", \"merged_into_id\", \"deleted_at\" FROM \"workflow_users\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1405,10 +1425,14 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 	}
 	r.AwayUntil = runtime.Nullable(rv[14], runtime.Timestamptz)
 	r.AwayNote = runtime.NullText(rv[15], sl)
-	if b := rv[16]; b != nil && len(b) != 8 {
+	if b := rv[16]; b != nil && len(b) != 16 {
+		return runtime.ShapeErr("merged_into_id", "uuid", 16, b)
+	}
+	r.MergedIntoID = runtime.Nullable(rv[16], runtime.UUID)
+	if b := rv[17]; b != nil && len(b) != 8 {
 		return runtime.ShapeErr("deleted_at", "timestamptz", 8, b)
 	}
-	r.DeletedAt = runtime.Nullable(rv[16], runtime.Timestamptz)
+	r.DeletedAt = runtime.Nullable(rv[17], runtime.Timestamptz)
 	return nil
 }
 
@@ -1459,7 +1483,7 @@ func (q Query) bindPreds(b *binder) []any {
 			continue
 		case runtime.ListOp(op):
 			switch t.Col() {
-			case 0, 3, 4:
+			case 0, 3, 4, 16:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
 			case 5, 6, 8, 9, 10, 12, 15:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
@@ -1467,9 +1491,9 @@ func (q Query) bindPreds(b *binder) []any {
 			continue
 		}
 		switch t.Col() {
-		case 0, 3, 4:
+		case 0, 3, 4, 16:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
-		case 1, 2, 7, 13, 14, 16:
+		case 1, 2, 7, 13, 14, 17:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
 		case 5, 6, 8, 9, 10, 15:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
@@ -1682,9 +1706,91 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 	return q.readStmt(q.stream(&buf)).SQL, q.bind(b)
 }
 
+// Recursive traversal of workflow_users's self-reference through merged_into_id.
+//
+// ONE query for a whole subtree, with a MANDATORY depth bound and a cycle
+// guard. Neither is optional and neither has a default:
+//
+// An unbounded recursive query against production data is an outage, not
+// a slow query — it is the one shape where a missing bound turns into
+// unbounded work rather than a large result.
+//
+// And merged_into_id is a foreign key, which does not stop A pointing at B pointing
+// at A. The guard is an explicit path array: one array append per row,
+// against a hung connection.
+// ErrDepth is returned by a traversal given no positive depth bound.
+var ErrDepth = errors.New(
+	"storm: recursive traversal needs a positive depth bound — unbounded recursion over a cycle does not return")
+
+// Descend returns the descendants: rows whose merged_into_id chain leads back to a root.
+//
+// The roots themselves are included, at depth 1. maxDepth counts them,
+// so maxDepth of 1 returns exactly the roots and 2 adds one level.
+//
+// Rows come back in no guaranteed order — a tree has no total order
+// and inventing one would be a lie. Every row carries its merged_into_id, so the
+// caller reassembles the shape it wanted.
+func Descend(ctx context.Context, ex runtime.Executor, roots [][16]byte, maxDepth int64) ([]Row, error) {
+	if len(roots) == 0 {
+		return nil, nil
+	}
+	if maxDepth <= 0 {
+		return nil, ErrDepth
+	}
+	rows, err := ex.Query(ctx, descendSQL, []any{roots, maxDepth})
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var sl runtime.Slab
+	var out []Row
+	for rows.Next() {
+		out = append(out, Row{})
+		if err := scan(rows.RawValues(), &out[len(out)-1], &sl); err != nil {
+			return nil, err
+		}
+	}
+	return out, rows.Err()
+}
+
+const descendSQL = `WITH RECURSIVE "_storm_r" AS (SELECT "id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "merged_into_id", "deleted_at", 1 AS "_storm_d", ARRAY["id"] AS "_storm_path" FROM "workflow_users" WHERE "id" = ANY($1) AND "deleted_at" IS NULL UNION ALL SELECT "_storm_rc"."id", "_storm_rc"."created_at", "_storm_rc"."updated_at", "_storm_rc"."project_id", "_storm_rc"."organization_id", "_storm_rc"."username", "_storm_rc"."password_hash", "_storm_rc"."tokens_valid_from", "_storm_rc"."external_id", "_storm_rc"."display_name", "_storm_rc"."email", "_storm_rc"."active", "_storm_rc"."fields", "_storm_rc"."away_from", "_storm_rc"."away_until", "_storm_rc"."away_note", "_storm_rc"."merged_into_id", "_storm_rc"."deleted_at", "_storm_r"."_storm_d" + 1, "_storm_r"."_storm_path" || "_storm_rc"."id" FROM "workflow_users" "_storm_rc" JOIN "_storm_r" ON "_storm_rc"."merged_into_id" = "_storm_r"."id" WHERE "_storm_r"."_storm_d" < $2 AND "_storm_rc"."deleted_at" IS NULL AND NOT "_storm_rc"."id" = ANY("_storm_r"."_storm_path")) SELECT "id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "merged_into_id", "deleted_at" FROM "_storm_r"`
+
+// Ascend returns the ancestors: the merged_into_id chain upward from each row.
+//
+// The roots themselves are included, at depth 1. maxDepth counts them,
+// so maxDepth of 1 returns exactly the roots and 2 adds one level.
+//
+// Rows come back in no guaranteed order — a tree has no total order
+// and inventing one would be a lie. Every row carries its merged_into_id, so the
+// caller reassembles the shape it wanted.
+func Ascend(ctx context.Context, ex runtime.Executor, roots [][16]byte, maxDepth int64) ([]Row, error) {
+	if len(roots) == 0 {
+		return nil, nil
+	}
+	if maxDepth <= 0 {
+		return nil, ErrDepth
+	}
+	rows, err := ex.Query(ctx, ascendSQL, []any{roots, maxDepth})
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var sl runtime.Slab
+	var out []Row
+	for rows.Next() {
+		out = append(out, Row{})
+		if err := scan(rows.RawValues(), &out[len(out)-1], &sl); err != nil {
+			return nil, err
+		}
+	}
+	return out, rows.Err()
+}
+
+const ascendSQL = `WITH RECURSIVE "_storm_r" AS (SELECT "id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "merged_into_id", "deleted_at", 1 AS "_storm_d", ARRAY["id"] AS "_storm_path" FROM "workflow_users" WHERE "id" = ANY($1) AND "deleted_at" IS NULL UNION ALL SELECT "_storm_rc"."id", "_storm_rc"."created_at", "_storm_rc"."updated_at", "_storm_rc"."project_id", "_storm_rc"."organization_id", "_storm_rc"."username", "_storm_rc"."password_hash", "_storm_rc"."tokens_valid_from", "_storm_rc"."external_id", "_storm_rc"."display_name", "_storm_rc"."email", "_storm_rc"."active", "_storm_rc"."fields", "_storm_rc"."away_from", "_storm_rc"."away_until", "_storm_rc"."away_note", "_storm_rc"."merged_into_id", "_storm_rc"."deleted_at", "_storm_r"."_storm_d" + 1, "_storm_r"."_storm_path" || "_storm_rc"."id" FROM "workflow_users" "_storm_rc" JOIN "_storm_r" ON "_storm_r"."merged_into_id" = "_storm_rc"."id" WHERE "_storm_r"."_storm_d" < $2 AND "_storm_rc"."deleted_at" IS NULL AND NOT "_storm_rc"."id" = ANY("_storm_r"."_storm_path")) SELECT "id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "merged_into_id", "deleted_at" FROM "_storm_r"`
+
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "workflow_users" ("id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING "id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at"`
+const insertSQL = `INSERT INTO "workflow_users" ("id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "merged_into_id", "deleted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING "id", "created_at", "updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "merged_into_id", "deleted_at"`
 
 const updatePrefix = `UPDATE "workflow_users" SET `
 const deletePrefix = `DELETE FROM "workflow_users"`
@@ -1706,10 +1812,11 @@ const (
 	dAwayFrom        uint64 = 1 << 11
 	dAwayUntil       uint64 = 1 << 12
 	dAwayNote        uint64 = 1 << 13
-	dDeletedAt       uint64 = 1 << 14
+	dMergedIntoID    uint64 = 1 << 14
+	dDeletedAt       uint64 = 1 << 15
 )
 
-const nUpdatable = 15
+const nUpdatable = 16
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
@@ -1727,6 +1834,7 @@ var setFrags = [nUpdatable]runtime.Frag{
 	{A: "\"away_from\" = $", B: ""},         // away_from
 	{A: "\"away_until\" = $", B: ""},        // away_until
 	{A: "\"away_note\" = $", B: ""},         // away_note
+	{A: "\"merged_into_id\" = $", B: ""},    // merged_into_id
 	{A: "\"deleted_at\" = $", B: ""},        // deleted_at
 }
 
@@ -1748,6 +1856,7 @@ var exprFrags = [nUpdatable]runtime.Frag{
 	{A: "\"away_from\" = now()", B: ""},  // away_from = the database's clock
 	{A: "\"away_until\" = now()", B: ""}, // away_until = the database's clock
 	{},                                   // away_note has no server-side form
+	{},                                   // merged_into_id has no server-side form
 	{A: "\"deleted_at\" = now()", B: ""}, // deleted_at = the database's clock
 }
 
@@ -1776,10 +1885,11 @@ const (
 	iAwayFrom        uint64 = 1 << 13
 	iAwayUntil       uint64 = 1 << 14
 	iAwayNote        uint64 = 1 << 15
-	iDeletedAt       uint64 = 1 << 16
+	iMergedIntoID    uint64 = 1 << 16
+	iDeletedAt       uint64 = 1 << 17
 )
 
-const nInsertable = 17
+const nInsertable = 18
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1799,6 +1909,7 @@ var insCols = [nInsertable]string{
 	"\"away_from\"",
 	"\"away_until\"",
 	"\"away_note\"",
+	"\"merged_into_id\"",
 	"\"deleted_at\"",
 }
 
@@ -1808,7 +1919,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"workflow_users\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"away_from\", \"away_until\", \"away_note\", \"deleted_at\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"away_from\", \"away_until\", \"away_note\", \"merged_into_id\", \"deleted_at\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1827,7 +1938,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"away_from\", \"away_until\", \"away_note\", \"deleted_at\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"project_id\", \"organization_id\", \"username\", \"password_hash\", \"tokens_valid_from\", \"external_id\", \"display_name\", \"email\", \"active\", \"fields\", \"away_from\", \"away_until\", \"away_note\", \"merged_into_id\", \"deleted_at\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -2060,6 +2171,20 @@ func (m *Mut) SetAwayNoteNull() {
 	m.expr &^= dAwayNote
 }
 
+func (m *Mut) SetMergedIntoID(v [16]byte) {
+	m.row.MergedIntoID = runtime.Null[[16]byte]{V: v, Valid: true}
+	m.dirty |= dMergedIntoID
+	m.expr &^= dMergedIntoID
+}
+
+// SetMergedIntoIDNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetMergedIntoIDNull() {
+	m.row.MergedIntoID = runtime.Null[[16]byte]{}
+	m.dirty |= dMergedIntoID
+	m.expr &^= dMergedIntoID
+}
+
 func (m *Mut) SetDeletedAt(v time.Time) {
 	m.row.DeletedAt = runtime.Null[time.Time]{V: v, Valid: true}
 	m.dirty |= dDeletedAt
@@ -2140,6 +2265,8 @@ func (n *Ins) insertArgs(args []any) []any {
 		case 15:
 			args = append(args, n.row.AwayNote.Arg())
 		case 16:
+			args = append(args, n.row.MergedIntoID.Arg())
+		case 17:
 			args = append(args, n.row.DeletedAt.Arg())
 		}
 	}
@@ -2289,6 +2416,18 @@ func (n *Ins) SetAwayNoteNull() {
 	n.set |= iAwayNote
 }
 
+func (n *Ins) SetMergedIntoID(v [16]byte) {
+	n.row.MergedIntoID = runtime.Null[[16]byte]{V: v, Valid: true}
+	n.set |= iMergedIntoID
+}
+
+// SetMergedIntoIDNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetMergedIntoIDNull() {
+	n.row.MergedIntoID = runtime.Null[[16]byte]{}
+	n.set |= iMergedIntoID
+}
+
 func (n *Ins) SetDeletedAt(v time.Time) {
 	n.row.DeletedAt = runtime.Null[time.Time]{V: v, Valid: true}
 	n.set |= iDeletedAt
@@ -2334,7 +2473,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 15)
+	set := make([]string, 0, 16)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -2347,15 +2486,15 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [3][]uint8{
-	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},
-	{2, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16},
-	{2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16},
+	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17},
+	{2, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17},
+	{2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17},
 }
 
 var assignNames = [3][]string{
-	{"updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at"},
-	{"updated_at", "organization_id", "username", "password_hash", "tokens_valid_from", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at"},
-	{"updated_at", "organization_id", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "deleted_at"},
+	{"updated_at", "project_id", "organization_id", "username", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "merged_into_id", "deleted_at"},
+	{"updated_at", "organization_id", "username", "password_hash", "tokens_valid_from", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "merged_into_id", "deleted_at"},
+	{"updated_at", "organization_id", "password_hash", "tokens_valid_from", "external_id", "display_name", "email", "active", "fields", "away_from", "away_until", "away_note", "merged_into_id", "deleted_at"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -2419,6 +2558,7 @@ var assignFor = map[string]string{
 	"away_from":         "\"away_from\" = EXCLUDED.\"away_from\"",
 	"away_until":        "\"away_until\" = EXCLUDED.\"away_until\"",
 	"away_note":         "\"away_note\" = EXCLUDED.\"away_note\"",
+	"merged_into_id":    "\"merged_into_id\" = EXCLUDED.\"merged_into_id\"",
 	"deleted_at":        "\"deleted_at\" = EXCLUDED.\"deleted_at\"",
 }
 
@@ -2500,7 +2640,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x1ffff}
+		n := Ins{row: *r, set: 0x3ffff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -2513,7 +2653,7 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 17)
+	args := make([]any, 0, 18)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -2530,6 +2670,7 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 	args = append(args, r.AwayFrom.Arg())
 	args = append(args, r.AwayUntil.Arg())
 	args = append(args, r.AwayNote.Arg())
+	args = append(args, r.MergedIntoID.Arg())
 	args = append(args, r.DeletedAt.Arg())
 	rows, err := ex.Query(ctx, insertSQL, args)
 	if err != nil {
@@ -2573,6 +2714,7 @@ var copyCols = []string{
 	"away_from",
 	"away_until",
 	"away_note",
+	"merged_into_id",
 	"deleted_at",
 }
 
@@ -2580,7 +2722,7 @@ var copyCols = []string{
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [17]any
+	buf  [18]any
 }
 
 func (s *rowSource) Next() bool {
@@ -2608,7 +2750,8 @@ func (s *rowSource) Values() []any {
 	s.buf[13] = r.AwayFrom.Ptr()
 	s.buf[14] = r.AwayUntil.Ptr()
 	s.buf[15] = r.AwayNote.Ptr()
-	s.buf[16] = r.DeletedAt.Ptr()
+	s.buf[16] = r.MergedIntoID.Ptr()
+	s.buf[17] = r.DeletedAt.Ptr()
 	return s.buf[:]
 }
 
@@ -2629,7 +2772,7 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 17)
+	args := make([]any, 0, 18)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -2646,6 +2789,7 @@ func InsertOp(r Row) runtime.BatchOp {
 	args = append(args, r.AwayFrom.Arg())
 	args = append(args, r.AwayUntil.Arg())
 	args = append(args, r.AwayNote.Arg())
+	args = append(args, r.MergedIntoID.Arg())
 	args = append(args, r.DeletedAt.Arg())
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
 }
@@ -2974,6 +3118,8 @@ func (m Mut) updateArgs(args []any) []any {
 		case 13:
 			args = append(args, m.row.AwayNote.Arg())
 		case 14:
+			args = append(args, m.row.MergedIntoID.Arg())
+		case 15:
 			args = append(args, m.row.DeletedAt.Arg())
 		}
 	}

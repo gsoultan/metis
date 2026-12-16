@@ -36,6 +36,9 @@ type OrganizationGroupRepository interface {
 	// EveryPerson returns every live person of the organization with their
 	// field values: what finding duplicates compares.
 	EveryPerson(ctx context.Context, organizationID uuid.UUID) ([]entities.WorkflowUser, error)
+	// MergePeople folds records that are one person into one of them. With
+	// apply false it says what the merge would do and changes nothing.
+	MergePeople(ctx context.Context, organizationID uuid.UUID, merge entities.PeopleMerge, apply bool) (entities.PeopleMergeResult, error)
 	// DeletePerson removes a person from the organization, and so from
 	// every project and group. Another organization's person is not found.
 	DeletePerson(ctx context.Context, organizationID, personID uuid.UUID) error

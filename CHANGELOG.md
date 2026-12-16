@@ -64,6 +64,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Merge records that are one person.**
+  `POST /api/v1/organizations/{id}/people/merge` with `{"keep": …, "merge":
+  […]}` folds up to 20 records into the one kept. `?dry_run=true` says what
+  the merge would do and changes nothing. The kept record keeps its own
+  values and fills what it lacks from the others; the reply lists what was
+  filled and what differed and is lost. Group memberships (a head stays a
+  head), the projects that held the merged records, sign-in devices and API
+  keys move to the kept record. The merged records are marked deleted and
+  point at it (migration 77 adds `workflow_users.merged_into_id`), so an
+  import that names one of them again updates the kept person instead of
+  bringing the duplicate back. For now only records with the same username
+  merge, since a task names its assignee by username.
+
 - **An organization makes and deletes its own groups.**
   `POST /api/v1/organizations/{id}/people-groups` makes a group, such as a
   division, department or team, that belongs to the organization and no

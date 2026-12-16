@@ -166,3 +166,7 @@ func (unavailableWorkflowUsers) CreateOrganizationGroup(context.Context, uuid.UU
 func (unavailableWorkflowUsers) DeleteOrganizationGroup(context.Context, uuid.UUID, uuid.UUID) error {
 	return apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) MergeOrganizationPeople(context.Context, uuid.UUID, entities.PeopleMerge, bool) (entities.PeopleMergeResult, error) {
+	return entities.PeopleMergeResult{}, apierr.Invalidf("%s", unavailableReason)
+}

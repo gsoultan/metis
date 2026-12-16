@@ -77,6 +77,12 @@ type WorkflowUser struct {
 	// AwayNote says why, for whoever reads People. Never routed on.
 	AwayNote *string
 
+	// MergedInto is the person this record was merged into. A merged record
+	// is marked deleted and keeps its project and username, so an import that
+	// names it again lands on the person it became rather than bringing the
+	// duplicate back.
+	MergedInto *WorkflowUser
+
 	DeletedAt *time.Time
 }
 
@@ -96,6 +102,7 @@ func (u *WorkflowUser) Schema(t *storm.Table) {
 	t.Col(&u.Email).Size(320)
 	t.Col(&u.Active).Index()
 	t.Col(&u.Fields).Default(emptyJSONObject)
+	t.Col(&u.MergedInto).OnDelete(storm.SetNull).Index()
 	t.Col(&u.DeletedAt).Index()
 	// Declared, so the predicate is compiled into every read of this table
 	// rather than written out at each call site. See the note in doc.go.

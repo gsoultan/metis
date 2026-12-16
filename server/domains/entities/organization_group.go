@@ -102,3 +102,37 @@ type DuplicatePerson struct {
 	ExternalID string    `json:"external_id,omitzero"`
 	ProjectID  uuid.UUID `json:"project_id"`
 }
+
+// MaxPeopleMerged bounds how many records one merge folds into the kept one.
+const MaxPeopleMerged = 20
+
+// PeopleMerge folds records that are one person into one of them.
+type PeopleMerge struct {
+	// Keep is the record that stays.
+	Keep uuid.UUID `json:"keep"`
+	// Merge are the records folded into it. They must share its username.
+	Merge []uuid.UUID `json:"merge"`
+}
+
+// PeopleMergeResult says what a merge does, or did.
+type PeopleMergeResult struct {
+	Kept   PersonRef   `json:"kept"`
+	Merged []PersonRef `json:"merged"`
+	// Filled names what the kept record had empty and takes from a merged
+	// one: "display_name", "email", "external_id", "password" or
+	// "field:<key>".
+	Filled []string `json:"filled"`
+	// Dropped names what a merged record had that differs from the kept one
+	// and is not kept. Merging loses these values.
+	Dropped []string `json:"dropped"`
+	// Projects counts the projects that now list the kept record because a
+	// merged one was theirs or on their list.
+	Projects int `json:"projects"`
+	// Groups counts the group memberships moved to the kept record.
+	Groups int `json:"groups"`
+	// Devices and APIKeys count the sign-in devices and API keys moved.
+	Devices int `json:"devices"`
+	APIKeys int `json:"api_keys"`
+	// Applied is false for a dry run.
+	Applied bool `json:"applied"`
+}

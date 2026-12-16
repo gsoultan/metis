@@ -1219,6 +1219,7 @@ func _assertWorkflowUserShape(m m0.WorkflowUser) {
 		m.AwayFrom,
 		m.AwayUntil,
 		m.AwayNote,
+		m.MergedInto,
 		m.DeletedAt,
 	}
 }

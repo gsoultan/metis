@@ -291,3 +291,34 @@ func MakeDeleteOrganizationGroupEndpoint(s services.ServiceFacade) endpoint.Endp
 		return OrganizationGroupMemberResponse{Err: s.DeleteOrganizationGroup(ctx, organizationID, groupID)}, nil
 	}
 }
+
+// MergeOrganizationPeopleRequest folds records that are one person into one.
+type MergeOrganizationPeopleRequest struct {
+	OrganizationGroupRequest
+	entities.PeopleMerge
+	DryRun bool `json:"-"`
+}
+
+type MergeOrganizationPeopleResponse struct {
+	entities.PeopleMergeResult
+	Err error `json:"err,omitzero"`
+}
+
+func (r MergeOrganizationPeopleResponse) Failed() error { return r.Err }
+
+// MakeMergeOrganizationPeopleEndpoint merges people, or says what merging
+// them would do.
+func MakeMergeOrganizationPeopleEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(MergeOrganizationPeopleRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected a MergeOrganizationPeopleRequest, got %T", request)
+		}
+		organizationID, _, _, err := req.ids(false, false)
+		if err != nil {
+			return MergeOrganizationPeopleResponse{Err: err}, nil
+		}
+		result, err := s.MergeOrganizationPeople(ctx, organizationID, req.PeopleMerge, req.DryRun)
+		return MergeOrganizationPeopleResponse{PeopleMergeResult: result, Err: err}, nil
+	}
+}
