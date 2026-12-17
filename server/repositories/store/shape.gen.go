@@ -649,6 +649,21 @@ func _assertPersonFieldShape(m m0.PersonField) {
 	}
 }
 
+// _assertPersonShareShape fails to compile if m0.PersonShare gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertPersonShareShape(m m0.PersonShare) {
+	type shape m0.PersonShare
+	_ = shape{
+		m.Model,
+		m.WorkflowUser,
+		m.FromOrganization,
+		m.ToOrganization,
+		m.SharedBy,
+		m.AcceptedBy,
+		m.AcceptedAt,
+	}
+}
+
 // _assertPlatformAssignmentShape fails to compile if m0.PlatformAssignment gains, loses, renames or
 // reorders a field. Regenerate: `storm generate`.
 func _assertPlatformAssignmentShape(m m0.PlatformAssignment) {

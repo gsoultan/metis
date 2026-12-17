@@ -1,0 +1,347 @@
+package pg
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/gsoultan/storm/v2/runtime"
+
+	"github.com/gsoultan/metis/internal/pkg/apierr"
+	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/repositories/contracts"
+	"github.com/gsoultan/metis/server/repositories/db"
+	"github.com/gsoultan/metis/server/repositories/store/organization"
+	"github.com/gsoultan/metis/server/repositories/store/personshare"
+	"github.com/gsoultan/metis/server/repositories/store/project"
+	"github.com/gsoultan/metis/server/repositories/store/projectpeoplemember"
+	"github.com/gsoultan/metis/server/repositories/store/workflowgroup"
+	"github.com/gsoultan/metis/server/repositories/store/workflowgroupmembership"
+	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
+)
+
+type personShareRepository struct {
+	conn
+}
+
+// NewPersonShareRepository keeps the people one organization shares with
+// another.
+func NewPersonShareRepository(c *db.Conn) contracts.PersonShareRepository {
+	return &personShareRepository{conn: conn{conn: c}}
+}
+
+// Share shares one of the organization's own people with another
+// organization. The share waits for that organization to accept it.
+func (r *personShareRepository) Share(ctx context.Context, from, personID, to uuid.UUID, by string) (entities.PersonShare, error) {
+	if err := r.requireOwnOrganization(ctx, from); err != nil {
+		return entities.PersonShare{}, err
+	}
+	if from == to {
+		return entities.PersonShare{}, apierr.Invalidf("a person is shared with another organization, not their own")
+	}
+	var out entities.PersonShare
+	err := r.conn.conn.Transact(ctx, func(txCtx context.Context) error {
+		ex, err := r.conn.conn.Executor(txCtx)
+		if err != nil {
+			return err
+		}
+		// Only the home organization shares: somebody shared with it is not
+		// its to pass on.
+		person, found, err := workflowuser.New().
+			Where(workflowuser.ID.Eq(personID), workflowuser.OrganizationID.Eq(from)).
+			One(txCtx, ex)
+		if err != nil {
+			return fmt.Errorf("could not read the person to share: %w", err)
+		}
+		if !found {
+			return fmt.Errorf("%w: the organization has no such person", apierr.ErrNotFound)
+		}
+		if _, found, err := organization.New().Where(organization.ID.Eq(to)).One(txCtx, ex); err != nil {
+			return fmt.Errorf("could not read the organization to share with: %w", err)
+		} else if !found {
+			return fmt.Errorf("%w: no organization to share with", apierr.ErrNotFound)
+		}
+		ins := personshare.Create()
+		ins.SetWorkflowUserID(person.ID)
+		ins.SetFromOrganizationID(from)
+		ins.SetToOrganizationID(to)
+		ins.SetSharedBy(by)
+		ins.DoNothing()
+		row, err := ins.Insert(txCtx, ex)
+		if errors.Is(err, runtime.ErrConflict) {
+			return apierr.Invalidf("%s is already shared with that organization", person.Username)
+		}
+		if err != nil {
+			return fmt.Errorf("could not share %s: %w", person.Username, err)
+		}
+		shares, err := sharesFrom(txCtx, ex, []personshare.Row{row})
+		if err != nil {
+			return err
+		}
+		out = shares[0]
+		return nil
+	})
+	return out, err
+}
+
+// List returns the people the organization shares with others and the
+// people others share with it, accepted or not.
+func (r *personShareRepository) List(ctx context.Context, organizationID uuid.UUID) (entities.PersonShares, error) {
+	out := entities.PersonShares{Outgoing: []entities.PersonShare{}, Incoming: []entities.PersonShare{}}
+	if err := r.requireOwnOrganization(ctx, organizationID); err != nil {
+		return out, err
+	}
+	ex, err := r.conn.conn.Executor(ctx)
+	if err != nil {
+		return out, err
+	}
+	rows, err := everyRow[personshare.Row](ctx, ex, personshare.New().AnyOf(
+		personshare.And(personshare.FromOrganizationID.Eq(organizationID)),
+		personshare.And(personshare.ToOrganizationID.Eq(organizationID)),
+	))
+	if err != nil {
+		return out, fmt.Errorf("could not read the organization's shares: %w", err)
+	}
+	shares, err := sharesFrom(ctx, ex, rows)
+	if err != nil {
+		return out, err
+	}
+	for _, share := range shares {
+		if share.From.ID == organizationID {
+			out.Outgoing = append(out.Outgoing, share)
+		} else {
+			out.Incoming = append(out.Incoming, share)
+		}
+	}
+	return out, nil
+}
+
+// Accept takes a share made with the organization. Accepting one already
+// accepted changes nothing.
+func (r *personShareRepository) Accept(ctx context.Context, organizationID, shareID uuid.UUID, by string) (entities.PersonShare, error) {
+	if err := r.requireOwnOrganization(ctx, organizationID); err != nil {
+		return entities.PersonShare{}, err
+	}
+	var out entities.PersonShare
+	err := r.conn.conn.Transact(ctx, func(txCtx context.Context) error {
+		ex, err := r.conn.conn.Executor(txCtx)
+		if err != nil {
+			return err
+		}
+		row, err := shareTo(txCtx, ex, organizationID, shareID)
+		if err != nil {
+			return err
+		}
+		if _, accepted := row.AcceptedAt.Get(); !accepted {
+			var m personshare.Mut
+			m.SetAcceptedBy(by)
+			m.SetAcceptedAtNow()
+			m.SetUpdatedAtNow()
+			if _, err := personshare.New().Where(personshare.ID.Eq(row.ID)).UpdateAll(txCtx, ex, m); err != nil {
+				return fmt.Errorf("could not accept the share: %w", err)
+			}
+			row.AcceptedBy = runtime.Null[string]{V: by, Valid: true}
+			row.AcceptedAt = runtime.Null[time.Time]{V: time.Now(), Valid: true}
+		}
+		shares, err := sharesFrom(txCtx, ex, []personshare.Row{row})
+		if err != nil {
+			return err
+		}
+		out = shares[0]
+		return nil
+	})
+	return out, err
+}
+
+// End ends a share from either side. What the receiving organization kept
+// about the person goes with it: their memberships of its groups and their
+// place on its projects' lists. With apply false it only says so.
+func (r *personShareRepository) End(ctx context.Context, organizationID, shareID uuid.UUID, apply bool) (entities.ShareEnding, error) {
+	if err := r.requireOwnOrganization(ctx, organizationID); err != nil {
+		return entities.ShareEnding{}, err
+	}
+	var out entities.ShareEnding
+	err := r.conn.conn.Transact(ctx, func(txCtx context.Context) error {
+		ex, err := r.conn.conn.Executor(txCtx)
+		if err != nil {
+			return err
+		}
+		row, found, err := personshare.New().
+			Where(personshare.ID.Eq(shareID)).
+			AnyOf(
+				personshare.And(personshare.FromOrganizationID.Eq(organizationID)),
+				personshare.And(personshare.ToOrganizationID.Eq(organizationID)),
+			).
+			ForUpdate().
+			One(txCtx, ex)
+		if err != nil {
+			return fmt.Errorf("could not read the share: %w", err)
+		}
+		if !found {
+			return fmt.Errorf("%w: the organization has no such share", apierr.ErrNotFound)
+		}
+		shares, err := sharesFrom(txCtx, ex, []personshare.Row{row})
+		if err != nil {
+			return err
+		}
+		out.Share = shares[0]
+
+		groups, err := everyRow[workflowgroup.Row](txCtx, ex, workflowgroup.New().Where(workflowgroup.OrganizationID.Eq(row.ToOrganizationID)))
+		if err != nil {
+			return fmt.Errorf("could not read the receiving organization's groups: %w", err)
+		}
+		groupIDs := make([][16]byte, 0, len(groups))
+		for _, g := range groups {
+			groupIDs = append(groupIDs, g.ID)
+		}
+		projects, err := everyRow[project.Row](txCtx, ex, project.New().Where(project.OrganizationID.Eq(row.ToOrganizationID)))
+		if err != nil {
+			return fmt.Errorf("could not read the receiving organization's projects: %w", err)
+		}
+		projectIDs := make([][16]byte, 0, len(projects))
+		for _, p := range projects {
+			projectIDs = append(projectIDs, p.ID)
+		}
+		memberships := workflowgroupmembership.New().Where(workflowgroupmembership.WorkflowUserID.Eq(row.WorkflowUserID))
+		if len(groupIDs) > 0 {
+			memberships = memberships.Where(workflowgroupmembership.WorkflowGroupID.In(groupIDs...))
+			n, err := memberships.Count(txCtx, ex)
+			if err != nil {
+				return fmt.Errorf("could not count the person's groups: %w", err)
+			}
+			out.Groups = int(n)
+		}
+		picks := projectpeoplemember.New().Where(projectpeoplemember.WorkflowUserID.Eq(row.WorkflowUserID))
+		if len(projectIDs) > 0 {
+			picks = picks.Where(projectpeoplemember.ProjectID.In(projectIDs...))
+			n, err := picks.Count(txCtx, ex)
+			if err != nil {
+				return fmt.Errorf("could not count the person's projects: %w", err)
+			}
+			out.Projects = int(n)
+		}
+		if !apply {
+			return nil
+		}
+		if out.Groups > 0 {
+			if _, err := memberships.DeleteAll(txCtx, ex); err != nil {
+				return fmt.Errorf("could not take the person out of the organization's groups: %w", err)
+			}
+		}
+		if out.Projects > 0 {
+			if _, err := picks.DeleteAll(txCtx, ex); err != nil {
+				return fmt.Errorf("could not take the person off the organization's projects: %w", err)
+			}
+		}
+		if _, err := personshare.New().Where(personshare.ID.Eq(row.ID)).DeleteAll(txCtx, ex); err != nil {
+			return fmt.Errorf("could not end the share: %w", err)
+		}
+		out.Applied = true
+		return nil
+	})
+	return out, err
+}
+
+// shareTo reads a share made with the organization, locked.
+func shareTo(ctx context.Context, ex runtime.Executor, organizationID, shareID uuid.UUID) (personshare.Row, error) {
+	row, found, err := personshare.New().
+		Where(personshare.ID.Eq(shareID), personshare.ToOrganizationID.Eq(organizationID)).
+		ForUpdate().
+		One(ctx, ex)
+	if err != nil {
+		return row, fmt.Errorf("could not read the share: %w", err)
+	}
+	if !found {
+		return row, fmt.Errorf("%w: no share was made with the organization", apierr.ErrNotFound)
+	}
+	return row, nil
+}
+
+// acceptedShares returns the people shared with the organization that it
+// accepted, by id, with the organization they come from.
+func acceptedShares(ctx context.Context, ex runtime.Executor, organizationID uuid.UUID) (map[[16]byte][16]byte, error) {
+	rows, err := everyRow[personshare.Row](ctx, ex, personshare.New().
+		Where(personshare.ToOrganizationID.Eq(organizationID), personshare.AcceptedAt.IsNotNull()))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the people shared with the organization: %w", err)
+	}
+	out := make(map[[16]byte][16]byte, len(rows))
+	for _, row := range rows {
+		out[row.WorkflowUserID] = row.FromOrganizationID
+	}
+	return out, nil
+}
+
+// sharesFrom reads the people and organizations of share rows. A share of
+// somebody since deleted is left out: there is nobody left to share.
+func sharesFrom(ctx context.Context, ex runtime.Executor, rows []personshare.Row) ([]entities.PersonShare, error) {
+	if len(rows) == 0 {
+		return []entities.PersonShare{}, nil
+	}
+	personIDs := make([][16]byte, 0, len(rows))
+	orgIDs := make([][16]byte, 0, 2*len(rows))
+	for _, row := range rows {
+		personIDs = append(personIDs, row.WorkflowUserID)
+		orgIDs = append(orgIDs, row.FromOrganizationID, row.ToOrganizationID)
+	}
+	people, err := everyRow[workflowuser.Row](ctx, ex, workflowuser.New().Where(workflowuser.ID.In(personIDs...)))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the shared people: %w", err)
+	}
+	byPerson := make(map[[16]byte]workflowuser.Row, len(people))
+	for _, p := range people {
+		byPerson[p.ID] = p
+	}
+	orgs, err := everyRow[organization.Row](ctx, ex, organization.New().Where(organization.ID.In(orgIDs...)))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the organizations of the shares: %w", err)
+	}
+	names := make(map[[16]byte]string, len(orgs))
+	for _, o := range orgs {
+		names[o.ID] = o.Name
+	}
+	out := make([]entities.PersonShare, 0, len(rows))
+	for _, row := range rows {
+		person, ok := byPerson[row.WorkflowUserID]
+		if !ok {
+			continue
+		}
+		share := entities.PersonShare{
+			ID:         row.ID,
+			Person:     entities.PersonRef{ID: person.ID, Username: person.Username, DisplayName: valueOr(person.DisplayName)},
+			Email:      valueOr(person.Email),
+			From:       entities.OrganizationRef{ID: row.FromOrganizationID, Name: names[row.FromOrganizationID]},
+			To:         entities.OrganizationRef{ID: row.ToOrganizationID, Name: names[row.ToOrganizationID]},
+			SharedBy:   row.SharedBy,
+			SharedAt:   row.CreatedAt,
+			AcceptedBy: valueOr(row.AcceptedBy),
+		}
+		if at, ok := row.AcceptedAt.Get(); ok {
+			share.AcceptedAt = &at
+		}
+		out = append(out, share)
+	}
+	return out, nil
+}
+
+// organizationNames names the organizations people are shared from.
+func organizationNames(ctx context.Context, ex runtime.Executor, shared map[[16]byte][16]byte) (map[[16]byte]string, error) {
+	if len(shared) == 0 {
+		return nil, nil
+	}
+	ids := make([][16]byte, 0, len(shared))
+	for _, from := range shared {
+		ids = append(ids, from)
+	}
+	rows, err := everyRow[organization.Row](ctx, ex, organization.New().Where(organization.ID.In(ids...)))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the organizations people are shared from: %w", err)
+	}
+	out := make(map[[16]byte]string, len(rows))
+	for _, row := range rows {
+		out[row.ID] = row.Name
+	}
+	return out, nil
+}

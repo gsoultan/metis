@@ -170,3 +170,19 @@ func (unavailableWorkflowUsers) DeleteOrganizationGroup(context.Context, uuid.UU
 func (unavailableWorkflowUsers) MergeOrganizationPeople(context.Context, uuid.UUID, entities.PeopleMerge, bool) (entities.PeopleMergeResult, error) {
 	return entities.PeopleMergeResult{}, apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) SharePerson(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (entities.PersonShare, error) {
+	return entities.PersonShare{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) ListPersonShares(context.Context, uuid.UUID) (entities.PersonShares, error) {
+	return entities.PersonShares{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) AcceptPersonShare(context.Context, uuid.UUID, uuid.UUID) (entities.PersonShare, error) {
+	return entities.PersonShare{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) EndPersonShare(context.Context, uuid.UUID, uuid.UUID, bool) (entities.ShareEnding, error) {
+	return entities.ShareEnding{}, apierr.Invalidf("%s", unavailableReason)
+}

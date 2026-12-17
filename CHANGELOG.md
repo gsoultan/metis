@@ -64,6 +64,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Share a person with another organization.** An administrator of the
+  person's home organization shares them with
+  `POST /api/v1/organizations/{id}/people/{person}/shares`
+  `{"organization_id": …}`. The share waits until an administrator of the
+  other organization accepts it with
+  `POST /api/v1/organizations/{id}/people-shares/{share}/accept`; before
+  that, nobody appears there. `GET /api/v1/organizations/{id}/people-shares`
+  lists the shares going out and coming in. Either side ends one with
+  `DELETE …/people-shares/{share}`, and `?dry_run=true` first says how many
+  of the receiving organization's groups and projects the person would
+  leave. Ending a share removes only what the receiving organization kept;
+  the person stays as they were at home. Only the person's name, username
+  and email cross: the receiving organization's People list marks them
+  `shared_from` and shows no home project or external ID. Each share, accept
+  and end is logged with who did it and for which organization. Migration 78
+  adds `person_shares`. Using shared people in the receiving organization's
+  groups, projects and routing comes next.
+
 - **An import finds the person the organization already has.** Importing,
   syncing or adding somebody another project of the organization brought in
   puts that person on the project's list instead of making a second record.

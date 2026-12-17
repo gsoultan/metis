@@ -333,6 +333,12 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.DeleteOrganizationPerson = designer("DeleteOrganizationPeople")(participantEndpoints.DeleteOrganizationPerson)
 	participantEndpoints.MergeOrganizationPeople = designer("MergeOrganizationPeople")(participantEndpoints.MergeOrganizationPeople)
 	participantEndpoints.ListOrganizationPeople = protected("ListOrganizationPeople")(participantEndpoints.ListOrganizationPeople)
+	// Sharing crosses from one organization to another, so it is an
+	// administrator's to do on either side.
+	participantEndpoints.SharePerson = adminOnly("ShareOrganizationPeople")(participantEndpoints.SharePerson)
+	participantEndpoints.ListPersonShares = protected("ListOrganizationPeopleShares")(participantEndpoints.ListPersonShares)
+	participantEndpoints.AcceptPersonShare = adminOnly("AcceptOrganizationPeopleShare")(participantEndpoints.AcceptPersonShare)
+	participantEndpoints.EndPersonShare = adminOnly("EndOrganizationPeopleShare")(participantEndpoints.EndPersonShare)
 	// Finding duplicates compares every project's records, emails and field
 	// values included, and is the first step of merging them, so it takes the
 	// role that manages People.

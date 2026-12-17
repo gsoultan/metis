@@ -56,6 +56,8 @@ func All() []any {
 		&ProjectPeopleScope{},
 		&ProjectPeopleGroup{},
 		&ProjectPeopleMember{},
+		// People another organization shares with this one.
+		&PersonShare{},
 
 		// The runtime: what is actually executing, and what it produced.
 		&ProcessInstance{},

@@ -74,8 +74,13 @@ type OrganizationPerson struct {
 	Email       string    `json:"email,omitzero"`
 	ExternalID  string    `json:"external_id,omitzero"`
 	Active      bool      `json:"active"`
-	// ProjectID is the project the person was made in.
-	ProjectID uuid.UUID `json:"project_id"`
+	// ProjectID is the project the person was made in. Empty for somebody
+	// another organization shares: their home is not this organization's to
+	// see.
+	ProjectID *uuid.UUID `json:"project_id,omitzero"`
+	// SharedFrom is the home organization of somebody another organization
+	// shares with this one; nil for the organization's own people.
+	SharedFrom *OrganizationRef `json:"shared_from,omitzero"`
 	// Groups are the groups the person is in, by id; MainGroup is the one
 	// marked main, if any.
 	Groups    []uuid.UUID `json:"groups"`
