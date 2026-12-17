@@ -23,6 +23,21 @@ func (w world) merge(t *testing.T, keep uuid.UUID, merge []uuid.UUID, dryRun boo
 	return code, out, raw
 }
 
+// legacyPersonIn writes a second record of somebody straight into a project,
+// as projects kept people before an organization's people were one list. An
+// import no longer makes one: it finds the person the organization has.
+func (w world) legacyPersonIn(t *testing.T, project uuid.UUID, username string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := w.conn.Main().QueryRow(t.Context(),
+		`INSERT INTO workflow_users (project_id, organization_id, username, active) VALUES ($1, $2, $3, true) RETURNING id`,
+		project, w.org, username).Scan(&id); err != nil {
+		t.Fatalf("seed a second %s: %v", username, err)
+	}
+	w.exec(t, "INSERT INTO project_people_members (project_id, workflow_user_id) VALUES ($1, $2)", project, id)
+	return id
+}
+
 func (w world) scalar(t *testing.T, sql string, args ...any) string {
 	t.Helper()
 	var out *string
@@ -44,7 +59,7 @@ func TestTwoRecordsOfOnePersonAreMergedIntoOne(t *testing.T) {
 	w := newWorld(t)
 	sales := w.newProject(t, w.org, "Sales")
 	keep := w.personIn(t, w.project, "ada")
-	other := w.personIn(t, sales, "ada")
+	other := w.legacyPersonIn(t, sales, "ada")
 	w.exec(t, "UPDATE workflow_users SET email = 'ada@acme.test' WHERE id = $1", keep)
 	w.exec(t, "UPDATE workflow_users SET email = 'ada@sales.test', external_id = 'E-1', fields = '{\"grade\":\"7\"}' WHERE id = $1", other)
 	closers := w.newOrgGroup(t, "Closers")
@@ -81,7 +96,7 @@ func TestTwoRecordsOfOnePersonAreMergedIntoOne(t *testing.T) {
 		t.Fatalf("the device belongs to %s, want the kept record", got)
 	}
 
-	t.Run("an import naming the merged record lands on the kept one", func(t *testing.T) {
+	t.Run("an import naming the merged record lands on the kept one, whose home decides her name", func(t *testing.T) {
 		created, err := pg.NewWorkflowUserRepository(w.conn).Upsert(entities.WithSystemContext(t.Context()), entities.WorkflowUser{
 			Project: &entities.Project{ID: sales}, Username: "ada", DisplayName: "Ada Lovelace", Active: true,
 		})
@@ -91,8 +106,8 @@ func TestTwoRecordsOfOnePersonAreMergedIntoOne(t *testing.T) {
 		if !w.removed(t, other) {
 			t.Fatal("the import brought the merged record back")
 		}
-		if got := w.scalar(t, "SELECT display_name FROM workflow_users WHERE id = $1", keep); got != "Ada Lovelace" {
-			t.Fatalf("kept record's name = %q, want the import's", got)
+		if got := w.scalar(t, "SELECT display_name FROM workflow_users WHERE id = $1", keep); got != "" {
+			t.Fatalf("kept record's name = %q, want it left as her home project has it", got)
 		}
 		var live int
 		if err := w.conn.Main().QueryRow(t.Context(),

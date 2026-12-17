@@ -64,6 +64,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **An import finds the person the organization already has.** Importing,
+  syncing or adding somebody another project of the organization brought in
+  puts that person on the project's list instead of making a second record.
+  Their home project keeps deciding their name, email, external ID and
+  whether they are active; the import summary counts them as `linked` and
+  lists in `notes` the rows that said something different. Two records of
+  the same username elsewhere are refused until they are merged, and a
+  rename by external ID of somebody homed elsewhere is refused for the
+  project that brought them in to make.
+- **A sync deactivates only its own project's people.** A source set to
+  deactivate the people it stops naming leaves alone anybody another project
+  brought in, who used to be deactivated for every project.
+
 - **Route a step by group.** A people match condition can test the
   organization's groups: `{"field": "group", "op": "in"}` or `"in_or_inside"`
   a group, `{"field": "group_role", "op": "head_of"}` a group, and

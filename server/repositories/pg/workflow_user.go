@@ -295,6 +295,17 @@ func (r *workflowUserRepository) Upsert(ctx context.Context, participant entitie
 	if err != nil {
 		return false, err
 	}
+	if !found {
+		// The organization's people are one list: somebody another project
+		// brought in is the same person here, not a second record of them.
+		home, elsewhere, err := homedElsewhere(ctx, ex, organization, participant)
+		if err != nil {
+			return false, err
+		}
+		if elsewhere {
+			return false, r.linkFromElsewhere(ctx, participant, home)
+		}
+	}
 	ins := workflowuser.Create()
 	ins.SetProjectID(participant.Project.ID)
 	ins.SetOrganizationID(organization)
@@ -354,6 +365,57 @@ func (r *workflowUserRepository) Upsert(ctx context.Context, participant entitie
 		return nil
 	})
 	return created, err
+}
+
+// homedElsewhere finds the live person of the organization with the
+// participant's username whose home is another project. Two such records are
+// one person kept twice, from before people belonged to the organization:
+// writing to either would pick one at random, so the write is refused until
+// they are merged.
+func homedElsewhere(ctx context.Context, ex runtime.Executor, organization [16]byte, participant entities.WorkflowUser) (workflowuser.Row, bool, error) {
+	rows, err := workflowuser.New().
+		Where(
+			workflowuser.OrganizationID.Eq(organization),
+			workflowuser.Username.Eq(participant.Username),
+			workflowuser.ProjectID.NotEq(participant.Project.ID),
+		).
+		Limit(2).
+		All(ctx, ex, nil)
+	if err != nil {
+		return workflowuser.Row{}, false, fmt.Errorf("could not look for %q in the organization: %w", participant.Username, err)
+	}
+	switch len(rows) {
+	case 0:
+		return workflowuser.Row{}, false, nil
+	case 1:
+		return rows[0], true, nil
+	}
+	return workflowuser.Row{}, false, apierr.Invalidf("the organization keeps %q more than once; merge the records before bringing them into another project", participant.Username)
+}
+
+// linkFromElsewhere puts somebody another project brought in on this
+// project's list and writes the person fields the participant carries.
+//
+// Their name, email, external ID and whether they are active are left as
+// their home project has them: two projects' directories disagreeing about
+// somebody must not take turns rewriting them, or deactivate them for every
+// project because one feed stopped naming them.
+func (r *workflowUserRepository) linkFromElsewhere(ctx context.Context, participant entities.WorkflowUser, home workflowuser.Row) error {
+	return r.conn.Transact(ctx, func(txCtx context.Context) error {
+		ex, err := r.conn.Executor(txCtx)
+		if err != nil {
+			return err
+		}
+		if err := keepInProject(txCtx, ex, participant.Project.ID, home.ID); err != nil {
+			return err
+		}
+		if len(participant.Fields) > 0 {
+			if _, err := r.SetFields(txCtx, participant.Project.ID, home.ID, participant.Fields); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // landOnMerged handles an import that named a record merged into another

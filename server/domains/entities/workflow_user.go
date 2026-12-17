@@ -115,6 +115,12 @@ type ImportSummary struct {
 	// alone, because a partial file is not a statement about everybody it
 	// omits.
 	Deactivated int `json:"deactivated,omitzero"`
+	// Linked counts the people another project of the organization already
+	// had, put on this project's list rather than made a second time.
+	Linked int `json:"linked,omitzero"`
+	// Notes are rows that were imported but whose name, email or active flag
+	// was not applied, because the person's home project decides them.
+	Notes []ImportProblem `json:"notes,omitzero"`
 	// Problems are the rows that were not imported, each with its line.
 	Problems []ImportProblem `json:"problems,omitzero"`
 }

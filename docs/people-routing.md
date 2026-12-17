@@ -161,6 +161,13 @@ up to date, by hand or with a scheduled sync that maps columns as
 - **Someone leaves HR or the company.** Remove them from the team, or
   deactivate them. New tasks no longer reach them. Their history stays: every
   task they completed, and every timeline entry, still names them.
+- **Several projects import the same person.** People belong to the
+  organization. A project whose import or sync names somebody another project
+  already brought in puts that person on its own list rather than making a
+  second record, and sets their person fields. Their home project decides
+  their name, email and whether they are active; the import's `notes` list
+  where the two disagree. A sync that deactivates the people it stops naming
+  only deactivates its own project's people.
 - **The requester changes.** The run reads the requester as they were when
   they submitted. Set `starter_details` to `now` to read them as People has
   them when the task is made.

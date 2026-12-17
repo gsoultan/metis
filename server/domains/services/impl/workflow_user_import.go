@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -212,11 +213,16 @@ func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, pa
 
 	for _, plan := range userimport.Plan(existing, parsed.Rows) {
 		row := plan.Row
+		elsewhere := plan.Person != nil && plan.Person.Project != nil && plan.Person.Project.ID != projectID
 		switch plan.Outcome {
 		case userimport.OutcomeConflict:
 			refuse(row, plan.Reason)
 			continue
 		case userimport.OutcomeRenamed:
+			if elsewhere {
+				refuse(row, fmt.Sprintf("renamed from %q in the source, but another project of the organization brought them in; rename them there", plan.Person.Username))
+				continue
+			}
 			moved, err := s.rename(ctx, projectID, plan, moveOpenTasks)
 			if err != nil {
 				refuse(row, err.Error())
@@ -241,6 +247,28 @@ func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, pa
 			refuse(row, reasonFor(err))
 			continue
 		}
+		if !created && (elsewhere || plan.Person == nil) {
+			// The row landed on somebody another project brought in: their
+			// home project decides who they are, and this row only adds
+			// them here and sets their fields.
+			note, linked, err := s.homedElsewhere(ctx, projectID, row, plan.Person)
+			if err != nil {
+				refuse(row, reasonFor(err))
+				continue
+			}
+			if linked {
+				summary.Linked++
+			} else {
+				summary.Unchanged++
+			}
+			if note != "" {
+				summary.Notes = append(summary.Notes, entities.ImportProblem{Line: row.Line, Username: row.Username, Reason: note})
+			}
+			if err := s.joinGroups(ctx, projectID, row, groups, &summary); err != nil {
+				refuse(row, reasonFor(err))
+			}
+			continue
+		}
 		switch {
 		case created:
 			summary.Created++
@@ -255,7 +283,40 @@ func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, pa
 		}
 	}
 	sortProblems(summary.Problems)
+	sortProblems(summary.Notes)
 	return summary, nil
+}
+
+// homedElsewhere reads who a row landed on when the write made nobody new
+// and the project had no record of its own: somebody another project of the
+// organization brought in. linked is true when the project did not reach
+// them before; note says what the row said differently from their record.
+func (s *workflowUserService) homedElsewhere(ctx context.Context, projectID uuid.UUID, row userimport.Row, before *entities.WorkflowUser) (note string, linked bool, err error) {
+	person, err := s.participants.GetByUsername(ctx, projectID, row.Username)
+	if err != nil {
+		return "", false, err
+	}
+	if person.Project == nil || person.Project.ID == projectID {
+		// The project's own record after all, written as any other.
+		return "", false, nil
+	}
+	var differs []string
+	if row.DisplayName != "" && row.DisplayName != person.DisplayName {
+		differs = append(differs, "name")
+	}
+	if row.Email != "" && !strings.EqualFold(row.Email, person.Email) {
+		differs = append(differs, "email")
+	}
+	if row.Active != person.Active {
+		differs = append(differs, "active")
+	}
+	if row.ExternalID != "" && row.ExternalID != person.ExternalID {
+		differs = append(differs, "external ID")
+	}
+	if len(differs) > 0 {
+		note = fmt.Sprintf("the %s differs from the record in their home project, which decides it; change it there", strings.Join(differs, ", "))
+	}
+	return note, before == nil, nil
 }
 
 // rename applies a rename the source reported. One that would leave open
