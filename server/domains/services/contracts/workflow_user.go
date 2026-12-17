@@ -144,4 +144,15 @@ type WorkflowUserService interface {
 	// from every project and group. Removing somebody from one project only
 	// takes them off that project; this is the one way to delete them.
 	DeleteOrganizationPerson(ctx context.Context, organizationID, personID uuid.UUID) error
+
+	// SharePerson shares one of the organization's own people with another
+	// organization, which must accept before they appear there.
+	SharePerson(ctx context.Context, organizationID, personID, to uuid.UUID) (entities.PersonShare, error)
+	// ListPersonShares lists the organization's shares, both ways.
+	ListPersonShares(ctx context.Context, organizationID uuid.UUID) (entities.PersonShares, error)
+	// AcceptPersonShare takes a share made with the organization.
+	AcceptPersonShare(ctx context.Context, organizationID, shareID uuid.UUID) (entities.PersonShare, error)
+	// EndPersonShare ends a share from either side; with dryRun it says what
+	// ending it would take and changes nothing.
+	EndPersonShare(ctx context.Context, organizationID, shareID uuid.UUID, dryRun bool) (entities.ShareEnding, error)
 }

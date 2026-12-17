@@ -152,6 +152,45 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	// Sharing a person with another organization. The other organization
+	// accepts before they appear there; either side ends it, and DELETE with
+	// ?dry_run=true says what ending it would take.
+	m.Handle("POST /api/v1/organizations/{id}/people/{person}/shares", httptransport.NewServer(
+		eps.SharePerson,
+		func(_ context.Context, r *http.Request) (any, error) {
+			req := participant.SharePersonRequest{OrganizationGroupRequest: orgGroup(r)}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&req); err != nil {
+				return nil, apierr.Invalidf(`the body must be JSON like {"organization_id": "…"}: %v`, err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("GET /api/v1/organizations/{id}/people-shares", httptransport.NewServer(
+		eps.ListPersonShares,
+		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("POST /api/v1/organizations/{id}/people-shares/{share}/accept", httptransport.NewServer(
+		eps.AcceptPersonShare,
+		func(_ context.Context, r *http.Request) (any, error) {
+			return participant.PersonShareRequest{OrganizationGroupRequest: orgGroup(r), ShareID: r.PathValue("share")}, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("DELETE /api/v1/organizations/{id}/people-shares/{share}", httptransport.NewServer(
+		eps.EndPersonShare,
+		func(_ context.Context, r *http.Request) (any, error) {
+			return participant.PersonShareRequest{
+				OrganizationGroupRequest: orgGroup(r), ShareID: r.PathValue("share"), DryRun: r.URL.Query().Get("dry_run") == "true",
+			}, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("DELETE /api/v1/organizations/{id}/people/{person}", httptransport.NewServer(
 		eps.DeleteOrganizationPerson,
 		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },

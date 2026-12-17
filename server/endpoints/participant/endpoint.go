@@ -61,6 +61,10 @@ type Endpoints struct {
 	MergeOrganizationPeople       endpoint.Endpoint
 	ListOrganizationPeople        endpoint.Endpoint
 	FindDuplicatePeople           endpoint.Endpoint
+	SharePerson                   endpoint.Endpoint
+	ListPersonShares              endpoint.Endpoint
+	AcceptPersonShare             endpoint.Endpoint
+	EndPersonShare                endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
@@ -101,6 +105,10 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		MergeOrganizationPeople:       MakeMergeOrganizationPeopleEndpoint(s),
 		ListOrganizationPeople:        MakeListOrganizationPeopleEndpoint(s),
 		FindDuplicatePeople:           MakeFindDuplicatePeopleEndpoint(s),
+		SharePerson:                   MakeSharePersonEndpoint(s),
+		ListPersonShares:              MakeListPersonSharesEndpoint(s),
+		AcceptPersonShare:             MakeAcceptPersonShareEndpoint(s),
+		EndPersonShare:                MakeEndPersonShareEndpoint(s),
 		PreviewPeopleMatch:            MakePreviewPeopleMatchEndpoint(s),
 	}
 }

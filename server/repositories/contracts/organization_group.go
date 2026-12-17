@@ -43,3 +43,18 @@ type OrganizationGroupRepository interface {
 	// every project and group. Another organization's person is not found.
 	DeletePerson(ctx context.Context, organizationID, personID uuid.UUID) error
 }
+
+// PersonShareRepository keeps the people one organization shares with
+// another. Every call is made for one organization, the caller's.
+type PersonShareRepository interface {
+	// Share shares one of the organization's own people with another
+	// organization. It waits for that organization to accept.
+	Share(ctx context.Context, from, personID, to uuid.UUID, by string) (entities.PersonShare, error)
+	// List returns the organization's shares, both ways.
+	List(ctx context.Context, organizationID uuid.UUID) (entities.PersonShares, error)
+	// Accept takes a share made with the organization.
+	Accept(ctx context.Context, organizationID, shareID uuid.UUID, by string) (entities.PersonShare, error)
+	// End ends a share from either side, or with apply false says what
+	// ending it would take from the receiving organization.
+	End(ctx context.Context, organizationID, shareID uuid.UUID, apply bool) (entities.ShareEnding, error)
+}

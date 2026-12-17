@@ -42,6 +42,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/personapikey"
 	"github.com/gsoultan/metis/server/repositories/store/persondevice"
 	"github.com/gsoultan/metis/server/repositories/store/personfield"
+	"github.com/gsoultan/metis/server/repositories/store/personshare"
 	"github.com/gsoultan/metis/server/repositories/store/platformassignment"
 	"github.com/gsoultan/metis/server/repositories/store/platformrole"
 	"github.com/gsoultan/metis/server/repositories/store/platformroleassignment"
@@ -126,35 +127,36 @@ var FlushOrder = map[string]int{
 	"person_api_keys":             41,
 	"person_devices":              42,
 	"person_fields":               43,
-	"platform_assignments":        44,
-	"platform_role_assignments":   45,
-	"platform_team":               46,
-	"process_definition_releases": 47,
-	"process_definitions":         48,
-	"process_instances":           49,
-	"project_people_groups":       50,
-	"project_people_members":      51,
-	"project_people_scopes":       52,
-	"service_calls":               53,
-	"tasks":                       54,
-	"user_organizations":          55,
-	"user_projects":               56,
-	"user_second_factors":         57,
-	"variable_snapshots":          58,
-	"webhook_deliveries":          59,
-	"workflow_group_memberships":  60,
-	"batch_operation_items":       61,
-	"broadcast_events":            62,
-	"compensatable_activities":    63,
-	"deployment_resources":        64,
-	"deviation_requests":          65,
-	"event_subscriptions":         66,
-	"external_tasks":              67,
-	"instance_deviations":         68,
-	"jobs":                        69,
-	"notifications":               70,
-	"outgoing_webhook_deliveries": 71,
-	"incidents":                   72,
+	"person_shares":               44,
+	"platform_assignments":        45,
+	"platform_role_assignments":   46,
+	"platform_team":               47,
+	"process_definition_releases": 48,
+	"process_definitions":         49,
+	"process_instances":           50,
+	"project_people_groups":       51,
+	"project_people_members":      52,
+	"project_people_scopes":       53,
+	"service_calls":               54,
+	"tasks":                       55,
+	"user_organizations":          56,
+	"user_projects":               57,
+	"user_second_factors":         58,
+	"variable_snapshots":          59,
+	"webhook_deliveries":          60,
+	"workflow_group_memberships":  61,
+	"batch_operation_items":       62,
+	"broadcast_events":            63,
+	"compensatable_activities":    64,
+	"deployment_resources":        65,
+	"deviation_requests":          66,
+	"event_subscriptions":         67,
+	"external_tasks":              68,
+	"instance_deviations":         69,
+	"jobs":                        70,
+	"notifications":               71,
+	"outgoing_webhook_deliveries": 72,
+	"incidents":                   73,
 }
 
 // NewUnit stages writes across this context and flushes them in foreign-key
@@ -8062,6 +8064,357 @@ func (p PersonFieldWithProjectQuery) All(ctx context.Context, ex runtime.Executo
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "person_fields", "projects")
 		}
 		out[i].Project = targets[j]
+	}
+	return out, nil
+}
+
+// PersonShareWithFromOrganizationRow is person_shares with its FromOrganization loaded.
+type PersonShareWithFromOrganizationRow struct {
+	personshare.Row
+	FromOrganization organization.Row
+}
+
+type PersonShareWithFromOrganizationQuery struct {
+	q personshare.Query
+}
+
+// PersonShareWithFromOrganization starts the plan.
+func PersonShareWithFromOrganization() PersonShareWithFromOrganizationQuery {
+	return PersonShareWithFromOrganizationQuery{q: personshare.New()}
+}
+
+func (p PersonShareWithFromOrganizationQuery) Where(ps ...personshare.Pred) PersonShareWithFromOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p PersonShareWithFromOrganizationQuery) WhereIf(cond bool, pr personshare.Pred) PersonShareWithFromOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p PersonShareWithFromOrganizationQuery) Any(ps ...personshare.Pred) PersonShareWithFromOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p PersonShareWithFromOrganizationQuery) Not(pr personshare.Pred) PersonShareWithFromOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p PersonShareWithFromOrganizationQuery) NotAny(ps ...personshare.Pred) PersonShareWithFromOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p PersonShareWithFromOrganizationQuery) Order(ts ...personshare.Sort) PersonShareWithFromOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p PersonShareWithFromOrganizationQuery) Limit(n int64) PersonShareWithFromOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p PersonShareWithFromOrganizationQuery) Offset(n int64) PersonShareWithFromOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p PersonShareWithFromOrganizationQuery) After(r PersonShareWithFromOrganizationRow) PersonShareWithFromOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p PersonShareWithFromOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p PersonShareWithFromOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]PersonShareWithFromOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]PersonShareWithFromOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = PersonShareWithFromOrganizationRow{Row: r}
+		key := r.FromOrganizationID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.FromOrganizationID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "person_shares", "organizations")
+		}
+		out[i].FromOrganization = targets[j]
+	}
+	return out, nil
+}
+
+// PersonShareWithToOrganizationRow is person_shares with its ToOrganization loaded.
+type PersonShareWithToOrganizationRow struct {
+	personshare.Row
+	ToOrganization organization.Row
+}
+
+type PersonShareWithToOrganizationQuery struct {
+	q personshare.Query
+}
+
+// PersonShareWithToOrganization starts the plan.
+func PersonShareWithToOrganization() PersonShareWithToOrganizationQuery {
+	return PersonShareWithToOrganizationQuery{q: personshare.New()}
+}
+
+func (p PersonShareWithToOrganizationQuery) Where(ps ...personshare.Pred) PersonShareWithToOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p PersonShareWithToOrganizationQuery) WhereIf(cond bool, pr personshare.Pred) PersonShareWithToOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p PersonShareWithToOrganizationQuery) Any(ps ...personshare.Pred) PersonShareWithToOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p PersonShareWithToOrganizationQuery) Not(pr personshare.Pred) PersonShareWithToOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p PersonShareWithToOrganizationQuery) NotAny(ps ...personshare.Pred) PersonShareWithToOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p PersonShareWithToOrganizationQuery) Order(ts ...personshare.Sort) PersonShareWithToOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p PersonShareWithToOrganizationQuery) Limit(n int64) PersonShareWithToOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p PersonShareWithToOrganizationQuery) Offset(n int64) PersonShareWithToOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p PersonShareWithToOrganizationQuery) After(r PersonShareWithToOrganizationRow) PersonShareWithToOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p PersonShareWithToOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p PersonShareWithToOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]PersonShareWithToOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]PersonShareWithToOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = PersonShareWithToOrganizationRow{Row: r}
+		key := r.ToOrganizationID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.ToOrganizationID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "person_shares", "organizations")
+		}
+		out[i].ToOrganization = targets[j]
+	}
+	return out, nil
+}
+
+// PersonShareWithWorkflowUserRow is person_shares with its WorkflowUser loaded.
+type PersonShareWithWorkflowUserRow struct {
+	personshare.Row
+	WorkflowUser workflowuser.Row
+}
+
+type PersonShareWithWorkflowUserQuery struct {
+	q personshare.Query
+}
+
+// PersonShareWithWorkflowUser starts the plan.
+func PersonShareWithWorkflowUser() PersonShareWithWorkflowUserQuery {
+	return PersonShareWithWorkflowUserQuery{q: personshare.New()}
+}
+
+func (p PersonShareWithWorkflowUserQuery) Where(ps ...personshare.Pred) PersonShareWithWorkflowUserQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p PersonShareWithWorkflowUserQuery) WhereIf(cond bool, pr personshare.Pred) PersonShareWithWorkflowUserQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p PersonShareWithWorkflowUserQuery) Any(ps ...personshare.Pred) PersonShareWithWorkflowUserQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p PersonShareWithWorkflowUserQuery) Not(pr personshare.Pred) PersonShareWithWorkflowUserQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p PersonShareWithWorkflowUserQuery) NotAny(ps ...personshare.Pred) PersonShareWithWorkflowUserQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p PersonShareWithWorkflowUserQuery) Order(ts ...personshare.Sort) PersonShareWithWorkflowUserQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p PersonShareWithWorkflowUserQuery) Limit(n int64) PersonShareWithWorkflowUserQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p PersonShareWithWorkflowUserQuery) Offset(n int64) PersonShareWithWorkflowUserQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p PersonShareWithWorkflowUserQuery) After(r PersonShareWithWorkflowUserRow) PersonShareWithWorkflowUserQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p PersonShareWithWorkflowUserQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p PersonShareWithWorkflowUserQuery) All(ctx context.Context, ex runtime.Executor) ([]PersonShareWithWorkflowUserRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]PersonShareWithWorkflowUserRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = PersonShareWithWorkflowUserRow{Row: r}
+		key := r.WorkflowUserID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := workflowuser.New().Unordered().
+		Where(workflowuser.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.WorkflowUserID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "person_shares", "workflow_users")
+		}
+		out[i].WorkflowUser = targets[j]
 	}
 	return out, nil
 }

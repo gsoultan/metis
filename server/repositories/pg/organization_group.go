@@ -355,7 +355,27 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 	if err != nil {
 		return empty, err
 	}
+	// The organization's own people, and the people other organizations
+	// share with it that it accepted.
+	shared, err := acceptedShares(ctx, ex, organizationID)
+	if err != nil {
+		return empty, err
+	}
 	query := workflowuser.New().Where(workflowuser.OrganizationID.Eq(organizationID))
+	if len(shared) > 0 {
+		ids := make([][16]byte, 0, len(shared))
+		for id := range shared {
+			ids = append(ids, id)
+		}
+		query = workflowuser.New().AnyOf(
+			workflowuser.And(workflowuser.OrganizationID.Eq(organizationID)),
+			workflowuser.And(workflowuser.ID.In(ids...)),
+		)
+	}
+	homes, err := organizationNames(ctx, ex, shared)
+	if err != nil {
+		return empty, err
+	}
 	if pattern, ok := containsPattern(search); ok {
 		query = query.Any(
 			workflowuser.Username.ILike(pattern),
@@ -397,7 +417,16 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 	for _, row := range rows {
 		person := entities.OrganizationPerson{
 			ID: row.ID, Username: row.Username, DisplayName: valueOr(row.DisplayName), Email: valueOr(row.Email),
-			ExternalID: valueOr(row.ExternalID), Active: row.Active, ProjectID: row.ProjectID, Groups: []uuid.UUID{},
+			Active: row.Active, Groups: []uuid.UUID{},
+		}
+		if from, isShared := shared[row.ID]; isShared {
+			// Only who they are crosses: not where their home keeps them or
+			// what its systems call them.
+			person.SharedFrom = &entities.OrganizationRef{ID: from, Name: homes[from]}
+		} else {
+			home := uuid.UUID(row.ProjectID)
+			person.ProjectID = &home
+			person.ExternalID = valueOr(row.ExternalID)
 		}
 		for _, m := range memberships {
 			if m.WorkflowUserID != row.ID || !inOrganization[m.WorkflowGroupID] {
