@@ -62,7 +62,7 @@ func (r *workflowUserRepository) ListByProject(ctx context.Context, projectID uu
 	if err != nil {
 		return nil, err
 	}
-	query := people.people(workflowuser.New()).
+	query := people.reachable(workflowuser.New()).
 		Order(workflowuser.Username.Asc(), workflowuser.ID.Asc())
 	var rows []workflowuser.Row
 	if limit > 0 {
@@ -76,7 +76,7 @@ func (r *workflowUserRepository) ListByProject(ctx context.Context, projectID uu
 
 	out := make([]entities.WorkflowUser, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, participantFrom(row))
+		out = append(out, people.participant(row))
 	}
 	return out, nil
 }
@@ -100,7 +100,7 @@ func (r *workflowUserRepository) ListByProjectPaged(ctx context.Context, project
 	if err != nil {
 		return empty, err
 	}
-	query := people.people(workflowuser.New())
+	query := people.reachable(workflowuser.New())
 	if pattern, ok := containsPattern(search); ok {
 		query = query.Any(
 			workflowuser.Username.ILike(pattern),
@@ -123,7 +123,7 @@ func (r *workflowUserRepository) ListByProjectPaged(ctx context.Context, project
 	}
 	out := make([]entities.WorkflowUser, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, participantFrom(row))
+		out = append(out, people.participant(row))
 	}
 	return contracts.NewPage(out, total, p), nil
 }
@@ -222,7 +222,13 @@ func (r *workflowUserRepository) Matching(ctx context.Context, projectID uuid.UU
 	if err != nil {
 		return nil, err
 	}
-	query := people.people(workflowuser.New()).
+	// A shared person has no fields here: their home's are not this
+	// organization's to match on, so a rule that tests fields passes them by.
+	query := people.reachable(workflowuser.New())
+	if len(exact) > 0 {
+		query = people.people(workflowuser.New())
+	}
+	query = query.
 		Where(workflowuser.Active.Eq(true)).
 		Order(workflowuser.Username.Asc(), workflowuser.ID.Asc())
 	if username != "" {
@@ -248,7 +254,7 @@ func (r *workflowUserRepository) Matching(ctx context.Context, projectID uuid.UU
 	}
 	out := make([]entities.WorkflowUser, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, participantFrom(row))
+		out = append(out, people.participant(row))
 	}
 	return out, nil
 }

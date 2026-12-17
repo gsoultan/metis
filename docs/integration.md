@@ -2243,6 +2243,14 @@ and grade `at_least` Supervisor is everyone of that grade in Finance and its
 teams. A group that does not exist, a starter in no group, or one in several
 groups with none marked main finds nobody, and says why.
 
+**People shared from another organization.** Once an organization accepts
+somebody another organization shares with it, its groups can hold them with
+a role of its own, its project scopes can pick them, and an `everyone` scope
+includes them. Rules reach them through the receiving organization's groups
+only: their home organization's groups and person fields never cross, so a
+field condition passes a shared person by. Their name, password, fields and
+time away change only at home.
+
 **Who is above and below somebody.**
 `GET /api/v1/participants/{id}/managers?project_id=…&field=reports_to` lists
 their manager, their manager's manager and so on up to the top.

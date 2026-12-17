@@ -135,6 +135,9 @@ func (r *personShareRepository) Accept(ctx context.Context, organizationID, shar
 			return err
 		}
 		if _, accepted := row.AcceptedAt.Get(); !accepted {
+			if err := requireUsernameFree(txCtx, ex, organizationID, row.WorkflowUserID); err != nil {
+				return err
+			}
 			var m personshare.Mut
 			m.SetAcceptedBy(by)
 			m.SetAcceptedAtNow()
@@ -153,6 +156,38 @@ func (r *personShareRepository) Accept(ctx context.Context, organizationID, shar
 		return nil
 	})
 	return out, err
+}
+
+// requireUsernameFree refuses to accept a person whose username the
+// organization already uses, for one of its own people or for somebody
+// another organization shares with it. A task names who does it by username,
+// so two people of one name would leave it to chance which one is meant.
+func requireUsernameFree(ctx context.Context, ex runtime.Executor, organizationID, personID [16]byte) error {
+	person, found, err := workflowuser.New().Where(workflowuser.ID.Eq(personID)).One(ctx, ex)
+	if err != nil {
+		return fmt.Errorf("could not read the shared person: %w", err)
+	}
+	if !found {
+		return fmt.Errorf("%w: the shared person is gone", apierr.ErrNotFound)
+	}
+	shared, err := acceptedShares(ctx, ex, organizationID)
+	if err != nil {
+		return err
+	}
+	taken, err := workflowuser.New().
+		Where(workflowuser.Username.Eq(person.Username), workflowuser.ID.NotEq(personID)).
+		AnyOf(
+			workflowuser.And(workflowuser.OrganizationID.Eq(organizationID)),
+			workflowuser.And(workflowuser.ID.In(sharedPeople(shared)...)),
+		).
+		Exists(ctx, ex)
+	if err != nil {
+		return fmt.Errorf("could not check the username: %w", err)
+	}
+	if taken {
+		return apierr.Invalidf("the organization already has somebody called %q; rename or merge them before accepting", person.Username)
+	}
+	return nil
 }
 
 // End ends a share from either side. What the receiving organization kept
@@ -272,6 +307,37 @@ func acceptedShares(ctx context.Context, ex runtime.Executor, organizationID uui
 		out[row.WorkflowUserID] = row.FromOrganizationID
 	}
 	return out, nil
+}
+
+// sharedPeople is the ids of acceptedShares.
+func sharedPeople(shared map[[16]byte][16]byte) [][16]byte {
+	ids := make([][16]byte, 0, len(shared))
+	for id := range shared {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// countOfOrganization counts the people among ids the organization can put
+// in its groups and projects: its own, and the people other organizations
+// share with it that it accepted.
+func countOfOrganization(ctx context.Context, ex runtime.Executor, organizationID [16]byte, ids [][16]byte) (int, error) {
+	shared, err := acceptedShares(ctx, ex, organizationID)
+	if err != nil {
+		return 0, err
+	}
+	query := workflowuser.New().Where(workflowuser.ID.In(ids...), workflowuser.OrganizationID.Eq(organizationID))
+	if len(shared) > 0 {
+		query = workflowuser.New().Where(workflowuser.ID.In(ids...)).AnyOf(
+			workflowuser.And(workflowuser.OrganizationID.Eq(organizationID)),
+			workflowuser.And(workflowuser.ID.In(sharedPeople(shared)...)),
+		)
+	}
+	n, err := query.Count(ctx, ex)
+	if err != nil {
+		return 0, fmt.Errorf("could not check the people: %w", err)
+	}
+	return int(n), nil
 }
 
 // sharesFrom reads the people and organizations of share rows. A share of

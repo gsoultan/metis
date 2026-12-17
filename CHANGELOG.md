@@ -64,6 +64,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **A shared person works in the organization they are shared with.** Once
+  it accepts a share, the receiving organization puts the person in its own
+  groups with a role of its own (a head of Sales at home can be a Director
+  there), picks them in its projects' people scopes, and its "everyone"
+  scope includes them. Its project lists, task assignment by username and
+  rules then reach them, including group conditions such as `head_of`.
+  Of the person, only their name, username and email cross: a project list
+  shows none of the home organization's fields, external ID or sign-in, and
+  a rule that tests person fields passes shared people by. Their name,
+  password, fields and time away change only at home; the receiving
+  organization's writes find nobody. Accepting a share is refused while the
+  organization already has somebody of that username, because a task names
+  who does it by username. Signing in to the receiving organization's
+  projects comes next.
+
 - **Share a person with another organization.** An administrator of the
   person's home organization shares them with
   `POST /api/v1/organizations/{id}/people/{person}/shares`
@@ -79,8 +94,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   and email cross: the receiving organization's People list marks them
   `shared_from` and shows no home project or external ID. Each share, accept
   and end is logged with who did it and for which organization. Migration 78
-  adds `person_shares`. Using shared people in the receiving organization's
-  groups, projects and routing comes next.
+  adds `person_shares`.
 
 - **An import finds the person the organization already has.** Importing,
   syncing or adding somebody another project of the organization brought in
