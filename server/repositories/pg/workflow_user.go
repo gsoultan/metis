@@ -207,9 +207,12 @@ func (r *workflowUserRepository) GetByUsername(ctx context.Context, projectID uu
 
 // Matching returns the active people of a project a rule can narrow to by
 // exact values, which the jsonb containment test reads in one query.
-func (r *workflowUserRepository) Matching(ctx context.Context, projectID uuid.UUID, exact map[string]string, username string, limit int) ([]entities.WorkflowUser, error) {
+func (r *workflowUserRepository) Matching(ctx context.Context, projectID uuid.UUID, exact map[string]string, username string, among []uuid.UUID, limit int) ([]entities.WorkflowUser, error) {
 	if err := r.scope.requireProjectInTenant(ctx, projectID); err != nil {
 		return nil, err
+	}
+	if among != nil && len(among) == 0 {
+		return nil, nil
 	}
 	ex, err := r.conn.Executor(ctx)
 	if err != nil {
@@ -224,6 +227,13 @@ func (r *workflowUserRepository) Matching(ctx context.Context, projectID uuid.UU
 		Order(workflowuser.Username.Asc(), workflowuser.ID.Asc())
 	if username != "" {
 		query = query.UsernameEq(username)
+	}
+	if among != nil {
+		ids := make([][16]byte, 0, len(among))
+		for _, id := range among {
+			ids = append(ids, id)
+		}
+		query = query.Where(workflowuser.ID.In(ids...))
 	}
 	if len(exact) > 0 {
 		encoded, err := json.Marshal(exact)

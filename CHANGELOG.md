@@ -64,6 +64,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Route a step by group.** A people match condition can test the
+  organization's groups: `{"field": "group", "op": "in"}` or `"in_or_inside"`
+  a group, `{"field": "group_role", "op": "head_of"}` a group, and
+  `"head_of_starters"`, the head of the starter's main group or, with a kind
+  as `value`, of their team, department or division. A group with no head is
+  answered by the head of the group above it, and a head's own request goes
+  to the head above them. See docs/integration.md, "By group".
+
 - **Merge records that are one person.**
   `POST /api/v1/organizations/{id}/people/merge` with `{"keep": …, "merge":
   […]}` folds up to 20 records into the one kept. `?dry_run=true` says what

@@ -3,6 +3,8 @@ package entities
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/google/uuid"
 )
 
 // PeopleMatchProperty is the node property a user task names the people who
@@ -37,6 +39,66 @@ const (
 	// holds, such as the department a decision table chose.
 	MatchFromVariable = "from_variable"
 )
+
+// The tests a condition may make of the groups a person is in. Field names
+// what is tested, MatchGroup or MatchGroupRole, in place of a person field:
+// groups are the organization's, not a field of the person.
+//
+// Group tests read the groups as they are when the task is made, as a
+// starter read StarterNow is read.
+const (
+	// MatchGroup is the Field of a test of which groups a person is in.
+	MatchGroup = "group"
+	// MatchGroupRole is the Field of a test of what a person is in a group.
+	MatchGroupRole = "group_role"
+
+	// MatchInGroup: the person is in the group named Value itself.
+	MatchInGroup = "in"
+	// MatchInOrInside: the person is in the group named Value, or in a group
+	// inside it at any depth: everyone in Finance and in its teams.
+	MatchInOrInside = "in_or_inside"
+	// MatchHeadOf: the person is a head of the group named Value. A group
+	// with no head this project can give work to is answered by the heads of
+	// the group it sits in, and so on up.
+	MatchHeadOf = "head_of"
+	// MatchHeadOfStarters: the person is a head of the starter's group: their
+	// main group, or with Value a kind such as Division, the nearest group of
+	// that kind at or above it. Heads are looked for upwards as MatchHeadOf
+	// does, and a head who started the run is passed over for the head above
+	// unless the match includes the starter.
+	MatchHeadOfStarters = "head_of_starters"
+)
+
+// IsGroupTest reports whether a condition tests a person's groups rather
+// than one of their fields.
+func (c MatchCondition) IsGroupTest() bool {
+	switch c.Op {
+	case MatchInGroup, MatchInOrInside, MatchHeadOf, MatchHeadOfStarters:
+		return true
+	}
+	return false
+}
+
+// GroupNode is one group of an organization as a rule reads it: where it
+// sits and what kind it is.
+type GroupNode struct {
+	ID       uuid.UUID
+	Name     string
+	Kind     string
+	ParentID *uuid.UUID
+	// Nameable says the project the rule runs in can name the group: one
+	// made in it, or one made for the whole organization. A group made in
+	// another project still nests, but a rule cannot name it.
+	Nameable bool
+}
+
+// GroupMembership is one person's place in one group.
+type GroupMembership struct {
+	GroupID  uuid.UUID
+	PersonID uuid.UUID
+	Head     bool
+	Main     bool
+}
 
 // How a rule with several rules in it picks who is offered the task.
 const (

@@ -47,4 +47,14 @@ type PeopleDirectoryRepository interface {
 	// MembersOf returns the live members of the project's group a task names,
 	// by its name or its id. None when the project has no such group.
 	MembersOf(ctx context.Context, projectID uuid.UUID, group string) ([]entities.WorkflowUser, error)
+
+	// GroupTree returns the live groups of the project's organization, each
+	// marked with whether the project can name it.
+	GroupTree(ctx context.Context, projectID uuid.UUID) ([]entities.GroupNode, error)
+
+	// MembershipsIn returns who is in the groups, and as what.
+	MembershipsIn(ctx context.Context, groups []uuid.UUID) ([]entities.GroupMembership, error)
+
+	// MembershipsOf returns the groups a person is in, and as what.
+	MembershipsOf(ctx context.Context, personID uuid.UUID) ([]entities.GroupMembership, error)
 }

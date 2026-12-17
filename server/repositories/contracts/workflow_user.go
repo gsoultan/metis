@@ -25,8 +25,9 @@ type WorkflowUserRepository interface {
 
 	// Matching returns up to limit active participants of a project whose
 	// person fields hold every value in exact, and whose username is
-	// username when it is not empty, alphabetically by username.
-	Matching(ctx context.Context, projectID uuid.UUID, exact map[string]string, username string, limit int) ([]entities.WorkflowUser, error)
+	// username when it is not empty, alphabetically by username. A non-nil
+	// among keeps to the people with those ids: empty, nobody.
+	Matching(ctx context.Context, projectID uuid.UUID, exact map[string]string, username string, among []uuid.UUID, limit int) ([]entities.WorkflowUser, error)
 	// GetByExternalID finds the participant with that id in the customer's
 	// own application. Nobody with it is not found.
 	GetByExternalID(ctx context.Context, projectID uuid.UUID, externalID string) (entities.WorkflowUser, error)
