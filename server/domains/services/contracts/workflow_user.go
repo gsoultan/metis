@@ -136,6 +136,10 @@ type WorkflowUserService interface {
 	// that are probably one person. It changes nothing.
 	FindDuplicatePeople(ctx context.Context, organizationID uuid.UUID) ([]entities.DuplicatePeople, error)
 
+	// MergeOrganizationPeople folds records that are one person into one of
+	// them. With dryRun it says what the merge would do and changes nothing.
+	MergeOrganizationPeople(ctx context.Context, organizationID uuid.UUID, merge entities.PeopleMerge, dryRun bool) (entities.PeopleMergeResult, error)
+
 	// DeleteOrganizationPerson removes a person from the organization, and so
 	// from every project and group. Removing somebody from one project only
 	// takes them off that project; this is the one way to delete them.

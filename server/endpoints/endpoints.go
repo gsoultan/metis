@@ -331,6 +331,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.SetOrganizationGroupMember = designer("SetOrganizationGroupMember")(participantEndpoints.SetOrganizationGroupMember)
 	participantEndpoints.RemoveOrganizationGroupMember = designer("RemoveOrganizationGroupMember")(participantEndpoints.RemoveOrganizationGroupMember)
 	participantEndpoints.DeleteOrganizationPerson = designer("DeleteOrganizationPeople")(participantEndpoints.DeleteOrganizationPerson)
+	participantEndpoints.MergeOrganizationPeople = designer("MergeOrganizationPeople")(participantEndpoints.MergeOrganizationPeople)
 	participantEndpoints.ListOrganizationPeople = protected("ListOrganizationPeople")(participantEndpoints.ListOrganizationPeople)
 	// Finding duplicates compares every project's records, emails and field
 	// values included, and is the first step of merging them, so it takes the

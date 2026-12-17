@@ -14751,6 +14751,131 @@ func (p WorkflowUserWithGroupsQuery) All(ctx context.Context, ex runtime.Executo
 	return out, nil
 }
 
+// WorkflowUserWithMergedIntoRow is workflow_users with its MergedInto loaded.
+type WorkflowUserWithMergedIntoRow struct {
+	workflowuser.Row
+	// A pointer because the link is optional. nil means the row has no
+	// MergedInto, which is different from having one that failed to load.
+	MergedInto *workflowuser.Row
+}
+
+type WorkflowUserWithMergedIntoQuery struct {
+	q workflowuser.Query
+}
+
+// WorkflowUserWithMergedInto starts the plan.
+func WorkflowUserWithMergedInto() WorkflowUserWithMergedIntoQuery {
+	return WorkflowUserWithMergedIntoQuery{q: workflowuser.New()}
+}
+
+func (p WorkflowUserWithMergedIntoQuery) Where(ps ...workflowuser.Pred) WorkflowUserWithMergedIntoQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p WorkflowUserWithMergedIntoQuery) WhereIf(cond bool, pr workflowuser.Pred) WorkflowUserWithMergedIntoQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p WorkflowUserWithMergedIntoQuery) Any(ps ...workflowuser.Pred) WorkflowUserWithMergedIntoQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p WorkflowUserWithMergedIntoQuery) Not(pr workflowuser.Pred) WorkflowUserWithMergedIntoQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p WorkflowUserWithMergedIntoQuery) NotAny(ps ...workflowuser.Pred) WorkflowUserWithMergedIntoQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p WorkflowUserWithMergedIntoQuery) Order(ts ...workflowuser.Sort) WorkflowUserWithMergedIntoQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p WorkflowUserWithMergedIntoQuery) Limit(n int64) WorkflowUserWithMergedIntoQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p WorkflowUserWithMergedIntoQuery) Offset(n int64) WorkflowUserWithMergedIntoQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p WorkflowUserWithMergedIntoQuery) After(r WorkflowUserWithMergedIntoRow) WorkflowUserWithMergedIntoQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p WorkflowUserWithMergedIntoQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p WorkflowUserWithMergedIntoQuery) All(ctx context.Context, ex runtime.Executor) ([]WorkflowUserWithMergedIntoRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]WorkflowUserWithMergedIntoRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = WorkflowUserWithMergedIntoRow{Row: r}
+		key, ok := r.MergedIntoID.Get()
+		if !ok {
+			continue
+		}
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := workflowuser.New().Unordered().
+		Where(workflowuser.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key, ok := out[i].Row.MergedIntoID.Get()
+		if !ok {
+			continue
+		}
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "workflow_users", "workflow_users")
+		}
+		out[i].MergedInto = &targets[j]
+	}
+	return out, nil
+}
+
 // WorkflowUserWithOrganizationRow is workflow_users with its Organization loaded.
 type WorkflowUserWithOrganizationRow struct {
 	workflowuser.Row

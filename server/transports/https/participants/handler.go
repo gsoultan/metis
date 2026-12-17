@@ -138,6 +138,20 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	// With ?dry_run=true it says what the merge would do and makes none of
+	// it, so the merge can be shown before it is made.
+	m.Handle("POST /api/v1/organizations/{id}/people/merge", httptransport.NewServer(
+		eps.MergeOrganizationPeople,
+		func(_ context.Context, r *http.Request) (any, error) {
+			req := participant.MergeOrganizationPeopleRequest{OrganizationGroupRequest: orgGroup(r), DryRun: r.URL.Query().Get("dry_run") == "true"}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&req.PeopleMerge); err != nil {
+				return nil, apierr.Invalidf(`the body must be JSON like {"keep": "…", "merge": ["…"]}: %v`, err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("DELETE /api/v1/organizations/{id}/people/{person}", httptransport.NewServer(
 		eps.DeleteOrganizationPerson,
 		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },

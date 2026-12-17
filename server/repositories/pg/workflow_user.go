@@ -313,19 +313,69 @@ func (r *workflowUserRepository) Upsert(ctx context.Context, participant entitie
 	ins.SetDeletedAtNull()
 	ins.OnConflictProjectIDUsername()
 
-	row, err := ins.Insert(ctx, ex)
-	if err != nil {
-		return false, fmt.Errorf("could not save participant %q: %w", participant.Username, err)
-	}
-	if err := keepInProject(ctx, ex, participant.Project.ID, row.ID); err != nil {
-		return false, err
-	}
-	if len(participant.Fields) > 0 {
-		if _, err := r.SetFields(ctx, participant.Project.ID, row.ID, participant.Fields); err != nil {
-			return false, err
+	created := !found
+	err = r.conn.Transact(ctx, func(txCtx context.Context) error {
+		ex, err := r.conn.Executor(txCtx)
+		if err != nil {
+			return err
 		}
+		row, err := ins.Insert(txCtx, ex)
+		if err != nil {
+			return fmt.Errorf("could not save participant %q: %w", participant.Username, err)
+		}
+		if into, merged := row.MergedIntoID.Get(); merged {
+			// The import named a record that was merged into another person.
+			// The upsert brought it back; it goes again, and the import
+			// lands on the person it became.
+			id, reached, err := r.landOnMerged(txCtx, ex, participant, row.ID, into)
+			if err != nil {
+				return err
+			}
+			row.ID, created = id, !reached
+		}
+		if err := keepInProject(txCtx, ex, participant.Project.ID, row.ID); err != nil {
+			return err
+		}
+		if len(participant.Fields) > 0 {
+			if _, err := r.SetFields(txCtx, participant.Project.ID, row.ID, participant.Fields); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return created, err
+}
+
+// landOnMerged handles an import that named a record merged into another
+// person: it marks the record deleted again and writes what the import said
+// onto the person it was merged into, returning their id and whether the
+// project already reached them.
+func (r *workflowUserRepository) landOnMerged(ctx context.Context, ex runtime.Executor, participant entities.WorkflowUser, mergedID, into [16]byte) ([16]byte, bool, error) {
+	var gone workflowuser.Mut
+	gone.SetDeletedAtNow()
+	if _, err := workflowuser.New().Where(workflowuser.ID.Eq(mergedID)).UpdateAll(ctx, ex, gone); err != nil {
+		return into, false, fmt.Errorf("could not keep the merged record %q merged: %w", participant.Username, err)
 	}
-	return !found, nil
+	reached, err := projectReaches(ctx, ex, participant.Project.ID, into)
+	if err != nil {
+		return into, false, err
+	}
+	var m workflowuser.Mut
+	m.SetActive(participant.Active)
+	setOrNullString(m.SetDisplayName, m.SetDisplayNameNull, participant.DisplayName)
+	setOrNullString(m.SetEmail, m.SetEmailNull, participant.Email)
+	m.SetUpdatedAtNow()
+	n, err := workflowuser.New().Where(workflowuser.ID.Eq(into)).UpdateAll(ctx, ex, m)
+	if err != nil {
+		return into, false, fmt.Errorf("could not update %q: %w", participant.Username, err)
+	}
+	if n == 0 {
+		// The person it was merged into is gone too: the import names
+		// somebody who is no longer there, and bringing back a merged
+		// record would split them again.
+		return into, false, apierr.Invalidf("%q was merged into a person who has since been deleted", participant.Username)
+	}
+	return into, reached, nil
 }
 
 // SetFields applies changes to a participant's person-field values.
