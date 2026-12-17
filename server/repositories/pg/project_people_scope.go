@@ -91,11 +91,11 @@ func requireInOrganization(ctx context.Context, ex runtime.Executor, organizatio
 	}
 	if len(scope.People) > 0 {
 		ids := asKeys(scope.People)
-		n, err := workflowuser.New().Where(workflowuser.ID.In(ids...), workflowuser.OrganizationID.Eq(organization)).Count(ctx, ex)
+		n, err := countOfOrganization(ctx, ex, organization, ids)
 		if err != nil {
-			return fmt.Errorf("could not check the people: %w", err)
+			return err
 		}
-		if int(n) != len(ids) {
+		if n != len(ids) {
 			return apierr.Invalidf("a chosen person is not one of this organization's")
 		}
 	}
@@ -114,11 +114,11 @@ func scopeImpact(ctx context.Context, ex runtime.Executor, projectID uuid.UUID, 
 	if err != nil {
 		return impact, err
 	}
-	before, err := everyRow[workflowuser.Row](ctx, ex, now.people(workflowuser.New()))
+	before, err := everyRow[workflowuser.Row](ctx, ex, now.reachable(workflowuser.New()))
 	if err != nil {
 		return impact, fmt.Errorf("could not read who the project reaches now: %w", err)
 	}
-	after, err := everyRow[workflowuser.Row](ctx, ex, next.people(workflowuser.New()))
+	after, err := everyRow[workflowuser.Row](ctx, ex, next.reachable(workflowuser.New()))
 	if err != nil {
 		return impact, fmt.Errorf("could not read who the project would reach: %w", err)
 	}
