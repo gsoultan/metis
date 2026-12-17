@@ -186,6 +186,12 @@ func (s *participantSyncService) deactivateMissing(ctx context.Context, projectI
 		if _, stillNamed := named[person.Username]; stillNamed || !person.Active {
 			continue
 		}
+		if person.Project == nil || person.Project.ID != projectID {
+			// Somebody another project brought in: this source does not
+			// speak for them, and deactivating them would take work away
+			// from them in every project.
+			continue
+		}
 		person.Active = false
 		if _, err := s.directory.Upsert(ctx, person); err != nil {
 			return deactivated, fmt.Errorf("could not deactivate %s: %w", person.Username, err)

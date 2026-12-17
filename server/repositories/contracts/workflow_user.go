@@ -57,6 +57,12 @@ type WorkflowUserRepository interface {
 	// applied as changes to the person's values (SetFields), not as all of
 	// them: an import that maps two fields leaves the others alone.
 	//
+	// When the project has no record of that name and another project of
+	// the organization does, that person is put on this project's list and
+	// given the Fields; their name, email, external ID and active flag stay
+	// as their home project has them. Two such records elsewhere are refused
+	// as invalid until they are merged.
+	//
 	// Returns whether the row was created, so an import can report how many
 	// people are new against how many it overwrote.
 	Upsert(ctx context.Context, participant entities.WorkflowUser) (created bool, err error)
