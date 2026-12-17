@@ -41,6 +41,7 @@ var ops = []string{
 	entities.MatchSameAsStarter, entities.MatchSameAsPerson, entities.MatchFromVariable,
 	entities.MatchIsYes, entities.MatchIsNo,
 	entities.MatchAbove, entities.MatchBelow, entities.MatchBetween,
+	entities.MatchInGroup, entities.MatchInOrInside, entities.MatchHeadOf, entities.MatchHeadOfStarters,
 }
 
 var requestOps = []string{
@@ -160,6 +161,9 @@ func validateRule(rule entities.MatchRule, scoped bool, byKey map[string]entitie
 }
 
 func validateCondition(c entities.MatchCondition, byKey map[string]entities.PersonField) error {
+	if c.IsGroupTest() {
+		return validateGroupTest(c)
+	}
 	if !slices.Contains(ops, c.Op) {
 		return fmt.Errorf("%q is not a test; use %s", c.Op, strings.Join(ops, ", "))
 	}
@@ -347,6 +351,9 @@ func FieldsUsed(rule entities.PeopleMatch) []string {
 	}
 	for _, r := range rule.RuleList() {
 		for _, c := range r.Where {
+			if c.IsGroupTest() {
+				continue
+			}
 			add(c.Field)
 			add(c.StarterField)
 		}

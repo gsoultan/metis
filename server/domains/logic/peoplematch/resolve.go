@@ -60,6 +60,10 @@ func Resolve(conditions []entities.MatchCondition, fields []entities.PersonField
 	byKey := fieldsByKey(fields)
 	plan := Plan{Exact: map[string]string{}}
 	for _, c := range conditions {
+		if c.IsGroupTest() {
+			// Read by the caller, which has the groups.
+			continue
+		}
 		field := byKey[c.Field]
 		kind := field.Kind
 		if c.Field == entities.MatchUsername {

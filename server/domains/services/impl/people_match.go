@@ -52,6 +52,7 @@ func (s *workflowUserService) MatchPeople(ctx context.Context, projectID uuid.UU
 	if err != nil {
 		return entities.MatchOutcome{}, err
 	}
+	groups := &matchGroups{s: s, projectID: projectID}
 
 	var outcome entities.MatchOutcome
 	var everyone []string
@@ -66,7 +67,7 @@ func (s *workflowUserService) MatchPeople(ctx context.Context, projectID uuid.UU
 			outcome.Tried = append(outcome.Tried, entities.RuleTried{Number: number, Name: r.Name, Why: "not for this request: " + why})
 			continue
 		}
-		found, words, nobody, err := s.matchRule(ctx, projectID, rule, r, fields, facts, run, team)
+		found, words, nobody, err := s.matchRule(ctx, projectID, rule, r, fields, facts, run, team, groups)
 		if lookupErr != nil {
 			return entities.MatchOutcome{}, lookupErr
 		}
@@ -102,7 +103,7 @@ func (s *workflowUserService) MatchPeople(ctx context.Context, projectID uuid.UU
 
 // matchRule is who one rule offers the task to. nobody says why it offers it
 // to nobody; err is a lookup that failed.
-func (s *workflowUserService) matchRule(ctx context.Context, projectID uuid.UUID, match entities.PeopleMatch, r entities.MatchRule, fields []entities.PersonField, facts peoplematch.Facts, run entities.MatchRun, team map[string]bool) (found []string, words, nobody string, err error) {
+func (s *workflowUserService) matchRule(ctx context.Context, projectID uuid.UUID, match entities.PeopleMatch, r entities.MatchRule, fields []entities.PersonField, facts peoplematch.Facts, run entities.MatchRun, team map[string]bool, groups *matchGroups) (found []string, words, nobody string, err error) {
 	plan := peoplematch.Resolve(r.Where, fields, facts)
 	words = strings.Join(plan.Described, "; ")
 	if team != nil {
@@ -111,7 +112,18 @@ func (s *workflowUserService) matchRule(ctx context.Context, projectID uuid.UUID
 	if plan.Nobody != "" {
 		return nil, words, plan.Nobody, nil
 	}
-	people, err := s.participants.Matching(ctx, projectID, plan.Exact, plan.Username, matchReadLimit)
+	starter := run.StartedBy
+	if starter == "" {
+		starter = facts.Starter[entities.MatchUsername]
+	}
+	among, groupWords, nobody, err := groups.among(ctx, match, r.Where, run, starter)
+	if len(groupWords) > 0 {
+		words = strings.TrimPrefix(words+"; "+strings.Join(groupWords, "; "), "; ")
+	}
+	if err != nil || nobody != "" {
+		return nil, words, nobody, err
+	}
+	people, err := s.participants.Matching(ctx, projectID, plan.Exact, plan.Username, among, matchReadLimit)
 	if err != nil {
 		return nil, words, "", err
 	}

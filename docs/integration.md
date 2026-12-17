@@ -2221,6 +2221,28 @@ Add `"levels": 2` to go further up the same field: the starter's manager's
 manager (at most 10). A chain that ends early, or comes back on itself,
 finds nobody, and the timeline says where it stopped.
 
+**By group.** A condition can test the organization's groups instead of a
+field. `field` is `group` or `group_role`, and `value` names a group the
+project can name (its own, or one made for the whole organization):
+
+| `field` | `op` | The person |
+| :-- | :-- | :-- |
+| `group` | `in` | is in the group `value` itself |
+| `group` | `in_or_inside` | is in `value`, or in a group inside it at any depth |
+| `group_role` | `head_of` | heads `value` |
+| `group_role` | `head_of_starters` | heads the starter's main group, or with `value` a kind such as `Division`, the nearest group of that kind at or above it |
+
+`{"field": "group_role", "op": "head_of_starters", "value": "Division"}` is
+the head of the starter's division. A group with no head the project can give
+work to is answered by the head of the group it sits in, and so on up. The
+starter is passed over for the head above them unless `include_starter` is
+set, so a head's own request goes up a level; with `exclude_deciders`, so is
+whoever already decided on the run. Groups are read as they are when the task
+is made. A group test combines with field tests, so `in_or_inside` Finance
+and grade `at_least` Supervisor is everyone of that grade in Finance and its
+teams. A group that does not exist, a starter in no group, or one in several
+groups with none marked main finds nobody, and says why.
+
 **Who is above and below somebody.**
 `GET /api/v1/participants/{id}/managers?project_id=…&field=reports_to` lists
 their manager, their manager's manager and so on up to the top.
