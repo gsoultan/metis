@@ -18,7 +18,13 @@ import (
 type PeopleTaskService interface {
 	// ListPersonTasks is their inbox: what they hold, and the unclaimed tasks
 	// offered to them or to one of their groups.
-	ListPersonTasks(ctx context.Context, person entities.Person, page repocontracts.Pagination) (repocontracts.Page[entities.Task], error)
+	// projectID picks one of the projects that give them work; uuid.Nil is
+	// their home project.
+	ListPersonTasks(ctx context.Context, person entities.Person, projectID uuid.UUID, page repocontracts.Pagination) (repocontracts.Page[entities.Task], error)
+
+	// ListPersonProjects is every project that gives them work, home first,
+	// with how many open tasks each holds for them.
+	ListPersonProjects(ctx context.Context, person entities.Person) ([]entities.PersonProject, error)
 
 	// GetPersonTask returns one task, if it is theirs or offered to them.
 	GetPersonTask(ctx context.Context, person entities.Person, id uuid.UUID) (entities.Task, error)

@@ -697,6 +697,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	peopleEndpoints.SignIn = public("SignInPerson")(peopleEndpoints.SignIn)
 	peopleEndpoints.Me = person("GetSignedInPerson")(peopleEndpoints.Me)
 	peopleEndpoints.PersonTasks = person("ListPersonTasks")(peopleEndpoints.PersonTasks)
+	peopleEndpoints.PersonProjects = person("ListPersonProjects")(peopleEndpoints.PersonProjects)
 	peopleEndpoints.PersonTask = person("GetPersonTask")(peopleEndpoints.PersonTask)
 	peopleEndpoints.ClaimPersonTask = person("ClaimPersonTask")(peopleEndpoints.ClaimPersonTask)
 	peopleEndpoints.ReleasePersonTask = person("ReleasePersonTask")(peopleEndpoints.ReleasePersonTask)

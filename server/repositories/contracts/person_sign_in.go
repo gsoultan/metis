@@ -33,8 +33,19 @@ type PersonSignInRepository interface {
 //
 // Never a password hash: that is PersonSignInRepository's alone.
 type PeopleDirectoryRepository interface {
-	// GroupsOf returns the live groups a participant belongs to.
-	GroupsOf(ctx context.Context, participantID uuid.UUID) ([]entities.WorkflowGroup, error)
+	// GroupsOf returns the live groups a participant belongs to that the
+	// project can name: its own, and its organization's. A group of another
+	// organization the person is shared with is never one of them here.
+	GroupsOf(ctx context.Context, participantID, projectID uuid.UUID) ([]entities.WorkflowGroup, error)
+
+	// Reaches reports whether the project can give the person work now.
+	Reaches(ctx context.Context, projectID, personID uuid.UUID) (bool, error)
+
+	// ProjectsOf returns the projects that can give the person work: their
+	// home project first, then the other projects of their organization and
+	// of the organizations that accepted them, by organization and name.
+	// Open is left for the caller.
+	ProjectsOf(ctx context.Context, personID uuid.UUID) ([]entities.PersonProject, error)
 
 	// Named returns the live participant of the project a task names by
 	// username. apierr.ErrNotFound when the project has nobody of that name.

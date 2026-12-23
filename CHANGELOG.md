@@ -64,6 +64,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **One sign-in sees the work of every project that gives it.** A person
+  still signs in to their home project, and
+  `GET /api/v1/people/projects` now lists every project that gives them
+  work: the home project, other projects of their organization whose people
+  scope reaches them, and projects of organizations that accepted a share of
+  them. Each entry has its organization and `open`, the tasks it holds for
+  them. `GET /api/v1/people/tasks?project_id=…` lists one project's tasks
+  (no `project_id` is the home project, as before), and reading, claiming,
+  releasing and completing a task by id work in whichever of those projects
+  it is in. A project whose scope does not reach the person answers not
+  found, as before. Candidate groups are matched only against the groups the
+  task's project can name, so being in another organization's group of the
+  same name offers nothing. Task links in mail follow the same rules.
+
 - **A shared person works in the organization they are shared with.** Once
   it accepts a share, the receiving organization puts the person in its own
   groups with a role of its own (a head of Sales at home can be a Director

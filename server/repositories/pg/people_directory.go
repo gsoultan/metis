@@ -3,12 +3,17 @@ package pg
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/repositories/contracts"
 	"github.com/gsoultan/metis/server/repositories/db"
+	"github.com/gsoultan/metis/server/repositories/store/organization"
+	"github.com/gsoultan/metis/server/repositories/store/personshare"
+	"github.com/gsoultan/metis/server/repositories/store/project"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroup"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroupmembership"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
@@ -25,7 +30,7 @@ func NewPeopleDirectoryRepository(conn *db.Conn) contracts.PeopleDirectoryReposi
 	return &peopleDirectoryRepository{conn: conn}
 }
 
-func (r *peopleDirectoryRepository) GroupsOf(ctx context.Context, participantID uuid.UUID) ([]entities.WorkflowGroup, error) {
+func (r *peopleDirectoryRepository) GroupsOf(ctx context.Context, participantID, projectID uuid.UUID) ([]entities.WorkflowGroup, error) {
 	ex, err := r.conn.MainExecutor(ctx)
 	if err != nil {
 		return nil, err
@@ -42,7 +47,11 @@ func (r *peopleDirectoryRepository) GroupsOf(ctx context.Context, participantID 
 	for _, m := range memberships {
 		ids = append(ids, m.WorkflowGroupID)
 	}
-	rows, err := everyRow[workflowgroup.Row](ctx, ex, workflowgroup.New().Where(workflowgroup.ID.In(ids...)))
+	nameable, err := projectGroups(ctx, ex, projectID, workflowgroup.New().Where(workflowgroup.ID.In(ids...)))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := everyRow[workflowgroup.Row](ctx, ex, nameable)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the groups of participant %s: %w", participantID, err)
 	}
@@ -51,6 +60,86 @@ func (r *peopleDirectoryRepository) GroupsOf(ctx context.Context, participantID 
 		groups = append(groups, groupFrom(row))
 	}
 	return groups, nil
+}
+
+func (r *peopleDirectoryRepository) Reaches(ctx context.Context, projectID, personID uuid.UUID) (bool, error) {
+	ex, err := r.conn.MainExecutor(ctx)
+	if err != nil {
+		return false, err
+	}
+	return projectReaches(ctx, ex, projectID, personID)
+}
+
+// ProjectsOf reads the person's organization and the organizations that
+// accepted them, then asks each of their projects' scopes. A project's scope
+// is the one answer to who it reaches, so this cannot list a project that
+// would refuse the person's task.
+func (r *peopleDirectoryRepository) ProjectsOf(ctx context.Context, personID uuid.UUID) ([]entities.PersonProject, error) {
+	ex, err := r.conn.MainExecutor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	person, found, err := workflowuser.New().Where(workflowuser.ID.Eq(personID)).One(ctx, ex)
+	if err != nil {
+		return nil, fmt.Errorf("could not read the person: %w", err)
+	}
+	if !found {
+		return nil, fmt.Errorf("%w: no such person", apierr.ErrNotFound)
+	}
+	home, found, err := project.New().Where(project.ID.Eq(person.ProjectID)).One(ctx, ex)
+	if err != nil {
+		return nil, fmt.Errorf("could not read the person's project: %w", err)
+	}
+	if !found {
+		return nil, fmt.Errorf("%w: the person's project is gone", apierr.ErrNotFound)
+	}
+	orgIDs := [][16]byte{home.OrganizationID}
+	shares, err := everyRow[personshare.Row](ctx, ex, personshare.New().
+		Where(personshare.WorkflowUserID.Eq(personID), personshare.AcceptedAt.IsNotNull()))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the person's shares: %w", err)
+	}
+	for _, s := range shares {
+		orgIDs = append(orgIDs, s.ToOrganizationID)
+	}
+	orgs, err := everyRow[organization.Row](ctx, ex, organization.New().Where(organization.ID.In(orgIDs...)))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the person's organizations: %w", err)
+	}
+	orgNames := make(map[[16]byte]string, len(orgs))
+	for _, o := range orgs {
+		orgNames[o.ID] = o.Name
+	}
+	projects, err := everyRow[project.Row](ctx, ex, project.New().Where(project.OrganizationID.In(orgIDs...)))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the organizations' projects: %w", err)
+	}
+	slices.SortFunc(projects, func(a, b project.Row) int {
+		if c := strings.Compare(orgNames[a.OrganizationID], orgNames[b.OrganizationID]); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	out := []entities.PersonProject{{
+		ID: home.ID, Name: home.Name, Home: true,
+		Organization: entities.OrganizationRef{ID: home.OrganizationID, Name: orgNames[home.OrganizationID]},
+	}}
+	for _, p := range projects {
+		if p.ID == home.ID {
+			continue
+		}
+		reaches, err := projectReaches(ctx, ex, p.ID, personID)
+		if err != nil {
+			return nil, err
+		}
+		if reaches {
+			out = append(out, entities.PersonProject{
+				ID: p.ID, Name: p.Name,
+				Organization: entities.OrganizationRef{ID: p.OrganizationID, Name: orgNames[p.OrganizationID]},
+			})
+		}
+	}
+	return out, nil
 }
 
 func (r *peopleDirectoryRepository) Named(ctx context.Context, projectID uuid.UUID, username string) (entities.WorkflowUser, error) {
