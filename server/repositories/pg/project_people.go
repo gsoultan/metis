@@ -35,6 +35,10 @@ type projectPeople struct {
 	// named is everybody the scope lets in by id: the picked list, and in
 	// groups mode the people in the chosen groups and in groups inside them.
 	named [][16]byte
+	// shared is the people other organizations share with this one that it
+	// accepted. Their home is another organization, so only reads that give
+	// work go through them: see reachable.
+	shared [][16]byte
 }
 
 // resolveProjectPeople reads a project's scope and resolves it.
@@ -89,6 +93,11 @@ func readScope(ctx context.Context, ex runtime.Executor, projectID uuid.UUID) (e
 // resolveScope turns a scope, stored or proposed, into who it lets in.
 func resolveScope(ctx context.Context, ex runtime.Executor, projectID uuid.UUID, organization [16]byte, scope entities.PeopleScope) (projectPeople, error) {
 	p := projectPeople{project: projectID, organization: organization, mode: scope.Mode}
+	shared, err := acceptedShares(ctx, ex, organization)
+	if err != nil {
+		return p, err
+	}
+	p.shared = sharedPeople(shared)
 	switch p.mode {
 	case scopeEveryone:
 		return p, nil
@@ -170,6 +179,73 @@ func (p projectPeople) people(q workflowuser.Query) workflowuser.Query {
 			workflowuser.And(inOrganization, workflowuser.ID.In(p.named...)),
 		)
 	}
+}
+
+// reachable narrows a read of workflow_users to everybody the project can
+// give work to: the people of people, and the people other organizations
+// share with the project's organization when the scope lets them in. Every
+// share is accepted, so nobody arrives here unasked.
+//
+// A shared person's home is another organization, which alone changes who
+// they are: their name, password, fields and absence. So only reads go
+// through reachable; a write goes through people, which never finds them.
+func (p projectPeople) reachable(q workflowuser.Query) workflowuser.Query {
+	if p.mode == scopeEveryone {
+		if len(p.shared) == 0 {
+			return p.people(q)
+		}
+		return q.AnyOf(
+			workflowuser.And(workflowuser.OrganizationID.Eq(p.organization)),
+			workflowuser.And(workflowuser.ID.In(p.shared...)),
+		)
+	}
+	// In picked and groups mode the scope names whom it lets in; of the
+	// shared people, only those. Narrowed here so the query stays one test
+	// longer, not three.
+	sharedNamed := intersectKeys(p.named, p.shared)
+	if len(sharedNamed) == 0 {
+		return p.people(q)
+	}
+	inOrganization := workflowuser.And(workflowuser.OrganizationID.Eq(p.organization), workflowuser.ID.In(p.named...))
+	if p.mode == scopeGroups {
+		return q.AnyOf(inOrganization, workflowuser.And(workflowuser.ID.In(sharedNamed...)))
+	}
+	return q.AnyOf(
+		workflowuser.And(workflowuser.ProjectID.Eq(p.project), workflowuser.OrganizationID.IsNull()),
+		inOrganization,
+		workflowuser.And(workflowuser.ID.In(sharedNamed...)),
+	)
+}
+
+// intersectKeys is the keys of a that are also in b.
+func intersectKeys(a, b [][16]byte) [][16]byte {
+	in := make(map[[16]byte]bool, len(b))
+	for _, k := range b {
+		in[k] = true
+	}
+	var out [][16]byte
+	for _, k := range a {
+		if in[k] {
+			out = append(out, k)
+			delete(in, k)
+		}
+	}
+	return out
+}
+
+// participant shapes a row read through reachable. Of a shared person only
+// who they are crosses: not their home's fields, external ID, project or
+// password. They are shown as the project's, which is where this read found
+// them.
+func (p projectPeople) participant(row workflowuser.Row) entities.WorkflowUser {
+	person := participantFrom(row)
+	if org, ok := row.OrganizationID.Get(); ok && org != p.organization {
+		person.Fields = nil
+		person.ExternalID = ""
+		person.HasCredentials = false
+		person.Project = &entities.Project{ID: p.project}
+	}
+	return person
 }
 
 // wrapIf wraps err with what was being done, and is nil when err is.

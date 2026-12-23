@@ -85,7 +85,7 @@ func projectReaches(ctx context.Context, ex runtime.Executor, projectID, personI
 	if err != nil {
 		return false, err
 	}
-	ok, err := people.people(workflowuser.New()).Where(workflowuser.ID.Eq(personID)).Exists(ctx, ex)
+	ok, err := people.reachable(workflowuser.New()).Where(workflowuser.ID.Eq(personID)).Exists(ctx, ex)
 	if err != nil {
 		return false, fmt.Errorf("could not check who the project reaches: %w", err)
 	}

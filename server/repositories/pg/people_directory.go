@@ -62,16 +62,24 @@ func (r *peopleDirectoryRepository) Named(ctx context.Context, projectID uuid.UU
 	if err != nil {
 		return entities.WorkflowUser{}, err
 	}
+	// The project's own person of the name comes first: accepting a share
+	// refuses a name the organization uses, but a later import can still
+	// bring in one of its own under it.
 	row, found, err := people.people(workflowuser.New()).
 		Where(workflowuser.Username.Eq(username)).
 		One(ctx, ex)
+	if err == nil && !found {
+		row, found, err = people.reachable(workflowuser.New()).
+			Where(workflowuser.Username.Eq(username)).
+			One(ctx, ex)
+	}
 	if err != nil {
 		return entities.WorkflowUser{}, fmt.Errorf("could not read participant %q: %w", username, err)
 	}
 	if !found {
 		return entities.WorkflowUser{}, fmt.Errorf("%w: no participant %q in this project", apierr.ErrNotFound, username)
 	}
-	return participantFrom(row), nil
+	return people.participant(row), nil
 }
 
 func (r *peopleDirectoryRepository) Participant(ctx context.Context, id uuid.UUID) (entities.WorkflowUser, error) {

@@ -176,13 +176,13 @@ func (r *organizationGroupRepository) SetMember(ctx context.Context, organizatio
 		if _, err := groupOf(txCtx, ex, organizationID, groupID); err != nil {
 			return err
 		}
-		inOrganization, err := workflowuser.New().
-			Where(workflowuser.ID.Eq(personID), workflowuser.OrganizationID.Eq(organizationID)).
-			Exists(txCtx, ex)
+		// The organization's own people, and the people others share with
+		// it once it accepted: a group is this organization's to fill.
+		n, err := countOfOrganization(txCtx, ex, organizationID, [][16]byte{personID})
 		if err != nil {
-			return fmt.Errorf("could not check the person: %w", err)
+			return err
 		}
-		if !inOrganization {
+		if n == 0 {
 			return fmt.Errorf("%w: no such person in this organization", apierr.ErrNotFound)
 		}
 		if main {
@@ -273,7 +273,8 @@ func groupOf(ctx context.Context, ex runtime.Executor, organizationID, groupID u
 }
 
 // membershipsOf reads the memberships of groups and the people in them who
-// belong to the organization.
+// belong to the organization or are shared with it. A membership of somebody
+// whose share ended is left out; ending a share deletes it anyway.
 func membershipsOf(ctx context.Context, ex runtime.Executor, organizationID uuid.UUID, groups []workflowgroup.Row) ([]workflowgroupmembership.Row, map[[16]byte]entities.PersonRef, error) {
 	ids := make([][16]byte, 0, len(groups))
 	for _, g := range groups {
@@ -288,10 +289,17 @@ func membershipsOf(ctx context.Context, ex runtime.Executor, organizationID uuid
 	for _, m := range memberships {
 		personIDs = append(personIDs, m.WorkflowUserID)
 	}
-	rows, err := everyRow[workflowuser.Row](ctx, ex, workflowuser.New().Where(
-		workflowuser.ID.In(slices.Compact(slices.SortedFunc(slices.Values(personIDs), compareKeys))...),
-		workflowuser.OrganizationID.Eq(organizationID),
-	))
+	shared, err := acceptedShares(ctx, ex, organizationID)
+	if err != nil {
+		return nil, nil, err
+	}
+	query := workflowuser.New().
+		Where(workflowuser.ID.In(slices.Compact(slices.SortedFunc(slices.Values(personIDs), compareKeys))...)).
+		AnyOf(
+			workflowuser.And(workflowuser.OrganizationID.Eq(organizationID)),
+			workflowuser.And(workflowuser.ID.In(sharedPeople(shared)...)),
+		)
+	rows, err := everyRow[workflowuser.Row](ctx, ex, query)
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not read the groups' members: %w", err)
 	}
@@ -363,13 +371,9 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 	}
 	query := workflowuser.New().Where(workflowuser.OrganizationID.Eq(organizationID))
 	if len(shared) > 0 {
-		ids := make([][16]byte, 0, len(shared))
-		for id := range shared {
-			ids = append(ids, id)
-		}
 		query = workflowuser.New().AnyOf(
 			workflowuser.And(workflowuser.OrganizationID.Eq(organizationID)),
-			workflowuser.And(workflowuser.ID.In(ids...)),
+			workflowuser.And(workflowuser.ID.In(sharedPeople(shared)...)),
 		)
 	}
 	homes, err := organizationNames(ctx, ex, shared)
