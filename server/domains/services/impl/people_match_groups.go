@@ -84,6 +84,9 @@ func (g *matchGroups) admits(ctx context.Context, match entities.PeopleMatch, c 
 	if err != nil {
 		return nil, "", "", err
 	}
+	if c.Op == entities.MatchInGroup || c.Op == entities.MatchInOrInside {
+		return g.membersOf(ctx, tree, c)
+	}
 	var target entities.GroupNode
 	if c.Op == entities.MatchHeadOfStarters {
 		found, why, err := g.startersGroup(ctx, tree, starter, c.Value)
@@ -98,23 +101,35 @@ func (g *matchGroups) admits(ctx context.Context, match entities.PeopleMatch, c 
 		}
 		target = found
 	}
-	switch c.Op {
-	case entities.MatchInGroup, entities.MatchInOrInside:
-		groups := []uuid.UUID{target.ID}
-		if c.Op == entities.MatchInOrInside {
-			groups = tree.Inside(target.ID)
-		}
-		memberships, err := g.s.directory.MembershipsIn(ctx, groups)
-		if err != nil {
-			return nil, "", "", err
-		}
-		people := map[uuid.UUID]bool{}
-		for _, m := range memberships {
-			people[m.PersonID] = true
-		}
-		return people, peoplematch.DescribeGroupTest(c, target.Name), "", nil
-	}
 	return g.heads(ctx, match, c, tree, target, run)
+}
+
+// membersOf is the people an "in" test admits: everyone in any group it
+// names, and with in_or_inside in the groups inside them.
+func (g *matchGroups) membersOf(ctx context.Context, tree peoplematch.GroupTree, c entities.MatchCondition) (map[uuid.UUID]bool, string, string, error) {
+	var groups []uuid.UUID
+	var names []string
+	for _, name := range peoplematch.GroupNames(c) {
+		target, ok := tree.Named(name)
+		if !ok {
+			return nil, "", fmt.Sprintf("this project has no group named %s", name), nil
+		}
+		names = append(names, target.Name)
+		if c.Op == entities.MatchInOrInside {
+			groups = append(groups, tree.Inside(target.ID)...)
+		} else {
+			groups = append(groups, target.ID)
+		}
+	}
+	memberships, err := g.s.directory.MembershipsIn(ctx, groups)
+	if err != nil {
+		return nil, "", "", err
+	}
+	people := map[uuid.UUID]bool{}
+	for _, m := range memberships {
+		people[m.PersonID] = true
+	}
+	return people, peoplematch.DescribeGroupTest(c, strings.Join(names, " or ")), "", nil
 }
 
 // startersGroup is the starter's main group, or the nearest group of kind at

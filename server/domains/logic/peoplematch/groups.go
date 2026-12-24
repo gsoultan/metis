@@ -2,6 +2,7 @@ package peoplematch
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -23,17 +24,40 @@ func validateGroupTest(c entities.MatchCondition) error {
 	if c.Field != want {
 		return fmt.Errorf("%s tests %q, not %q", c.Op, want, c.Field)
 	}
-	if c.Levels != 0 || c.StarterField != "" || c.Variable != "" || len(c.Values) > 0 || c.To != "" {
+	membership := c.Op == entities.MatchInGroup || c.Op == entities.MatchInOrInside
+	if c.Levels != 0 || c.StarterField != "" || c.Variable != "" || (len(c.Values) > 0 && !membership) || c.To != "" {
 		return fmt.Errorf("%s takes a group's name, or for the starter's group a kind, and nothing else", c.Op)
 	}
-	value := strings.TrimSpace(c.Value)
-	if len(value) > maxValueLength || strings.ContainsFunc(value, isControl) {
-		return fmt.Errorf("the group %q is not usable", c.Value)
+	if len(c.Values) > MaxGroupsPerTest {
+		return fmt.Errorf("%s names at most %d groups", c.Op, MaxGroupsPerTest)
 	}
-	if value == "" && c.Op != entities.MatchHeadOfStarters {
+	names := GroupNames(c)
+	for _, name := range names {
+		if len(name) > maxValueLength || strings.ContainsFunc(name, isControl) {
+			return fmt.Errorf("the group %q is not usable", name)
+		}
+	}
+	if len(names) == 0 && c.Op != entities.MatchHeadOfStarters {
 		return fmt.Errorf("%s needs the name of a group", c.Op)
 	}
 	return nil
+}
+
+// MaxGroupsPerTest bounds the groups one "in" test names: any of them admits
+// a person.
+const MaxGroupsPerTest = 20
+
+// GroupNames is the groups a membership test names, trimmed, without blanks
+// or repeats: its value and its values. A person in any of them passes.
+func GroupNames(c entities.MatchCondition) []string {
+	var out []string
+	for _, name := range append([]string{c.Value}, c.Values...) {
+		name = strings.TrimSpace(name)
+		if name != "" && !slices.ContainsFunc(out, func(seen string) bool { return strings.EqualFold(seen, name) }) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // GroupTree is an organization's groups, for walking up and down them.
@@ -146,6 +170,9 @@ func DescribeGroupTest(c entities.MatchCondition, group string) string {
 	case entities.MatchInGroup:
 		return "in " + group
 	case entities.MatchInOrInside:
+		if strings.Contains(group, " or ") {
+			return "in " + group + ", or inside one of them"
+		}
 		return "in " + group + ", or inside it"
 	case entities.MatchHeadOf:
 		return "head of " + group

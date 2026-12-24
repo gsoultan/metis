@@ -85,6 +85,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   that already defined its own `title`, `roles` or `reports_to` field keeps
   it: its rules go on reading that field. A position past its `valid_until`
   no longer puts its person in the unit for who does a step.
+- **A unit test names several units.** `in` and `in_or_inside` take
+  `values` beside `value`, up to 20: a person in any of them matches, so
+  "Unit is any of Accounting, Treasury" is one condition.
 
 - **One sign-in sees the work of every project that gives it.** A person
   still signs in to their home project, and

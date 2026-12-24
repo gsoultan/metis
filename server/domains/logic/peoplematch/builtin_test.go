@@ -142,3 +142,17 @@ func TestHeldAtReadsTheDates(t *testing.T) {
 		t.Error("a position not started or already ended is not held")
 	}
 }
+
+func TestAUnitTestTakesSeveralUnits(t *testing.T) {
+	ok := where(entities.MatchCondition{Field: entities.MatchGroup, Op: entities.MatchInGroup, Values: []string{"Finance", "Sales"}})
+	if err := Validate(ok, projectFields); err != nil {
+		t.Fatalf("several units are valid: %v", err)
+	}
+	if got := GroupNames(entities.MatchCondition{Value: " Finance ", Values: []string{"finance", "Sales", ""}}); len(got) != 2 {
+		t.Errorf("names = %v, want Finance and Sales", got)
+	}
+	head := where(entities.MatchCondition{Field: entities.MatchGroupRole, Op: entities.MatchHeadOf, Values: []string{"Finance"}})
+	if err := Validate(head, projectFields); err == nil {
+		t.Error("head of takes one unit")
+	}
+}
