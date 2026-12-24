@@ -227,4 +227,3 @@ func TestWhoDoesThisReadsTitlesRolesAndManagers(t *testing.T) {
 		t.Errorf("after agus's position ended the task went to %q, want nobody", got)
 	}
 }
-
