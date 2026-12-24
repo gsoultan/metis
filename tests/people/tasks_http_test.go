@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"
-	"github.com/gsoultan/metis/server/repositories/pg"
 	"github.com/gsoultan/metis/tests/testutils"
 )
 
@@ -23,7 +22,13 @@ func (w world) tenant(t *testing.T) entities.TenantContext {
 // the task it opened. node shapes who the task is for.
 func (w world) startTask(t *testing.T, project uuid.UUID, key string, node entities.Node) entities.Task {
 	t.Helper()
-	ctx := entities.WithTenantContext(t.Context(), w.tenant(t))
+	return w.startTaskIn(t, w.org, project, key, node)
+}
+
+// startTaskIn is startTask in a project of another organization.
+func (w world) startTaskIn(t *testing.T, org, project uuid.UUID, key string, node entities.Node) entities.Task {
+	t.Helper()
+	ctx := entities.WithTenantContext(t.Context(), entities.TenantContext{TenantID: org.String()})
 	node.ID, node.Name, node.Type = "approve", "Approve", entities.UserTask
 	node.Properties = testutils.FormDeclaring("approved")
 	node.Incoming, node.Outgoing = []string{"f1"}, []string{"f2"}
@@ -110,16 +115,12 @@ func TestAPersonWorksTheirTasksThroughTheirOwnRoutes(t *testing.T) {
 		t.Fatalf("put ada in the approvers: %v", err)
 	}
 
-	// Another project of the same organization, with an ada of its own.
+	// Another project of the same organization that never picked ada: a
+	// task it gives "ada" is not hers to see.
 	tenant := entities.WithTenantContext(system, w.tenant(t))
 	other, err := w.svc.CreateProject(tenant, w.org, "Leave Requests", "")
 	if err != nil {
 		t.Fatalf("seed the other project: %v", err)
-	}
-	if _, err := pg.NewWorkflowUserRepository(w.conn).Upsert(system, entities.WorkflowUser{
-		Project: &entities.Project{ID: other.ID}, Username: "ada", Active: true,
-	}); err != nil {
-		t.Fatalf("seed the other ada: %v", err)
 	}
 
 	named := w.startTask(t, w.project, "named", entities.Node{Assignee: "ada"})

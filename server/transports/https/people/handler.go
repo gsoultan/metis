@@ -37,8 +37,17 @@ func RegisterHandlers(m *http.ServeMux, eps people.Endpoints, options []httptran
 		eps.PersonTasks,
 		func(_ context.Context, r *http.Request) (any, error) {
 			page, size := common.PageParams(r)
-			return people.PersonTasksRequest{Page: page, PageSize: size}, nil
+			return people.PersonTasksRequest{Page: page, PageSize: size, ProjectID: r.URL.Query().Get("project_id")}, nil
 		},
+		common.EncodeResponse,
+		options...,
+	))
+	// Every project that gives the person work: their home project, others
+	// of their organization that picked them, and those of organizations
+	// they are shared with. GET /api/v1/people/tasks?project_id= lists one.
+	m.Handle("GET /api/v1/people/projects", httptransport.NewServer(
+		eps.PersonProjects,
+		func(context.Context, *http.Request) (any, error) { return people.PersonProjectsRequest{}, nil },
 		common.EncodeResponse,
 		options...,
 	))

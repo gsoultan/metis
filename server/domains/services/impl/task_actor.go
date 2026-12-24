@@ -20,7 +20,8 @@ import (
 type taskActor struct {
 	// name is what a task names them by: its assignee, a candidate user.
 	name string
-	// project is, for a person, the one project whose tasks they may touch.
+	// project is, for a person, the project whose tasks they are touching:
+	// one that reaches them, checked before the actor is made.
 	// uuid.Nil for a User, whose reach is the tenant scope's.
 	project uuid.UUID
 	// groupKeys returns the names and ids of the groups they belong to, read
@@ -66,16 +67,17 @@ func (s *taskService) accountActor(userID string) taskActor {
 	}
 }
 
-// personActor is a person acting on a task through the People routes. Their
-// groups are the People groups of their project, and they never take a task
-// nobody was named for: that is an administrator's or an operator's, and a
-// person is neither.
-func (s *taskService) personActor(person entities.Person) taskActor {
+// personActor is a person acting on a task of one project through the
+// People routes. Their groups are the ones that project can name, so a
+// group of the same name in another organization they are shared with never
+// offers them this project's work. They never take a task nobody was named
+// for: that is an administrator's or an operator's, and a person is neither.
+func (s *taskService) personActor(person entities.Person, projectID uuid.UUID) taskActor {
 	return taskActor{
 		name:    person.Username,
-		project: person.ProjectID,
+		project: projectID,
 		groupKeys: func(ctx context.Context) ([]string, error) {
-			groups, err := s.repo.PeopleDirectory().GroupsOf(ctx, person.ID)
+			groups, err := s.repo.PeopleDirectory().GroupsOf(ctx, person.ID, projectID)
 			if err != nil {
 				return nil, fmt.Errorf("resolve group membership for %s: %w", person.Username, err)
 			}

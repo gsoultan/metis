@@ -155,7 +155,7 @@ func (s *workflowUserService) wholeStarterOf(ctx context.Context, projectID uuid
 	if !person.Active {
 		return entities.Starter{}, false, nil
 	}
-	groups, err := s.directory.GroupsOf(ctx, person.ID)
+	groups, err := s.directory.GroupsOf(ctx, person.ID, projectID)
 	if err != nil {
 		return entities.Starter{}, false, err
 	}

@@ -21,6 +21,7 @@ type Endpoints struct {
 	SignIn             endpoint.Endpoint
 	Me                 endpoint.Endpoint
 	PersonTasks        endpoint.Endpoint
+	PersonProjects     endpoint.Endpoint
 	PersonTask         endpoint.Endpoint
 	ClaimPersonTask    endpoint.Endpoint
 	ReleasePersonTask  endpoint.Endpoint
@@ -40,6 +41,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		SignIn:             MakeSignInEndpoint(s),
 		Me:                 MakeMeEndpoint(),
 		PersonTasks:        MakePersonTasksEndpoint(s),
+		PersonProjects:     MakePersonProjectsEndpoint(s),
 		PersonTask:         MakePersonTaskEndpoint(s),
 		ClaimPersonTask:    MakeClaimPersonTaskEndpoint(s),
 		ReleasePersonTask:  MakeReleasePersonTaskEndpoint(s),
@@ -143,7 +145,13 @@ func MakePersonTasksEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 		if err != nil {
 			return PersonTasksResponse{Err: err}, nil
 		}
-		page, err := s.ListPersonTasks(ctx, person, repocontracts.Pagination{Page: req.Page, PageSize: req.PageSize})
+		var project uuid.UUID
+		if req.ProjectID != "" {
+			if project, err = uuid.Parse(req.ProjectID); err != nil {
+				return PersonTasksResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier", req.ProjectID)}, nil
+			}
+		}
+		page, err := s.ListPersonTasks(ctx, person, project, repocontracts.Pagination{Page: req.Page, PageSize: req.PageSize})
 		if err != nil {
 			return PersonTasksResponse{Err: err}, nil
 		}
@@ -154,6 +162,22 @@ func MakePersonTasksEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 		return PersonTasksResponse{
 			Tasks: tasks, Total: page.Total, Page: page.Page, PageSize: page.PageSize, HasMore: page.HasMore(),
 		}, nil
+	}
+}
+
+// MakePersonProjectsEndpoint lists the projects that give the signed-in
+// person work, with the open tasks each holds for them.
+func MakePersonProjectsEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, _ any) (any, error) {
+		person, err := signedInPerson(ctx)
+		if err != nil {
+			return PersonProjectsResponse{Err: err}, nil
+		}
+		projects, err := s.ListPersonProjects(ctx, person)
+		if projects == nil {
+			projects = []entities.PersonProject{}
+		}
+		return PersonProjectsResponse{Projects: projects, Err: err}, nil
 	}
 }
 

@@ -36,7 +36,21 @@ func (r MeResponse) Failed() error { return r.Err }
 type PersonTasksRequest struct {
 	Page     int `json:"page,omitzero"`
 	PageSize int `json:"page_size,omitzero"`
+	// ProjectID picks one of the projects that give them work. Empty is
+	// their home project.
+	ProjectID string `json:"project_id,omitzero"`
 }
+
+// PersonProjectsRequest asks for the projects that give the signed-in
+// person work.
+type PersonProjectsRequest struct{}
+
+type PersonProjectsResponse struct {
+	Projects []entities.PersonProject `json:"projects"`
+	Err      error                    `json:"err,omitzero"`
+}
+
+func (r PersonProjectsResponse) Failed() error { return r.Err }
 
 type PersonTasksResponse struct {
 	Tasks    []entities.Task `json:"tasks"`
