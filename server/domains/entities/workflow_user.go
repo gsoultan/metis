@@ -45,6 +45,12 @@ type WorkflowUser struct {
 	// listed for people to read, not on every internal read.
 	Groups []string `json:"groups,omitzero"`
 
+	// Positions are the person's positions in the organization's units, and
+	// Roles the names of the roles they hold. Filled where People is listed
+	// and where a rule reads people, not on every internal read.
+	Positions []PersonPosition `json:"positions,omitzero"`
+	Roles     []string         `json:"roles,omitzero"`
+
 	// Away is a time the person is away, when one is set. A rule that skips
 	// people who are away leaves them out of a task made inside it.
 	Away *Away `json:"away,omitzero"`

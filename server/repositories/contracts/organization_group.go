@@ -24,9 +24,11 @@ type OrganizationGroupRepository interface {
 	// Change sets a group's kind or moves it. A move that would put a group
 	// inside itself or past the deepest a tree may go is refused.
 	Change(ctx context.Context, organizationID, groupID uuid.UUID, change entities.GroupChange) (entities.OrganizationGroup, error)
-	// SetMember puts a person in a group, or changes their part in it. With
-	// main, the group becomes their only main group in the organization.
-	SetMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, role string, main bool) error
+	// SetMember puts a person in a group, or changes their position in it:
+	// their part, title, manager and dates. With Main, the group becomes
+	// their only main group in the organization. A manager who is not one of
+	// the organization's people, or is the person themselves, is refused.
+	SetMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, position entities.Position) error
 	// RemoveMember takes a person out of a group. Not being in it is not an
 	// error.
 	RemoveMember(ctx context.Context, organizationID, groupID, personID uuid.UUID) error

@@ -11,6 +11,7 @@ import (
 
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/peoplematch"
 	"github.com/gsoultan/metis/server/domains/logic/personfields"
 )
 
@@ -164,5 +165,15 @@ func (s *workflowUserService) wholeStarterOf(ctx context.Context, projectID uuid
 		teams = append(teams, group.Name)
 	}
 	sort.Strings(teams)
-	return entities.Starter{Username: person.Username, DisplayName: person.DisplayName, Teams: teams, Fields: person.Fields}, true, nil
+	fields, err := s.ListPersonFields(ctx, projectID)
+	if err != nil {
+		return entities.Starter{}, false, err
+	}
+	// The starter's title and manager ride along with their fields, so a
+	// decision table reads starter.title and a rule finds the starter's
+	// manager as it would from a field.
+	return entities.Starter{
+		Username: person.Username, DisplayName: person.DisplayName, Teams: teams,
+		Fields: peoplematch.StarterFields(person, fields),
+	}, true, nil
 }

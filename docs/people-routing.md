@@ -172,6 +172,15 @@ up to date, by hand or with a scheduled sync that maps columns as
   they submitted. Set `starter_details` to `now` to read them as People has
   them when the task is made.
 
+### Positions instead of a field
+
+A project need not define *Reports to* or a title at all. When a person's
+position in a unit names whom they report to, a rule reads `reports_to` from
+their main position, and `title` from every position they hold now. A person's
+work roles read as `roles`: `{"field": "roles", "op": "is", "value":
+"Approver"}` offers a step to everyone holding Approver. A project that defined
+its own `reports_to` field, as the table above does, keeps reading it.
+
 ### Higher up the chain
 
 `{"field": "username", "op": "same_as_starter", "starter_field": "reports_to",

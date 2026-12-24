@@ -50,6 +50,9 @@ func All() []any {
 		&WorkflowUser{},
 		&WorkflowGroup{},
 		&WorkflowGroupMembership{},
+		// What people can be given work as, across units.
+		&WorkflowRole{},
+		&WorkflowUserRole{},
 		&ParticipantSource{},
 		// What a project keeps about its people: department, location, grade.
 		&PersonField{},

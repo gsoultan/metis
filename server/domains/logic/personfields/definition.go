@@ -48,6 +48,9 @@ func Normalize(field entities.PersonField) (entities.PersonField, error) {
 	if !keyPattern.MatchString(field.Key) {
 		return field, fmt.Errorf("the key %q is not usable: use 1 to 40 lower-case letters, digits or _, starting with a letter, such as department", field.Key)
 	}
+	if field.Position < 0 {
+		return field, fmt.Errorf("a field's position is 0 or more")
+	}
 	if slices.Contains(reservedKeys, field.Key) {
 		return field, fmt.Errorf("%q is kept for who started a run; choose another key", field.Key)
 	}

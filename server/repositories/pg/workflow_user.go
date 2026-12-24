@@ -78,6 +78,9 @@ func (r *workflowUserRepository) ListByProject(ctx context.Context, projectID uu
 	for _, row := range rows {
 		out = append(out, people.participant(row))
 	}
+	if err := placePeople(ctx, ex, people.organization, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -124,6 +127,9 @@ func (r *workflowUserRepository) ListByProjectPaged(ctx context.Context, project
 	out := make([]entities.WorkflowUser, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, people.participant(row))
+	}
+	if err := placePeople(ctx, ex, people.organization, out); err != nil {
+		return empty, err
 	}
 	return contracts.NewPage(out, total, p), nil
 }
@@ -202,7 +208,13 @@ func (r *workflowUserRepository) GetByUsername(ctx context.Context, projectID uu
 	if !found {
 		return entities.WorkflowUser{}, fmt.Errorf("%w: no participant %q in this project", apierr.ErrNotFound, username)
 	}
-	return participantFrom(row), nil
+	// Placed, so a rule reading the starter or the person a variable names
+	// reads their title, their manager and their roles.
+	person := []entities.WorkflowUser{participantFrom(row)}
+	if err := placePeople(ctx, ex, people.organization, person); err != nil {
+		return entities.WorkflowUser{}, err
+	}
+	return person[0], nil
 }
 
 // Matching returns the active people of a project a rule can narrow to by
@@ -255,6 +267,11 @@ func (r *workflowUserRepository) Matching(ctx context.Context, projectID uuid.UU
 	out := make([]entities.WorkflowUser, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, people.participant(row))
+	}
+	// Placed, so a rule's tests of title, manager and roles read what each
+	// person holds. Four queries for the whole read, not one per person.
+	if err := placePeople(ctx, ex, people.organization, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

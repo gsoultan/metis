@@ -112,5 +112,6 @@ func Steps() []Migration {
 		{Version: organizationGroupsVersion, Name: "organization groups", Run: addOrganizationGroups},
 		{Version: personMergeVersion, Name: "person merge", Run: addPersonMerge},
 		{Version: personSharesVersion, Name: "person shares", Run: addPersonShares},
+		{Version: positionsAndRolesVersion, Name: "positions and roles", Run: addPositionsAndRoles},
 	}
 }

@@ -45,7 +45,7 @@ func (s *workflowUserService) MatchPeople(ctx context.Context, projectID uuid.UU
 				}
 				return nil, false
 			}
-			return peoplematch.PersonFacts(person), person.Active
+			return peoplematch.PersonFacts(person, fields), person.Active
 		},
 	}
 	team, err := s.teamMembers(ctx, projectID, rule.Team)

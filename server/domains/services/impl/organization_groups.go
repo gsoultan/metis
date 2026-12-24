@@ -65,30 +65,30 @@ func (s *workflowUserService) ChangeOrganizationGroup(ctx context.Context, organ
 	return group, nil
 }
 
-func (s *workflowUserService) SetOrganizationGroupMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, role string, main bool) error {
+func (s *workflowUserService) SetOrganizationGroupMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, position entities.Position) error {
 	if s.groups == nil {
 		return errNoOrganizationGroups
 	}
 	if organizationID == uuid.Nil || groupID == uuid.Nil || personID == uuid.Nil {
 		return apierr.Invalidf("an organization, a group and a person are required")
 	}
-	if role == "" {
-		role = entities.GroupRoleMember
-	}
-	if role != entities.GroupRoleMember && role != entities.GroupRoleHead {
-		return apierr.Invalidf("role must be %q or %q, not %q", entities.GroupRoleMember, entities.GroupRoleHead, role)
-	}
-	if err := s.groups.SetMember(ctx, organizationID, groupID, personID, role, main); err != nil {
+	cleaned, err := cleanPosition(position)
+	if err != nil {
 		return err
 	}
+	if err := s.groups.SetMember(ctx, organizationID, groupID, personID, cleaned); err != nil {
+		return err
+	}
+	// The title is left out of the log: it is about the person.
 	log.Info().
 		Str("organization_id", organizationID.String()).
 		Str("group_id", groupID.String()).
 		Str("participant_id", personID.String()).
-		Str("role", role).
-		Bool("main", main).
+		Str("role", cleaned.Role).
+		Bool("main", cleaned.Main).
+		Bool("reports_to_set", cleaned.ReportsTo != nil).
 		Str("changed_by", callerName(ctx)).
-		Msg("A person's part in a group was set")
+		Msg("A person's position in a group was set")
 	return nil
 }
 

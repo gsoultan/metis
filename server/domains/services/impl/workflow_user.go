@@ -31,6 +31,9 @@ type workflowUserService struct {
 	// shares is nil on a service built without WithPersonShares: people are
 	// then not shared with other organizations.
 	shares repocontracts.PersonShareRepository
+	// roles is nil on a service built without WithWorkflowRoles: roles are
+	// then not kept, and making one is refused.
+	roles repocontracts.WorkflowRoleRepository
 }
 
 // WorkflowUserOption configures the participant service.
@@ -58,6 +61,12 @@ func WithOrganizationGroups(groups repocontracts.OrganizationGroupRepository) Wo
 // with another.
 func WithPersonShares(shares repocontracts.PersonShareRepository) WorkflowUserOption {
 	return func(s *workflowUserService) { s.shares = shares }
+}
+
+// WithWorkflowRoles gives the service the roles an organization's people
+// can be given work as.
+func WithWorkflowRoles(roles repocontracts.WorkflowRoleRepository) WorkflowUserOption {
+	return func(s *workflowUserService) { s.roles = roles }
 }
 
 // NewWorkflowUserService returns the service that manages participants.

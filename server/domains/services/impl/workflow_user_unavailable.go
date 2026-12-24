@@ -139,7 +139,7 @@ func (unavailableWorkflowUsers) ChangeOrganizationGroup(context.Context, uuid.UU
 	return entities.OrganizationGroup{}, apierr.Invalidf("%s", unavailableReason)
 }
 
-func (unavailableWorkflowUsers) SetOrganizationGroupMember(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string, bool) error {
+func (unavailableWorkflowUsers) SetOrganizationGroupMember(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, entities.Position) error {
 	return apierr.Invalidf("%s", unavailableReason)
 }
 
