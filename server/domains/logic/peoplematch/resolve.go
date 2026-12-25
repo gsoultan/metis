@@ -52,6 +52,9 @@ type test struct {
 	low, high *float64
 	// open leaves the ends out: above and below are strict.
 	open bool
+	// builtin reads a built-in detail from the person's positions or roles
+	// rather than their fields, and holds when any value they hold passes.
+	builtin bool
 }
 
 // Resolve reads a rule's conditions on the person against the facts of one
@@ -86,8 +89,11 @@ func Resolve(conditions []entities.MatchCondition, fields []entities.PersonField
 			return plan
 		}
 		plan.Described = append(plan.Described, described)
-		plan.tests = append(plan.tests, test{field: c.Field, allowed: allowed, fold: kind == entities.PersonFieldText || kind == ""})
-		if len(allowed) != 1 || kind == entities.PersonFieldText || kind == "" {
+		builtin := isBuiltin(byKey, c.Field)
+		plan.tests = append(plan.tests, test{field: c.Field, allowed: allowed, fold: kind == entities.PersonFieldText || kind == "", builtin: builtin})
+		// A built-in detail is not in the fields a lookup narrows by, so it is
+		// only checked person by person.
+		if builtin || len(allowed) != 1 || kind == entities.PersonFieldText || kind == "" {
 			continue
 		}
 		if why := plan.fix(c.Field, label, allowed[0]); why != "" {
@@ -197,6 +203,12 @@ func (p Plan) Admits(person entities.WorkflowUser) bool {
 		return false
 	}
 	for _, t := range p.tests {
+		if t.builtin {
+			if !slices.ContainsFunc(builtinValues(person, t.field), t.holds) {
+				return false
+			}
+			continue
+		}
 		held := person.Fields[t.field]
 		if t.field == entities.MatchUsername {
 			held = person.Username
@@ -309,14 +321,27 @@ func StarterFacts(variable any) map[string]string {
 	return out
 }
 
-// PersonFacts is a person's details in the shape a rule reads.
-func PersonFacts(person entities.WorkflowUser) map[string]string {
-	out := make(map[string]string, len(person.Fields)+1)
+// PersonFacts is a person's details in the shape a rule reads: their fields,
+// their username, and the title and manager of their main position where the
+// project has no field of its own under those keys.
+func PersonFacts(person entities.WorkflowUser, fields []entities.PersonField) map[string]string {
+	out := make(map[string]string, len(person.Fields)+3)
 	for key, value := range person.Fields {
 		out[key] = value
 	}
 	out[entities.MatchUsername] = person.Username
-	return out
+	return withBuiltins(out, person, fields)
+}
+
+// StarterFields is the fields a run records of its starter: their person
+// fields and the title and manager of their main position where the project
+// has no field of its own under those keys.
+func StarterFields(person entities.WorkflowUser, fields []entities.PersonField) map[string]string {
+	out := make(map[string]string, len(person.Fields)+2)
+	for key, value := range person.Fields {
+		out[key] = value
+	}
+	return withBuiltins(out, person, fields)
 }
 
 // hiddenValue stands in the words of a match for a value only some may read.

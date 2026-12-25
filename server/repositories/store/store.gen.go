@@ -74,7 +74,9 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/webhookdelivery"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroup"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroupmembership"
+	"github.com/gsoultan/metis/server/repositories/store/workflowrole"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
+	"github.com/gsoultan/metis/server/repositories/store/workflowuserrole"
 	"github.com/gsoultan/storm/v2/runtime"
 )
 
@@ -108,55 +110,57 @@ var FlushOrder = map[string]int{
 	"users":                       22,
 	"webhooks":                    23,
 	"workflow_groups":             24,
-	"workflow_users":              25,
-	"archived_instances":          26,
-	"audit_logs":                  27,
-	"batch_operations":            28,
-	"connector_instances":         29,
-	"decision_definitions":        30,
-	"decision_releases":           31,
-	"definition_drafts":           32,
-	"deployments":                 33,
-	"environments":                34,
-	"external_task_workers":       35,
-	"forms":                       36,
-	"groups":                      37,
-	"memberships":                 38,
-	"outgoing_webhooks":           39,
-	"participant_sources":         40,
-	"person_api_keys":             41,
-	"person_devices":              42,
-	"person_fields":               43,
-	"person_shares":               44,
-	"platform_assignments":        45,
-	"platform_role_assignments":   46,
-	"platform_team":               47,
-	"process_definition_releases": 48,
-	"process_definitions":         49,
-	"process_instances":           50,
-	"project_people_groups":       51,
-	"project_people_members":      52,
-	"project_people_scopes":       53,
-	"service_calls":               54,
-	"tasks":                       55,
-	"user_organizations":          56,
-	"user_projects":               57,
-	"user_second_factors":         58,
-	"variable_snapshots":          59,
-	"webhook_deliveries":          60,
-	"workflow_group_memberships":  61,
-	"batch_operation_items":       62,
-	"broadcast_events":            63,
-	"compensatable_activities":    64,
-	"deployment_resources":        65,
-	"deviation_requests":          66,
-	"event_subscriptions":         67,
-	"external_tasks":              68,
-	"instance_deviations":         69,
-	"jobs":                        70,
-	"notifications":               71,
-	"outgoing_webhook_deliveries": 72,
-	"incidents":                   73,
+	"workflow_roles":              25,
+	"workflow_users":              26,
+	"archived_instances":          27,
+	"audit_logs":                  28,
+	"batch_operations":            29,
+	"connector_instances":         30,
+	"decision_definitions":        31,
+	"decision_releases":           32,
+	"definition_drafts":           33,
+	"deployments":                 34,
+	"environments":                35,
+	"external_task_workers":       36,
+	"forms":                       37,
+	"groups":                      38,
+	"memberships":                 39,
+	"outgoing_webhooks":           40,
+	"participant_sources":         41,
+	"person_api_keys":             42,
+	"person_devices":              43,
+	"person_fields":               44,
+	"person_shares":               45,
+	"platform_assignments":        46,
+	"platform_role_assignments":   47,
+	"platform_team":               48,
+	"process_definition_releases": 49,
+	"process_definitions":         50,
+	"process_instances":           51,
+	"project_people_groups":       52,
+	"project_people_members":      53,
+	"project_people_scopes":       54,
+	"service_calls":               55,
+	"tasks":                       56,
+	"user_organizations":          57,
+	"user_projects":               58,
+	"user_second_factors":         59,
+	"variable_snapshots":          60,
+	"webhook_deliveries":          61,
+	"workflow_group_memberships":  62,
+	"workflow_user_roles":         63,
+	"batch_operation_items":       64,
+	"broadcast_events":            65,
+	"compensatable_activities":    66,
+	"deployment_resources":        67,
+	"deviation_requests":          68,
+	"event_subscriptions":         69,
+	"external_tasks":              70,
+	"instance_deviations":         71,
+	"jobs":                        72,
+	"notifications":               73,
+	"outgoing_webhook_deliveries": 74,
+	"incidents":                   75,
 }
 
 // NewUnit stages writes across this context and flushes them in foreign-key
@@ -14129,6 +14133,131 @@ func (p WebhookWithProjectQuery) All(ctx context.Context, ex runtime.Executor) (
 	return out, nil
 }
 
+// WorkflowGroupMembershipWithReportsToRow is workflow_group_memberships with its ReportsTo loaded.
+type WorkflowGroupMembershipWithReportsToRow struct {
+	workflowgroupmembership.Row
+	// A pointer because the link is optional. nil means the row has no
+	// ReportsTo, which is different from having one that failed to load.
+	ReportsTo *workflowuser.Row
+}
+
+type WorkflowGroupMembershipWithReportsToQuery struct {
+	q workflowgroupmembership.Query
+}
+
+// WorkflowGroupMembershipWithReportsTo starts the plan.
+func WorkflowGroupMembershipWithReportsTo() WorkflowGroupMembershipWithReportsToQuery {
+	return WorkflowGroupMembershipWithReportsToQuery{q: workflowgroupmembership.New()}
+}
+
+func (p WorkflowGroupMembershipWithReportsToQuery) Where(ps ...workflowgroupmembership.Pred) WorkflowGroupMembershipWithReportsToQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p WorkflowGroupMembershipWithReportsToQuery) WhereIf(cond bool, pr workflowgroupmembership.Pred) WorkflowGroupMembershipWithReportsToQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p WorkflowGroupMembershipWithReportsToQuery) Any(ps ...workflowgroupmembership.Pred) WorkflowGroupMembershipWithReportsToQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p WorkflowGroupMembershipWithReportsToQuery) Not(pr workflowgroupmembership.Pred) WorkflowGroupMembershipWithReportsToQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p WorkflowGroupMembershipWithReportsToQuery) NotAny(ps ...workflowgroupmembership.Pred) WorkflowGroupMembershipWithReportsToQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p WorkflowGroupMembershipWithReportsToQuery) Order(ts ...workflowgroupmembership.Sort) WorkflowGroupMembershipWithReportsToQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p WorkflowGroupMembershipWithReportsToQuery) Limit(n int64) WorkflowGroupMembershipWithReportsToQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p WorkflowGroupMembershipWithReportsToQuery) Offset(n int64) WorkflowGroupMembershipWithReportsToQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p WorkflowGroupMembershipWithReportsToQuery) After(r WorkflowGroupMembershipWithReportsToRow) WorkflowGroupMembershipWithReportsToQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p WorkflowGroupMembershipWithReportsToQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p WorkflowGroupMembershipWithReportsToQuery) All(ctx context.Context, ex runtime.Executor) ([]WorkflowGroupMembershipWithReportsToRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]WorkflowGroupMembershipWithReportsToRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = WorkflowGroupMembershipWithReportsToRow{Row: r}
+		key, ok := r.ReportsToID.Get()
+		if !ok {
+			continue
+		}
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := workflowuser.New().Unordered().
+		Where(workflowuser.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key, ok := out[i].Row.ReportsToID.Get()
+		if !ok {
+			continue
+		}
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "workflow_group_memberships", "workflow_users")
+		}
+		out[i].ReportsTo = &targets[j]
+	}
+	return out, nil
+}
+
 // WorkflowGroupMembershipWithWorkflowGroupRow is workflow_group_memberships with its WorkflowGroup loaded.
 type WorkflowGroupMembershipWithWorkflowGroupRow struct {
 	workflowgroupmembership.Row
@@ -14917,6 +15046,540 @@ func (p WorkflowGroupWithProjectQuery) All(ctx context.Context, ex runtime.Execu
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "workflow_groups", "projects")
 		}
 		out[i].Project = &targets[j]
+	}
+	return out, nil
+}
+
+// WorkflowRoleWithHoldersRow is workflow_roles with its Holders loaded.
+//
+// Holders is a field HERE and nowhere else: workflowrole.Row has no such field, so an
+// unloaded relation is not an empty slice, not a lazy fetch and not a
+// lint warning — it does not compile.
+type WorkflowRoleWithHoldersRow struct {
+	workflowrole.Row
+	Holders []workflowuserrole.Row
+}
+
+// WorkflowRoleWithHoldersQuery builds the plan. Every builder method is redeclared rather than
+// embedded: Go has no delegation, and an embedded Query would return
+// itself from Where(), dropping straight out of the plan.
+type WorkflowRoleWithHoldersQuery struct {
+	q          workflowrole.Query
+	childLimit int64
+	childOrder []workflowuserrole.Sort
+	childTop   int64
+}
+
+// WorkflowRoleWithHolders starts the plan.
+func WorkflowRoleWithHolders() WorkflowRoleWithHoldersQuery {
+	return WorkflowRoleWithHoldersQuery{q: workflowrole.New(), childLimit: defaultChildLimit}
+}
+
+func (p WorkflowRoleWithHoldersQuery) Where(ps ...workflowrole.Pred) WorkflowRoleWithHoldersQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p WorkflowRoleWithHoldersQuery) WhereIf(cond bool, pr workflowrole.Pred) WorkflowRoleWithHoldersQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p WorkflowRoleWithHoldersQuery) Any(ps ...workflowrole.Pred) WorkflowRoleWithHoldersQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p WorkflowRoleWithHoldersQuery) Not(pr workflowrole.Pred) WorkflowRoleWithHoldersQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p WorkflowRoleWithHoldersQuery) NotAny(ps ...workflowrole.Pred) WorkflowRoleWithHoldersQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p WorkflowRoleWithHoldersQuery) Order(ts ...workflowrole.Sort) WorkflowRoleWithHoldersQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p WorkflowRoleWithHoldersQuery) Limit(n int64) WorkflowRoleWithHoldersQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p WorkflowRoleWithHoldersQuery) Offset(n int64) WorkflowRoleWithHoldersQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p WorkflowRoleWithHoldersQuery) After(r WorkflowRoleWithHoldersRow) WorkflowRoleWithHoldersQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p WorkflowRoleWithHoldersQuery) Err() error { return p.q.Err() }
+
+// ChildLimit caps the total children fetched ACROSS ALL PARENTS.
+//
+// It is a guard, not a page size. Fifty parents with ChildLimit(100) is
+// an error, not a hundred children each — the two queries fetch every
+// child of every matched parent in one batch, and the limit only exists
+// so that batch cannot silently come back partial.
+//
+// THERE IS NO PER-PARENT LIMIT. "Each parent with its first twenty
+// children" is greatest-n-per-group, and doing it in two round trips
+// needs LATERAL or row_number(); slicing in Go after the fact would
+// fetch everything and only look like a limit. It is not built yet.
+//
+// To page ONE parent's children — the common case — query the child
+// table directly, where Order, After and Limit all work:
+//
+//	workflowuserrole.New().Where(workflowuserrole.WorkflowRoleID.Eq(id)).Order(...).After(last).Limit(20)
+func (p WorkflowRoleWithHoldersQuery) ChildLimit(n int64) WorkflowRoleWithHoldersQuery {
+	p.childLimit = n
+	return p
+}
+
+// ChildTop keeps at most n children PER PARENT — greatest-n-per-group,
+// still two round trips.
+//
+// This is the per-parent limit ChildLimit is not. "Fifty tenants, each
+// with its five newest people" is one query, not fifty, because the
+// limit is expressed in SQL rather than by looping or by slicing
+// afterwards — slicing would fetch every child and only look like a
+// limit.
+//
+// It REQUIRES ChildOrder, and that ordering must be a strict total order.
+// "The first three by date" with ties on that date returns an arbitrary
+// three, and a different arbitrary three next call — a bug that only
+// appears under data the developer did not have. Add the child's primary
+// key as a final term if the natural ordering is not unique.
+func (p WorkflowRoleWithHoldersQuery) ChildTop(n int64) WorkflowRoleWithHoldersQuery {
+	p.childTop = n
+	return p
+}
+
+// ChildOrder orders the children within each parent.
+//
+// Without it they arrive in the child table's default order, which is its
+// primary key — defined, but almost never what a caller wanted to show.
+func (p WorkflowRoleWithHoldersQuery) ChildOrder(ts ...workflowuserrole.Sort) WorkflowRoleWithHoldersQuery {
+	p.childOrder = ts
+	return p
+}
+
+// All runs the plan in exactly TWO round trips, whatever the parent count.
+//
+// The mechanism is `= ANY($1)`: one placeholder binds the whole id list, so
+// fifty parents and five thousand produce the same SQL and share one
+// compiled statement. No join is involved, which is why M3 was never
+// actually blocked on join support.
+func (p WorkflowRoleWithHoldersQuery) All(ctx context.Context, ex runtime.Executor) ([]WorkflowRoleWithHoldersRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		// Round two would be `= ANY('{}')`, a guaranteed-empty query. Not
+		// issuing it is the difference between costing 2 round trips when
+		// there is work and 2 when there is none.
+		return nil, nil
+	}
+	out := make([]WorkflowRoleWithHoldersRow, len(parents))
+	ids := make([][16]byte, len(parents))
+	at := make(map[[16]byte]int, len(parents))
+	for i, r := range parents {
+		out[i] = WorkflowRoleWithHoldersRow{Row: r}
+		ids[i] = r.ID
+		at[r.ID] = i
+	}
+	var kids []workflowuserrole.Row
+	if p.childTop > 0 {
+		// Per-parent limit: one query with the limit expressed in SQL.
+		kids, err = workflowuserrole.BatchTopByWorkflowRoleID(ctx, ex, ids, p.childTop, p.childOrder...)
+	} else {
+		// Unordered: the rows are bucketed into a map by parent, so a
+		// server-side sort is paid and then destroyed. ChildOrder still
+		// applies when given — order WITHIN a parent survives bucketing.
+		cq := workflowuserrole.New().Unordered().Where(workflowuserrole.WorkflowRoleID.In(ids...)).Limit(p.childLimit)
+		if len(p.childOrder) > 0 {
+			cq = cq.Order(p.childOrder...)
+		}
+		kids, err = cq.All(ctx, ex, nil)
+	}
+	if err != nil {
+		return nil, err
+	}
+	// A partial relation load is worse than a failed one: every count
+	// computed from it is wrong and nothing says so. A per-parent load
+	// is bounded by construction, so the global guard does not apply.
+	if p.childTop == 0 && int64(len(kids)) >= p.childLimit {
+		return nil, runtime.ErrChildLimit
+	}
+	for _, k := range kids {
+		if i, ok := at[k.WorkflowRoleID]; ok {
+			out[i].Holders = append(out[i].Holders, k)
+		}
+	}
+	return out, nil
+}
+
+// WorkflowRoleWithOrganizationRow is workflow_roles with its Organization loaded.
+type WorkflowRoleWithOrganizationRow struct {
+	workflowrole.Row
+	Organization organization.Row
+}
+
+type WorkflowRoleWithOrganizationQuery struct {
+	q workflowrole.Query
+}
+
+// WorkflowRoleWithOrganization starts the plan.
+func WorkflowRoleWithOrganization() WorkflowRoleWithOrganizationQuery {
+	return WorkflowRoleWithOrganizationQuery{q: workflowrole.New()}
+}
+
+func (p WorkflowRoleWithOrganizationQuery) Where(ps ...workflowrole.Pred) WorkflowRoleWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p WorkflowRoleWithOrganizationQuery) WhereIf(cond bool, pr workflowrole.Pred) WorkflowRoleWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p WorkflowRoleWithOrganizationQuery) Any(ps ...workflowrole.Pred) WorkflowRoleWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p WorkflowRoleWithOrganizationQuery) Not(pr workflowrole.Pred) WorkflowRoleWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p WorkflowRoleWithOrganizationQuery) NotAny(ps ...workflowrole.Pred) WorkflowRoleWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p WorkflowRoleWithOrganizationQuery) Order(ts ...workflowrole.Sort) WorkflowRoleWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p WorkflowRoleWithOrganizationQuery) Limit(n int64) WorkflowRoleWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p WorkflowRoleWithOrganizationQuery) Offset(n int64) WorkflowRoleWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p WorkflowRoleWithOrganizationQuery) After(r WorkflowRoleWithOrganizationRow) WorkflowRoleWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p WorkflowRoleWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p WorkflowRoleWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]WorkflowRoleWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]WorkflowRoleWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = WorkflowRoleWithOrganizationRow{Row: r}
+		key := r.OrganizationID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.OrganizationID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "workflow_roles", "organizations")
+		}
+		out[i].Organization = targets[j]
+	}
+	return out, nil
+}
+
+// WorkflowUserRoleWithWorkflowRoleRow is workflow_user_roles with its WorkflowRole loaded.
+type WorkflowUserRoleWithWorkflowRoleRow struct {
+	workflowuserrole.Row
+	WorkflowRole workflowrole.Row
+}
+
+type WorkflowUserRoleWithWorkflowRoleQuery struct {
+	q workflowuserrole.Query
+}
+
+// WorkflowUserRoleWithWorkflowRole starts the plan.
+func WorkflowUserRoleWithWorkflowRole() WorkflowUserRoleWithWorkflowRoleQuery {
+	return WorkflowUserRoleWithWorkflowRoleQuery{q: workflowuserrole.New()}
+}
+
+func (p WorkflowUserRoleWithWorkflowRoleQuery) Where(ps ...workflowuserrole.Pred) WorkflowUserRoleWithWorkflowRoleQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowRoleQuery) WhereIf(cond bool, pr workflowuserrole.Pred) WorkflowUserRoleWithWorkflowRoleQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowRoleQuery) Any(ps ...workflowuserrole.Pred) WorkflowUserRoleWithWorkflowRoleQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowRoleQuery) Not(pr workflowuserrole.Pred) WorkflowUserRoleWithWorkflowRoleQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowRoleQuery) NotAny(ps ...workflowuserrole.Pred) WorkflowUserRoleWithWorkflowRoleQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowRoleQuery) Order(ts ...workflowuserrole.Sort) WorkflowUserRoleWithWorkflowRoleQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowRoleQuery) Limit(n int64) WorkflowUserRoleWithWorkflowRoleQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowRoleQuery) Offset(n int64) WorkflowUserRoleWithWorkflowRoleQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p WorkflowUserRoleWithWorkflowRoleQuery) After(r WorkflowUserRoleWithWorkflowRoleRow) WorkflowUserRoleWithWorkflowRoleQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p WorkflowUserRoleWithWorkflowRoleQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p WorkflowUserRoleWithWorkflowRoleQuery) All(ctx context.Context, ex runtime.Executor) ([]WorkflowUserRoleWithWorkflowRoleRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]WorkflowUserRoleWithWorkflowRoleRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = WorkflowUserRoleWithWorkflowRoleRow{Row: r}
+		key := r.WorkflowRoleID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := workflowrole.New().Unordered().
+		Where(workflowrole.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.WorkflowRoleID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "workflow_user_roles", "workflow_roles")
+		}
+		out[i].WorkflowRole = targets[j]
+	}
+	return out, nil
+}
+
+// WorkflowUserRoleWithWorkflowUserRow is workflow_user_roles with its WorkflowUser loaded.
+type WorkflowUserRoleWithWorkflowUserRow struct {
+	workflowuserrole.Row
+	WorkflowUser workflowuser.Row
+}
+
+type WorkflowUserRoleWithWorkflowUserQuery struct {
+	q workflowuserrole.Query
+}
+
+// WorkflowUserRoleWithWorkflowUser starts the plan.
+func WorkflowUserRoleWithWorkflowUser() WorkflowUserRoleWithWorkflowUserQuery {
+	return WorkflowUserRoleWithWorkflowUserQuery{q: workflowuserrole.New()}
+}
+
+func (p WorkflowUserRoleWithWorkflowUserQuery) Where(ps ...workflowuserrole.Pred) WorkflowUserRoleWithWorkflowUserQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowUserQuery) WhereIf(cond bool, pr workflowuserrole.Pred) WorkflowUserRoleWithWorkflowUserQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowUserQuery) Any(ps ...workflowuserrole.Pred) WorkflowUserRoleWithWorkflowUserQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowUserQuery) Not(pr workflowuserrole.Pred) WorkflowUserRoleWithWorkflowUserQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowUserQuery) NotAny(ps ...workflowuserrole.Pred) WorkflowUserRoleWithWorkflowUserQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowUserQuery) Order(ts ...workflowuserrole.Sort) WorkflowUserRoleWithWorkflowUserQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowUserQuery) Limit(n int64) WorkflowUserRoleWithWorkflowUserQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p WorkflowUserRoleWithWorkflowUserQuery) Offset(n int64) WorkflowUserRoleWithWorkflowUserQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p WorkflowUserRoleWithWorkflowUserQuery) After(r WorkflowUserRoleWithWorkflowUserRow) WorkflowUserRoleWithWorkflowUserQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p WorkflowUserRoleWithWorkflowUserQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p WorkflowUserRoleWithWorkflowUserQuery) All(ctx context.Context, ex runtime.Executor) ([]WorkflowUserRoleWithWorkflowUserRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]WorkflowUserRoleWithWorkflowUserRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = WorkflowUserRoleWithWorkflowUserRow{Row: r}
+		key := r.WorkflowUserID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := workflowuser.New().Unordered().
+		Where(workflowuser.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.WorkflowUserID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "workflow_user_roles", "workflow_users")
+		}
+		out[i].WorkflowUser = targets[j]
 	}
 	return out, nil
 }
@@ -18942,6 +19605,260 @@ func (h WorkflowGroupMembersProbeQuery) UpdateAll(ctx context.Context, ex runtim
 	defer func() {
 		for _, cb := range cbs {
 			workflowgroupmembership.PutBinder(cb)
+		}
+	}()
+	return ex.Exec(ctx, st.SQL, append(args, read...))
+}
+
+// WorkflowRoleHoldersProbeQuery is a parent query with one or more existence probes against
+// workflow_user_roles, combined with AND. Build it with WorkflowRoleHavingHolders or
+// WorkflowRoleNotHavingHolders and extend it with AndHaving/AndNotHaving.
+type WorkflowRoleHoldersProbeQuery struct {
+	q workflowrole.Query
+	p []workflowRoleHoldersProbeQueryProbe
+}
+
+type workflowRoleHoldersProbeQueryProbe struct {
+	c   workflowuserrole.Query
+	neg bool
+}
+
+// WorkflowRoleHavingHolders narrows q to rows with at least one matching workflow_user_roles row —
+// the filtered semi-join, in one statement. The child predicates are
+// typed by the child's own package; ids and values meet only here.
+func WorkflowRoleHavingHolders(q workflowrole.Query, ps ...workflowuserrole.Pred) WorkflowRoleHoldersProbeQuery {
+	return WorkflowRoleHoldersProbeQuery{q: q}.AndHaving(ps...)
+}
+
+// WorkflowRoleNotHavingHolders narrows q to rows with NO matching workflow_user_roles row — the
+// filtered anti-join.
+//
+// Read the predicates carefully: this is "has no workflow_user_roles row matching
+// these", not "has a workflow_user_roles row that does not match". With no predicates
+// at all it is "has none". The two questions have different answers
+// whenever a parent has several children, and SQL spells them the same
+// way round.
+func WorkflowRoleNotHavingHolders(q workflowrole.Query, ps ...workflowuserrole.Pred) WorkflowRoleHoldersProbeQuery {
+	return WorkflowRoleHoldersProbeQuery{q: q}.AndNotHaving(ps...)
+}
+
+// AndHaving adds another EXISTS probe against workflow_user_roles, ANDed with the
+// ones already there.
+func (h WorkflowRoleHoldersProbeQuery) AndHaving(ps ...workflowuserrole.Pred) WorkflowRoleHoldersProbeQuery {
+	return h.probe(false, ps...)
+}
+
+// AndNotHaving adds a NOT EXISTS probe against workflow_user_roles. This is how
+// "has one of these but none of those" is one statement:
+//
+//	WorkflowRoleHavingHolders(q, bought).AndNotHaving(alsoBought)
+func (h WorkflowRoleHoldersProbeQuery) AndNotHaving(ps ...workflowuserrole.Pred) WorkflowRoleHoldersProbeQuery {
+	return h.probe(true, ps...)
+}
+
+func (h WorkflowRoleHoldersProbeQuery) probe(neg bool, ps ...workflowuserrole.Pred) WorkflowRoleHoldersProbeQuery {
+	// Copied rather than appended in place: a composer is a value, and
+	// two chains branching from one base must not share a backing array.
+	p := make([]workflowRoleHoldersProbeQueryProbe, len(h.p), len(h.p)+1)
+	copy(p, h.p)
+	h.p = append(p, workflowRoleHoldersProbeQueryProbe{c: workflowuserrole.New().Unordered().Where(ps...), neg: neg})
+	return h
+}
+
+var workflowRoleHoldersProbeQueryLowering = func() runtime.Lowering {
+	lw := workflowrole.Lowering()
+	parentFrag := lw.Frag
+	lw.Frag = func(op, col uint32) runtime.Frag {
+		if col >= runtime.ChildColBase {
+			return workflowuserrole.FragOf(op, col-runtime.ChildColBase)
+		}
+		return parentFrag(op, col)
+	}
+	// The token's relation id picks the header: 0 positive, 1 negated.
+	// Both probes are the same relation, so only the polarity varies.
+	lw.Exists = func(rel uint32) string {
+		if rel == 1 {
+			return "NOT EXISTS (SELECT 1 FROM \"workflow_user_roles\" AS \"_storm_e\" WHERE \"_storm_e\".\"workflow_role_id\" = \"workflow_roles\".\"id\""
+		}
+		return "EXISTS (SELECT 1 FROM \"workflow_user_roles\" AS \"_storm_e\" WHERE \"_storm_e\".\"workflow_role_id\" = \"workflow_roles\".\"id\""
+	}
+	return lw
+}()
+
+var workflowRoleHoldersProbeQueryCache = runtime.NewTreeCache()
+
+func (h WorkflowRoleHoldersProbeQuery) stmt(count bool) (*runtime.Stmt, []runtime.Tok) {
+	var buf [44]runtime.Tok
+	toks := h.tokens(buf[:0], count)
+	sel, cnt, limitSfx := workflowrole.StmtPieces()
+	prefix, suffix := sel, limitSfx
+	if count {
+		prefix, suffix = cnt, ""
+	}
+	if st := workflowRoleHoldersProbeQueryCache.Get(toks); st != nil {
+		return st, toks
+	}
+	return workflowRoleHoldersProbeQueryCache.Put(toks, runtime.SpliceTree(prefix, toks, workflowRoleHoldersProbeQueryLowering, suffix)), toks
+}
+
+// tokens appends the composed stream to dst: the parent's predicates,
+// each probe, and — unless count — the parent's ordering.
+func (h WorkflowRoleHoldersProbeQuery) tokens(dst []runtime.Tok, count bool) []runtime.Tok {
+	toks := h.q.PredToks(dst)
+	stack := 0
+	if len(toks) > 0 {
+		stack = 1
+	}
+	for _, pr := range h.p {
+		child := pr.c.PredToks(nil)
+		toks = runtime.OffsetCols(toks, child, runtime.ChildColBase)
+		arity := uint32(0)
+		if len(child) > 0 {
+			arity = 1 // the child stream reduces to one stack entry
+		}
+		rel := uint32(0)
+		if pr.neg {
+			rel = 1
+		}
+		toks = append(toks, runtime.MakeExists(rel, arity))
+		stack++
+	}
+	if stack > 1 {
+		toks = append(toks, runtime.MakeGroup(runtime.KAnd, uint32(stack)))
+	}
+	if !count {
+		toks = h.q.OrderToks(toks)
+	}
+	return toks
+}
+
+// bind returns the arguments in STREAM order: parent predicates, then
+// each probe's, then the parent's paging. Each probe takes its own
+// binder — bindPreds resets the arenas it fills, so two probes sharing
+// one binder would have the second silently overwrite the first.
+func (h WorkflowRoleHoldersProbeQuery) bind(pb *workflowrole.Binder, paging bool) ([]any, []*workflowuserrole.Binder) {
+	args := h.q.BindPreds(pb, nil)
+	cbs := make([]*workflowuserrole.Binder, 0, len(h.p))
+	for _, pr := range h.p {
+		cb := workflowuserrole.GetBinder()
+		cbs = append(cbs, cb)
+		args = pr.c.BindPreds(cb, args)
+	}
+	if paging {
+		args = h.q.BindPaging(pb, args)
+	}
+	return args, cbs
+}
+
+func (h WorkflowRoleHoldersProbeQuery) err() error {
+	if err := h.q.Err(); err != nil {
+		return err
+	}
+	for _, pr := range h.p {
+		if err := pr.c.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// All runs the composed statement.
+func (h WorkflowRoleHoldersProbeQuery) All(ctx context.Context, ex runtime.Executor) ([]workflowrole.Row, error) {
+	if err := h.err(); err != nil {
+		return nil, err
+	}
+	st, _ := h.stmt(false)
+	if st.Err != nil {
+		return nil, st.Err
+	}
+	pb := workflowrole.GetBinder()
+	defer workflowrole.PutBinder(pb)
+	args, cbs := h.bind(pb, true)
+	defer func() {
+		for _, cb := range cbs {
+			workflowuserrole.PutBinder(cb)
+		}
+	}()
+	rows, err := ex.Query(ctx, st.SQL, args)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var sl runtime.Slab
+	var out []workflowrole.Row
+	for rows.Next() {
+		out = append(out, workflowrole.Row{})
+		if err := workflowrole.Scan(rows.RawValues(), &out[len(out)-1], &sl); err != nil {
+			return nil, err
+		}
+	}
+	return out, rows.Err()
+}
+
+// Count runs the composed count: no ordering, no paging.
+func (h WorkflowRoleHoldersProbeQuery) Count(ctx context.Context, ex runtime.Executor) (int64, error) {
+	if err := h.err(); err != nil {
+		return 0, err
+	}
+	st, _ := h.stmt(true)
+	if st.Err != nil {
+		return 0, st.Err
+	}
+	pb := workflowrole.GetBinder()
+	defer workflowrole.PutBinder(pb)
+	args, cbs := h.bind(pb, false)
+	defer func() {
+		for _, cb := range cbs {
+			workflowuserrole.PutBinder(cb)
+		}
+	}()
+	rows, err := ex.Query(ctx, st.SQL, args)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return 0, rows.Err()
+	}
+	return runtime.Int8(rows.RawValues()[0]), rows.Err()
+}
+
+var workflowRoleHoldersProbeQueryUpdateAllCache = runtime.NewTreeCache()
+
+// UpdateAll is the workflowrole package's UpdateAll over this semi-join: it
+// writes m's assigned columns to every workflow_roles row the predicates and
+// probes select, in ONE statement, and reports how many. Nothing
+// assigned issues no statement; a Limit, Offset or row lock is
+// runtime.ErrPagedWrite.
+func (h WorkflowRoleHoldersProbeQuery) UpdateAll(ctx context.Context, ex runtime.Executor, m workflowrole.Mut) (int64, error) {
+	if err := h.err(); err != nil {
+		return 0, err
+	}
+	if h.q.Shaped() {
+		return 0, runtime.ErrPagedWrite
+	}
+	head, key, args, ok := m.UpdateHead()
+	if !ok {
+		return 0, nil
+	}
+	var buf [48]runtime.Tok
+	toks := h.tokens(append(buf[:0], key[:]...), true)
+	st := workflowRoleHoldersProbeQueryUpdateAllCache.Get(toks)
+	if st == nil {
+		if head.Err != nil {
+			return 0, head.Err
+		}
+		st = workflowRoleHoldersProbeQueryUpdateAllCache.Put(toks, runtime.SpliceTreeFrom(head.SQL, toks[len(key):], workflowRoleHoldersProbeQueryLowering, "", head.NArg))
+	}
+	if st.Err != nil {
+		return 0, st.Err
+	}
+	pb := workflowrole.GetBinder()
+	defer workflowrole.PutBinder(pb)
+	read, cbs := h.bind(pb, false)
+	defer func() {
+		for _, cb := range cbs {
+			workflowuserrole.PutBinder(cb)
 		}
 	}()
 	return ex.Exec(ctx, st.SQL, append(args, read...))

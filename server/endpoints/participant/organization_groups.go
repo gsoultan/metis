@@ -71,8 +71,7 @@ func (r ChangeOrganizationGroupResponse) Failed() error { return r.Err }
 // SetOrganizationGroupMemberRequest puts a person in a group.
 type SetOrganizationGroupMemberRequest struct {
 	OrganizationGroupRequest
-	Role string `json:"role"`
-	Main bool   `json:"main"`
+	entities.Position
 }
 
 type OrganizationGroupMemberResponse struct {
@@ -141,7 +140,7 @@ func MakeSetOrganizationGroupMemberEndpoint(s services.ServiceFacade) endpoint.E
 		if err != nil {
 			return OrganizationGroupMemberResponse{Err: err}, nil
 		}
-		return OrganizationGroupMemberResponse{Err: s.SetOrganizationGroupMember(ctx, organizationID, groupID, personID, req.Role, req.Main)}, nil
+		return OrganizationGroupMemberResponse{Err: s.SetOrganizationGroupMember(ctx, organizationID, groupID, personID, req.Position)}, nil
 	}
 }
 

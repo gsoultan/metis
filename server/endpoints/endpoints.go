@@ -333,6 +333,14 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.DeleteOrganizationPerson = designer("DeleteOrganizationPeople")(participantEndpoints.DeleteOrganizationPerson)
 	participantEndpoints.MergeOrganizationPeople = designer("MergeOrganizationPeople")(participantEndpoints.MergeOrganizationPeople)
 	participantEndpoints.ListOrganizationPeople = protected("ListOrganizationPeople")(participantEndpoints.ListOrganizationPeople)
+	// Roles are read by whoever reads People. Making one or giving it to
+	// somebody decides who a rule matching on it reaches, as putting
+	// somebody in a team does, so it takes the same role.
+	participantEndpoints.ListWorkflowRoles = protected("ListWorkflowRoles")(participantEndpoints.ListWorkflowRoles)
+	participantEndpoints.CreateWorkflowRole = designer("CreateWorkflowRole")(participantEndpoints.CreateWorkflowRole)
+	participantEndpoints.ChangeWorkflowRole = designer("ChangeWorkflowRole")(participantEndpoints.ChangeWorkflowRole)
+	participantEndpoints.DeleteWorkflowRole = designer("DeleteWorkflowRole")(participantEndpoints.DeleteWorkflowRole)
+	participantEndpoints.SetPersonRoles = designer("SetPersonRoles")(participantEndpoints.SetPersonRoles)
 	// Sharing crosses from one organization to another, so it is an
 	// administrator's to do on either side.
 	participantEndpoints.SharePerson = adminOnly("ShareOrganizationPeople")(participantEndpoints.SharePerson)

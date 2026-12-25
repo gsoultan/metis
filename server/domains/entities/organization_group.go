@@ -1,6 +1,10 @@
 package entities
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // The parts a person can have in a group.
 const (
@@ -62,6 +66,13 @@ type GroupMember struct {
 	// Main says this is the person's main group: the one "the starter's
 	// department" means. A person has at most one in an organization.
 	Main bool `json:"main"`
+	// Title is what they are called in this group, and ReportsTo who they
+	// report to in it: the group is one of their positions.
+	Title      string     `json:"title,omitzero"`
+	ReportsTo  *PersonRef `json:"reports_to,omitzero"`
+	ValidFrom  *time.Time `json:"valid_from,omitzero"`
+	ValidUntil *time.Time `json:"valid_until,omitzero"`
+	Held       bool       `json:"held"`
 }
 
 // OrganizationPerson is one of an organization's people as the
@@ -85,6 +96,10 @@ type OrganizationPerson struct {
 	// marked main, if any.
 	Groups    []uuid.UUID `json:"groups"`
 	MainGroup *uuid.UUID  `json:"main_group,omitzero"`
+	// Positions are the person's place in each of those groups, by group
+	// name, and Roles the names of the roles they hold, alphabetically.
+	Positions []PersonPosition `json:"positions"`
+	Roles     []string         `json:"roles"`
 }
 
 // DuplicatePeople is a set of an organization's person records that are

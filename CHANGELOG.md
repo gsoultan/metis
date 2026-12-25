@@ -64,6 +64,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **People hold positions in units, and work roles.** A person's place in a
+  unit is now a position with a title, who they report to (another person of
+  the organization, never themselves) and optional `valid_from` and
+  `valid_until` dates: `PUT .../people-groups/{group}/members/{person}`
+  takes `title`, `reports_to_id`, `valid_from` and `valid_until` beside
+  `role` and `main`. A person can hold several positions, one main. Work
+  roles are made per organization (`GET`/`POST
+  /api/v1/organizations/{id}/people-roles`, `PATCH`/`DELETE
+  .../people-roles/{role}`) and given with `PUT
+  /api/v1/organizations/{id}/people/{person}/roles`; they grant nothing and
+  are only for routing work. The organization's People list and a project's
+  People carry each person's `positions` and `roles`.
+- **Who does a step can test title, roles and reports to without a field.**
+  A rule tests `title` against every position a person holds now, `roles`
+  against each of their roles, and `reports_to` against the manager of their
+  main position; a run's starter records the title and manager of their main
+  position. The chain endpoints (`.../managers`, `.../reports`) follow the
+  built-in `reports_to` when the project has no field of that name. A project
+  that already defined its own `title`, `roles` or `reports_to` field keeps
+  it: its rules go on reading that field. A position past its `valid_until`
+  no longer puts its person in the unit for who does a step.
+- **A unit test names several units.** `in` and `in_or_inside` take
+  `values` beside `value`, up to 20: a person in any of them matches, so
+  "Unit is any of Accounting, Treasury" is one condition.
+
 - **One sign-in sees the work of every project that gives it.** A person
   still signs in to their home project, and
   `GET /api/v1/people/projects` now lists every project that gives them

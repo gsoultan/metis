@@ -24,6 +24,7 @@ import (
 const maxUploadBytes = 10 << 20
 
 func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []httptransport.ServerOption) {
+	registerRoleHandlers(m, eps, options)
 	m.Handle("GET /api/v1/participants", httptransport.NewServer(
 		eps.ListParticipants,
 		decodeListParticipantsRequest,
@@ -238,7 +239,7 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		func(_ context.Context, r *http.Request) (any, error) {
 			req := participant.SetOrganizationGroupMemberRequest{OrganizationGroupRequest: orgGroup(r)}
 			if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&req); err != nil {
-				return nil, apierr.Invalidf(`the body must be JSON like {"role": "head", "main": true}: %v`, err)
+				return nil, apierr.Invalidf(`the body must be JSON like {"role": "head", "main": true, "title": "Payables Lead", "reports_to_id": "…"}: %v`, err)
 			}
 			return req, nil
 		},

@@ -59,6 +59,10 @@ var actionNouns = []struct{ noun, area string }{
 	{"OrganizationGroup", areaPeople},
 	// An organization's People, not its accounts.
 	{"OrganizationPeople", areaPeople},
+	// The work roles an organization's people hold, which steps route work
+	// by; not the roles that grant access.
+	{"WorkflowRole", areaPeople},
+	{"PersonRoles", areaPeople},
 	{"PeopleMatch", areaPeople},
 	// What a project's People lack before the switch-over, read and filled.
 	{"DirectoryGap", areaPeople},

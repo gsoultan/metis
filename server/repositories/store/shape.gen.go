@@ -1211,6 +1211,23 @@ func _assertWorkflowGroupMembershipShape(m m0.WorkflowGroupMembership) {
 		m.WorkflowGroup,
 		m.Role,
 		m.Main,
+		m.Title,
+		m.ReportsTo,
+		m.ValidFrom,
+		m.ValidUntil,
+	}
+}
+
+// _assertWorkflowRoleShape fails to compile if m0.WorkflowRole gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertWorkflowRoleShape(m m0.WorkflowRole) {
+	type shape m0.WorkflowRole
+	_ = shape{
+		m.Model,
+		m.Organization,
+		m.Name,
+		m.Description,
+		m.Holders,
 	}
 }
 
@@ -1236,5 +1253,15 @@ func _assertWorkflowUserShape(m m0.WorkflowUser) {
 		m.AwayNote,
 		m.MergedInto,
 		m.DeletedAt,
+	}
+}
+
+// _assertWorkflowUserRoleShape fails to compile if m0.WorkflowUserRole gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertWorkflowUserRoleShape(m m0.WorkflowUserRole) {
+	type shape m0.WorkflowUserRole
+	_ = shape{
+		m.WorkflowUser,
+		m.WorkflowRole,
 	}
 }

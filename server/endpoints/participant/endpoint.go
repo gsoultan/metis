@@ -65,6 +65,11 @@ type Endpoints struct {
 	ListPersonShares              endpoint.Endpoint
 	AcceptPersonShare             endpoint.Endpoint
 	EndPersonShare                endpoint.Endpoint
+	ListWorkflowRoles             endpoint.Endpoint
+	CreateWorkflowRole            endpoint.Endpoint
+	ChangeWorkflowRole            endpoint.Endpoint
+	DeleteWorkflowRole            endpoint.Endpoint
+	SetPersonRoles                endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
@@ -110,6 +115,11 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		AcceptPersonShare:             MakeAcceptPersonShareEndpoint(s),
 		EndPersonShare:                MakeEndPersonShareEndpoint(s),
 		PreviewPeopleMatch:            MakePreviewPeopleMatchEndpoint(s),
+		ListWorkflowRoles:             MakeListWorkflowRolesEndpoint(s),
+		CreateWorkflowRole:            MakeCreateWorkflowRoleEndpoint(s),
+		ChangeWorkflowRole:            MakeChangeWorkflowRoleEndpoint(s),
+		DeleteWorkflowRole:            MakeDeleteWorkflowRoleEndpoint(s),
+		SetPersonRoles:                MakeSetPersonRolesEndpoint(s),
 	}
 }
 

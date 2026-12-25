@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
@@ -50,6 +51,7 @@ func (r *workflowUserRepository) GroupNamesOf(ctx context.Context, projectID uui
 		}
 		memberships = append(memberships, rows...)
 	}
+	memberships = onlyHeld(memberships, time.Now())
 	if len(memberships) == 0 {
 		return out, nil
 	}

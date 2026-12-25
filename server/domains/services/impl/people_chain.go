@@ -11,6 +11,7 @@ import (
 
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/domains/logic/peoplematch"
 )
 
 // Bounds on a reporting chain: how far up or down it is followed, and how
@@ -22,26 +23,37 @@ const (
 	defaultChainField = "reports_to"
 )
 
-// chainField checks that key names a person field of the project: the
-// field a chain is followed by.
-func (s *workflowUserService) chainField(ctx context.Context, projectID uuid.UUID, key string) (string, error) {
+// chainField checks that key names a person field of the project, or the
+// built-in reports_to: the field a chain is followed by. It returns the
+// project's fields, for reading each person's value of it.
+func (s *workflowUserService) chainField(ctx context.Context, projectID uuid.UUID, key string) (string, []entities.PersonField, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		key = defaultChainField
 	}
 	fields, err := s.ListPersonFields(ctx, projectID)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	for _, f := range fields {
 		if f.Key == key {
 			if f.Kind != entities.PersonFieldPerson {
-				return "", apierr.Invalidf("%s is a %s field; a chain follows a field that names a person, such as reports_to", key, f.Kind)
+				return "", nil, apierr.Invalidf("%s is a %s field; a chain follows a field that names a person, such as reports_to", key, f.Kind)
 			}
-			return key, nil
+			return key, fields, nil
 		}
 	}
-	return "", apierr.Invalidf("this project has no person field %q to follow; define one that names a person, such as reports_to", key)
+	if key == entities.MatchReportsTo {
+		// Who each person reports to in their main position.
+		return key, fields, nil
+	}
+	return "", nil, apierr.Invalidf("this project has no person field %q to follow; define one that names a person, such as reports_to", key)
+}
+
+// chainValue is whom a person's chain field names: their own field, or for
+// the built-in reports_to the manager of their main position.
+func chainValue(p entities.WorkflowUser, key string, fields []entities.PersonField) string {
+	return peoplematch.PersonFacts(p, fields)[key]
 }
 
 // personByID reads one of the project's people by id.
@@ -61,7 +73,7 @@ func (s *workflowUserService) personByID(ctx context.Context, projectID, id uuid
 // ManagersOf follows field up from one of the project's people: their
 // manager, their manager's manager, and so on to the top.
 func (s *workflowUserService) ManagersOf(ctx context.Context, projectID, id uuid.UUID, field string) (entities.PeopleChain, error) {
-	key, err := s.chainField(ctx, projectID, field)
+	key, fields, err := s.chainField(ctx, projectID, field)
 	if err != nil {
 		return entities.PeopleChain{}, err
 	}
@@ -71,7 +83,7 @@ func (s *workflowUserService) ManagersOf(ctx context.Context, projectID, id uuid
 	}
 	chain := entities.PeopleChain{Field: key, People: []entities.ChainPerson{}}
 	seen := []string{strings.ToLower(person.Username)}
-	next := person.Fields[key]
+	next := chainValue(person, key, fields)
 	for level := 1; next != ""; level++ {
 		if level > maxChainLevels {
 			chain.Ends = fmt.Sprintf("stopped after %d levels", maxChainLevels)
@@ -91,7 +103,7 @@ func (s *workflowUserService) ManagersOf(ctx context.Context, projectID, id uuid
 		}
 		chain.People = append(chain.People, chainPerson(manager, level))
 		seen = append(seen, strings.ToLower(manager.Username))
-		next = manager.Fields[key]
+		next = chainValue(manager, key, fields)
 	}
 	return chain, nil
 }
@@ -100,7 +112,7 @@ func (s *workflowUserService) ManagersOf(ctx context.Context, projectID, id uuid
 // and with depth above 1 theirs too, down to depth levels. Depth 0 is every
 // level.
 func (s *workflowUserService) ReportsOf(ctx context.Context, projectID, id uuid.UUID, field string, depth int) (entities.PeopleChain, error) {
-	key, err := s.chainField(ctx, projectID, field)
+	key, fields, err := s.chainField(ctx, projectID, field)
 	if err != nil {
 		return entities.PeopleChain{}, err
 	}
@@ -120,7 +132,7 @@ func (s *workflowUserService) ReportsOf(ctx context.Context, projectID, id uuid.
 	}
 	below := map[string][]entities.WorkflowUser{}
 	for _, p := range people {
-		if manager := strings.ToLower(p.Fields[key]); manager != "" {
+		if manager := strings.ToLower(chainValue(p, key, fields)); manager != "" {
 			below[manager] = append(below[manager], p)
 		}
 	}

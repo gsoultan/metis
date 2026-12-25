@@ -162,3 +162,21 @@ func TestRoutingByGroup(t *testing.T) {
 		}
 	})
 }
+
+// TestAUnitTestNamesSeveralUnits: "Unit is any of" admits a person in any
+// of the units named, and with in_or_inside in the units inside them.
+func TestAUnitTestNamesSeveralUnits(t *testing.T) {
+	w := newWorld(t)
+	w.groupTree(t)
+	in := func(op string, units ...string) string {
+		c := entities.MatchCondition{Field: entities.MatchGroup, Op: op, Values: units}
+		out := w.tryMatch(t, entities.PeopleMatch{Where: []entities.MatchCondition{c}, IncludeStarter: true}, "dana")
+		return strings.Join(out.Usernames, ",")
+	}
+	if got := in(entities.MatchInGroup, "Payables", "Sales"); got != "dana,tono" {
+		t.Errorf("in Payables or Sales: %q, want dana,tono", got)
+	}
+	if got := in(entities.MatchInOrInside, "Finance", "Sales"); got != "dana,hana,tono" {
+		t.Errorf("in or inside Finance or Sales: %q, want dana,hana,tono", got)
+	}
+}

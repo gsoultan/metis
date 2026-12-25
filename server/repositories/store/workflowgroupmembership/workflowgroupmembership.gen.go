@@ -26,9 +26,13 @@ type Row struct {
 	WorkflowGroupID [16]byte
 	Role            string
 	Main            bool
+	Title           runtime.Null[string]
+	ReportsToID     runtime.Null[[16]byte]
+	ValidFrom       runtime.Null[time.Time]
+	ValidUntil      runtime.Null[time.Time]
 }
 
-const nCols = 4
+const nCols = 8
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -38,10 +42,11 @@ type Query struct {
 	nt   uint8
 	top  uint8 // top-level conjuncts, ANDed at compile time
 
-	strs        [6]string
-	raws        [4][16]byte
-	bools       [4]bool
-	ns, nr, nbo uint8
+	strs             [6]string
+	raws             [4][16]byte
+	tims             [4]time.Time
+	bools            [4]bool
+	ns, nr, ntm, nbo uint8
 
 	anyRaw   [3][][16]byte
 	anyStr   [3][]string
@@ -102,6 +107,14 @@ func (q *Query) cursor(col uint32, r Row) {
 		ok = runtime.Stash(q.strs[:], &q.ns, r.Role)
 	case 3:
 		ok = runtime.Stash(q.bools[:], &q.nbo, r.Main)
+	case 4:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.Title.V)
+	case 5:
+		ok = runtime.Stash(q.raws[:], &q.nr, r.ReportsToID.V)
+	case 6:
+		ok = runtime.Stash(q.tims[:], &q.ntm, r.ValidFrom.V)
+	case 7:
+		ok = runtime.Stash(q.tims[:], &q.ntm, r.ValidUntil.V)
 	}
 	q.over = q.over || !ok
 }
@@ -236,6 +249,7 @@ type Pred struct {
 	op     runtime.Op
 	str    string
 	raw    [16]byte
+	tim    time.Time
 	bol    bool
 	anyRaw [][16]byte
 	anyStr []string
@@ -259,6 +273,10 @@ var (
 	WorkflowGroupID = UUIDCol{1}
 	Role            = TextCol{2}
 	Main            = BoolCol{3}
+	Title           = NullTextCol{4}
+	ReportsToID     = NullUUIDCol{5}
+	ValidFrom       = NullTimeCol{6}
+	ValidUntil      = NullTimeCol{7}
 )
 
 // UUIDCol addresses a uuid column.
@@ -322,6 +340,85 @@ func (h BoolCol) DescNullsLast() Sort { return ord(runtime.DescNullsLast, h.c) }
 
 func (h BoolCol) Eq(v bool) Pred    { return Pred{col: h.c, op: runtime.OpEq, bol: v} }
 func (h BoolCol) NotEq(v bool) Pred { return Pred{col: h.c, op: runtime.OpNotEq, bol: v} }
+
+// NullTextCol addresses a varchar(120) column.
+type NullTextCol struct{ c uint8 }
+
+func (h NullTextCol) Asc() Sort           { return ord(runtime.Asc, h.c) }
+func (h NullTextCol) Desc() Sort          { return ord(runtime.Desc, h.c) }
+func (h NullTextCol) AscNullsFirst() Sort { return ord(runtime.AscNullsFirst, h.c) }
+func (h NullTextCol) DescNullsLast() Sort { return ord(runtime.DescNullsLast, h.c) }
+
+func (h NullTextCol) Eq(v string) Pred      { return Pred{col: h.c, op: runtime.OpEq, str: v} }
+func (h NullTextCol) NotEq(v string) Pred   { return Pred{col: h.c, op: runtime.OpNotEq, str: v} }
+func (h NullTextCol) Gt(v string) Pred      { return Pred{col: h.c, op: runtime.OpGt, str: v} }
+func (h NullTextCol) Gte(v string) Pred     { return Pred{col: h.c, op: runtime.OpGte, str: v} }
+func (h NullTextCol) Lt(v string) Pred      { return Pred{col: h.c, op: runtime.OpLt, str: v} }
+func (h NullTextCol) Lte(v string) Pred     { return Pred{col: h.c, op: runtime.OpLte, str: v} }
+func (h NullTextCol) EqLower(v string) Pred { return Pred{col: h.c, op: runtime.OpEqLower, str: v} }
+func (h NullTextCol) Like(v string) Pred    { return Pred{col: h.c, op: runtime.OpLike, str: v} }
+func (h NullTextCol) ILike(v string) Pred   { return Pred{col: h.c, op: runtime.OpILike, str: v} }
+func (h NullTextCol) In(v ...string) Pred {
+	return Pred{col: h.c, op: runtime.OpIn, anyStr: runtime.List(v)}
+}
+
+// NotIn is `<> ALL($1)`: a NULL in v matches no row, as NOT IN does.
+func (h NullTextCol) NotIn(v ...string) Pred {
+	return Pred{col: h.c, op: runtime.OpNotIn, anyStr: runtime.List(v)}
+}
+
+// HasPrefix, HasSuffix and Contains match v literally: a % or _ in v
+// is that character, not a wildcard.
+func (h NullTextCol) HasPrefix(v string) Pred {
+	return Pred{col: h.c, op: runtime.OpTextHasPrefix, str: v}
+}
+func (h NullTextCol) HasSuffix(v string) Pred {
+	return Pred{col: h.c, op: runtime.OpTextHasSuffix, str: v}
+}
+func (h NullTextCol) Contains(v string) Pred {
+	return Pred{col: h.c, op: runtime.OpTextContains, str: v}
+}
+func (h NullTextCol) IsNull() Pred        { return Pred{col: h.c, op: runtime.OpIsNull} }
+func (h NullTextCol) IsNotNull() Pred     { return Pred{col: h.c, op: runtime.OpIsNotNull} }
+func (h NullTextCol) IsNullOrEmpty() Pred { return Pred{col: h.c, op: runtime.OpNullOrEmpty} }
+
+// NullUUIDCol addresses a uuid column.
+type NullUUIDCol struct{ c uint8 }
+
+func (h NullUUIDCol) Asc() Sort           { return ord(runtime.Asc, h.c) }
+func (h NullUUIDCol) Desc() Sort          { return ord(runtime.Desc, h.c) }
+func (h NullUUIDCol) AscNullsFirst() Sort { return ord(runtime.AscNullsFirst, h.c) }
+func (h NullUUIDCol) DescNullsLast() Sort { return ord(runtime.DescNullsLast, h.c) }
+
+func (h NullUUIDCol) Eq(v [16]byte) Pred    { return Pred{col: h.c, op: runtime.OpEq, raw: v} }
+func (h NullUUIDCol) NotEq(v [16]byte) Pred { return Pred{col: h.c, op: runtime.OpNotEq, raw: v} }
+func (h NullUUIDCol) In(v ...[16]byte) Pred {
+	return Pred{col: h.c, op: runtime.OpIn, anyRaw: runtime.List(v)}
+}
+
+// NotIn is `<> ALL($1)`: a NULL in v matches no row, as NOT IN does.
+func (h NullUUIDCol) NotIn(v ...[16]byte) Pred {
+	return Pred{col: h.c, op: runtime.OpNotIn, anyRaw: runtime.List(v)}
+}
+func (h NullUUIDCol) IsNull() Pred    { return Pred{col: h.c, op: runtime.OpIsNull} }
+func (h NullUUIDCol) IsNotNull() Pred { return Pred{col: h.c, op: runtime.OpIsNotNull} }
+
+// NullTimeCol addresses a timestamptz column.
+type NullTimeCol struct{ c uint8 }
+
+func (h NullTimeCol) Asc() Sort           { return ord(runtime.Asc, h.c) }
+func (h NullTimeCol) Desc() Sort          { return ord(runtime.Desc, h.c) }
+func (h NullTimeCol) AscNullsFirst() Sort { return ord(runtime.AscNullsFirst, h.c) }
+func (h NullTimeCol) DescNullsLast() Sort { return ord(runtime.DescNullsLast, h.c) }
+
+func (h NullTimeCol) Eq(v time.Time) Pred    { return Pred{col: h.c, op: runtime.OpEq, tim: v} }
+func (h NullTimeCol) NotEq(v time.Time) Pred { return Pred{col: h.c, op: runtime.OpNotEq, tim: v} }
+func (h NullTimeCol) Gt(v time.Time) Pred    { return Pred{col: h.c, op: runtime.OpGt, tim: v} }
+func (h NullTimeCol) Gte(v time.Time) Pred   { return Pred{col: h.c, op: runtime.OpGte, tim: v} }
+func (h NullTimeCol) Lt(v time.Time) Pred    { return Pred{col: h.c, op: runtime.OpLt, tim: v} }
+func (h NullTimeCol) Lte(v time.Time) Pred   { return Pred{col: h.c, op: runtime.OpLte, tim: v} }
+func (h NullTimeCol) IsNull() Pred           { return Pred{col: h.c, op: runtime.OpIsNull} }
+func (h NullTimeCol) IsNotNull() Pred        { return Pred{col: h.c, op: runtime.OpIsNotNull} }
 
 // Where applies predicates, ANDed together.
 func (q Query) Where(ps ...Pred) Query {
@@ -441,19 +538,21 @@ func (q *Query) leaf(p Pred) {
 	case runtime.ArglessOp(p.op):
 	case runtime.ListOp(p.op):
 		switch p.col {
-		case 0, 1:
+		case 0, 1, 5:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 2:
+		case 2, 4:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
 		}
 	default:
 		switch p.col {
-		case 0, 1:
+		case 0, 1, 5:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
-		case 2:
+		case 2, 4:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
 		case 3:
 			ok = runtime.Stash(q.bools[:], &q.nbo, p.bol)
+		case 6, 7:
+			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
 		}
 	}
 	if !ok {
@@ -488,8 +587,47 @@ func (q Query) RoleHasSuffix(v string) Query             { return q.Where(Role.H
 func (q Query) RoleContains(v string) Query              { return q.Where(Role.Contains(v)) }
 func (q Query) MainEq(v bool) Query                      { return q.Where(Main.Eq(v)) }
 func (q Query) MainNotEq(v bool) Query                   { return q.Where(Main.NotEq(v)) }
+func (q Query) TitleEq(v string) Query                   { return q.Where(Title.Eq(v)) }
+func (q Query) TitleNotEq(v string) Query                { return q.Where(Title.NotEq(v)) }
+func (q Query) TitleGt(v string) Query                   { return q.Where(Title.Gt(v)) }
+func (q Query) TitleGte(v string) Query                  { return q.Where(Title.Gte(v)) }
+func (q Query) TitleLt(v string) Query                   { return q.Where(Title.Lt(v)) }
+func (q Query) TitleLte(v string) Query                  { return q.Where(Title.Lte(v)) }
+func (q Query) TitleEqLower(v string) Query              { return q.Where(Title.EqLower(v)) }
+func (q Query) TitleLike(v string) Query                 { return q.Where(Title.Like(v)) }
+func (q Query) TitleILike(v string) Query                { return q.Where(Title.ILike(v)) }
+func (q Query) TitleIn(v ...string) Query                { return q.Where(Title.In(v...)) }
+func (q Query) TitleNotIn(v ...string) Query             { return q.Where(Title.NotIn(v...)) }
+func (q Query) TitleHasPrefix(v string) Query            { return q.Where(Title.HasPrefix(v)) }
+func (q Query) TitleHasSuffix(v string) Query            { return q.Where(Title.HasSuffix(v)) }
+func (q Query) TitleContains(v string) Query             { return q.Where(Title.Contains(v)) }
+func (q Query) TitleIsNull() Query                       { return q.Where(Title.IsNull()) }
+func (q Query) TitleIsNotNull() Query                    { return q.Where(Title.IsNotNull()) }
+func (q Query) TitleIsNullOrEmpty() Query                { return q.Where(Title.IsNullOrEmpty()) }
+func (q Query) ReportsToIDEq(v [16]byte) Query           { return q.Where(ReportsToID.Eq(v)) }
+func (q Query) ReportsToIDNotEq(v [16]byte) Query        { return q.Where(ReportsToID.NotEq(v)) }
+func (q Query) ReportsToIDIn(v ...[16]byte) Query        { return q.Where(ReportsToID.In(v...)) }
+func (q Query) ReportsToIDNotIn(v ...[16]byte) Query     { return q.Where(ReportsToID.NotIn(v...)) }
+func (q Query) ReportsToIDIsNull() Query                 { return q.Where(ReportsToID.IsNull()) }
+func (q Query) ReportsToIDIsNotNull() Query              { return q.Where(ReportsToID.IsNotNull()) }
+func (q Query) ValidFromEq(v time.Time) Query            { return q.Where(ValidFrom.Eq(v)) }
+func (q Query) ValidFromNotEq(v time.Time) Query         { return q.Where(ValidFrom.NotEq(v)) }
+func (q Query) ValidFromGt(v time.Time) Query            { return q.Where(ValidFrom.Gt(v)) }
+func (q Query) ValidFromGte(v time.Time) Query           { return q.Where(ValidFrom.Gte(v)) }
+func (q Query) ValidFromLt(v time.Time) Query            { return q.Where(ValidFrom.Lt(v)) }
+func (q Query) ValidFromLte(v time.Time) Query           { return q.Where(ValidFrom.Lte(v)) }
+func (q Query) ValidFromIsNull() Query                   { return q.Where(ValidFrom.IsNull()) }
+func (q Query) ValidFromIsNotNull() Query                { return q.Where(ValidFrom.IsNotNull()) }
+func (q Query) ValidUntilEq(v time.Time) Query           { return q.Where(ValidUntil.Eq(v)) }
+func (q Query) ValidUntilNotEq(v time.Time) Query        { return q.Where(ValidUntil.NotEq(v)) }
+func (q Query) ValidUntilGt(v time.Time) Query           { return q.Where(ValidUntil.Gt(v)) }
+func (q Query) ValidUntilGte(v time.Time) Query          { return q.Where(ValidUntil.Gte(v)) }
+func (q Query) ValidUntilLt(v time.Time) Query           { return q.Where(ValidUntil.Lt(v)) }
+func (q Query) ValidUntilLte(v time.Time) Query          { return q.Where(ValidUntil.Lte(v)) }
+func (q Query) ValidUntilIsNull() Query                  { return q.Where(ValidUntil.IsNull()) }
+func (q Query) ValidUntilIsNotNull() Query               { return q.Where(ValidUntil.IsNotNull()) }
 
-const selectPrefix = `SELECT "workflow_user_id", "workflow_group_id", "role", "main" FROM "workflow_group_memberships"`
+const selectPrefix = `SELECT "workflow_user_id", "workflow_group_id", "role", "main", "title", "reports_to_id", "valid_from", "valid_until" FROM "workflow_group_memberships"`
 const countPrefix = `SELECT count(*) FROM "workflow_group_memberships"`
 const existsPrefix = `SELECT 1 FROM "workflow_group_memberships"`
 const existsSuffix = ` LIMIT 1`
@@ -528,6 +666,10 @@ var orderTable = [nCols][4]string{
 	{"\"workflow_group_id\"", "\"workflow_group_id\" DESC", "\"workflow_group_id\" ASC NULLS FIRST", "\"workflow_group_id\" DESC NULLS LAST"},
 	{"\"role\"", "\"role\" DESC", "\"role\" ASC NULLS FIRST", "\"role\" DESC NULLS LAST"},
 	{"\"main\"", "\"main\" DESC", "\"main\" ASC NULLS FIRST", "\"main\" DESC NULLS LAST"},
+	{"\"title\"", "\"title\" DESC", "\"title\" ASC NULLS FIRST", "\"title\" DESC NULLS LAST"},
+	{"\"reports_to_id\"", "\"reports_to_id\" DESC", "\"reports_to_id\" ASC NULLS FIRST", "\"reports_to_id\" DESC NULLS LAST"},
+	{"\"valid_from\"", "\"valid_from\" DESC", "\"valid_from\" ASC NULLS FIRST", "\"valid_from\" DESC NULLS LAST"},
+	{"\"valid_until\"", "\"valid_until\" DESC", "\"valid_until\" ASC NULLS FIRST", "\"valid_until\" DESC NULLS LAST"},
 }
 
 // identTable is each column's bare quoted name, for the left side of a
@@ -537,6 +679,10 @@ var identTable = [nCols]string{
 	"\"workflow_group_id\"",
 	"\"role\"",
 	"\"main\"",
+	"\"title\"",
+	"\"reports_to_id\"",
+	"\"valid_from\"",
+	"\"valid_until\"",
 }
 
 var lowering = runtime.Lowering{
@@ -559,7 +705,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [4][34]runtime.Frag{
+var fragTable = [8][34]runtime.Frag{
 	{ // workflow_user_id
 		runtime.OpEq:    {A: "\"workflow_user_id\" = $"},
 		runtime.OpNotEq: {A: "\"workflow_user_id\" <> $"},
@@ -591,6 +737,53 @@ var fragTable = [4][34]runtime.Frag{
 	{ // main
 		runtime.OpEq:    {A: "\"main\" = $"},
 		runtime.OpNotEq: {A: "\"main\" <> $"},
+	},
+	{ // title
+		runtime.OpEq:            {A: "\"title\" = $"},
+		runtime.OpNotEq:         {A: "\"title\" <> $"},
+		runtime.OpGt:            {A: "\"title\" > $"},
+		runtime.OpGte:           {A: "\"title\" >= $"},
+		runtime.OpLt:            {A: "\"title\" < $"},
+		runtime.OpLte:           {A: "\"title\" <= $"},
+		runtime.OpEqLower:       {A: "lower(\"title\") = lower($", B: ")"},
+		runtime.OpLike:          {A: "\"title\" LIKE $"},
+		runtime.OpILike:         {A: "\"title\" ILIKE $"},
+		runtime.OpIn:            {A: "\"title\" = ANY($", B: ")"},
+		runtime.OpNotIn:         {A: "\"title\" <> ALL($", B: ")"},
+		runtime.OpTextHasPrefix: {A: "\"title\" LIKE (replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpTextHasSuffix: {A: "\"title\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_')) ESCAPE '!'"},
+		runtime.OpTextContains:  {A: "\"title\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpIsNull:        {A: "\"title\" IS NULL"},
+		runtime.OpIsNotNull:     {A: "\"title\" IS NOT NULL"},
+		runtime.OpNullOrEmpty:   {A: "COALESCE(\"title\", '') = ''"},
+	},
+	{ // reports_to_id
+		runtime.OpEq:        {A: "\"reports_to_id\" = $"},
+		runtime.OpNotEq:     {A: "\"reports_to_id\" <> $"},
+		runtime.OpIn:        {A: "\"reports_to_id\" = ANY($", B: ")"},
+		runtime.OpNotIn:     {A: "\"reports_to_id\" <> ALL($", B: ")"},
+		runtime.OpIsNull:    {A: "\"reports_to_id\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"reports_to_id\" IS NOT NULL"},
+	},
+	{ // valid_from
+		runtime.OpEq:        {A: "\"valid_from\" = $"},
+		runtime.OpNotEq:     {A: "\"valid_from\" <> $"},
+		runtime.OpGt:        {A: "\"valid_from\" > $"},
+		runtime.OpGte:       {A: "\"valid_from\" >= $"},
+		runtime.OpLt:        {A: "\"valid_from\" < $"},
+		runtime.OpLte:       {A: "\"valid_from\" <= $"},
+		runtime.OpIsNull:    {A: "\"valid_from\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"valid_from\" IS NOT NULL"},
+	},
+	{ // valid_until
+		runtime.OpEq:        {A: "\"valid_until\" = $"},
+		runtime.OpNotEq:     {A: "\"valid_until\" <> $"},
+		runtime.OpGt:        {A: "\"valid_until\" > $"},
+		runtime.OpGte:       {A: "\"valid_until\" >= $"},
+		runtime.OpLt:        {A: "\"valid_until\" < $"},
+		runtime.OpLte:       {A: "\"valid_until\" <= $"},
+		runtime.OpIsNull:    {A: "\"valid_until\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"valid_until\" IS NOT NULL"},
 	},
 }
 
@@ -674,7 +867,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\" FROM \"workflow_group_memberships\""
+	distinctTail = ") \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\" FROM \"workflow_group_memberships\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -844,6 +1037,19 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("main", "bool", 1, rv[3])
 	}
 	r.Main = runtime.Bool(rv[3])
+	r.Title = runtime.NullText(rv[4], sl)
+	if b := rv[5]; b != nil && len(b) != 16 {
+		return runtime.ShapeErr("reports_to_id", "uuid", 16, b)
+	}
+	r.ReportsToID = runtime.Nullable(rv[5], runtime.UUID)
+	if b := rv[6]; b != nil && len(b) != 8 {
+		return runtime.ShapeErr("valid_from", "timestamptz", 8, b)
+	}
+	r.ValidFrom = runtime.Nullable(rv[6], runtime.Timestamptz)
+	if b := rv[7]; b != nil && len(b) != 8 {
+		return runtime.ShapeErr("valid_until", "timestamptz", 8, b)
+	}
+	r.ValidUntil = runtime.Nullable(rv[7], runtime.Timestamptz)
 	return nil
 }
 
@@ -851,6 +1057,7 @@ type binder struct {
 	vals   []any
 	strs   [6]string
 	raws   [4][16]byte
+	tims   [4]time.Time
 	bools  [4]bool
 	anyRaw [3][][16]byte
 	anyStr [3][]string
@@ -880,7 +1087,7 @@ func putBinder(b *binder) {
 // own copies. Count and Exists stop here: they have no LIMIT or OFFSET.
 func (q Query) bindPreds(b *binder) []any {
 	v := b.vals[:0]
-	var ns, nr, nbo, nar, nas uint8
+	var ns, nr, ntm, nbo, nar, nas uint8
 	for i := uint8(0); i < q.nt; i++ {
 		t := q.toks[i]
 		// A predicate's value or a keyset cursor's: both use the arenas.
@@ -892,20 +1099,22 @@ func (q Query) bindPreds(b *binder) []any {
 			continue
 		case runtime.ListOp(op):
 			switch t.Col() {
-			case 0, 1:
+			case 0, 1, 5:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 2:
+			case 2, 4:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
 			}
 			continue
 		}
 		switch t.Col() {
-		case 0, 1:
+		case 0, 1, 5:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
-		case 2:
+		case 2, 4:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
 		case 3:
 			v = runtime.Bind(v, b.bools[:], q.bools[:], &nbo)
+		case 6, 7:
+			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
 		}
 	}
 	b.vals = v
@@ -1186,7 +1395,7 @@ func batchTopByWorkflowGroupIDWindowSQL(order []Sort) string {
 	for i, t := range toks {
 		terms[i] = orderOf(t.Op(), t.Col())
 	}
-	sql := runtime.SpliceOrder("SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\" FROM (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", row_number() OVER (PARTITION BY \"workflow_group_id\"\x00order\x00) AS \"_storm_rn\" FROM \"workflow_group_memberships\" WHERE \"workflow_group_id\" = ANY($1)) \"_storm_t\" WHERE \"_storm_rn\" <= $2", terms, " ORDER BY ", ", ")
+	sql := runtime.SpliceOrder("SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\" FROM (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", row_number() OVER (PARTITION BY \"workflow_group_id\"\x00order\x00) AS \"_storm_rn\" FROM \"workflow_group_memberships\" WHERE \"workflow_group_id\" = ANY($1)) \"_storm_t\" WHERE \"_storm_rn\" <= $2", terms, " ORDER BY ", ", ")
 	return batchTopByWorkflowGroupIDWindowCache.Put(toks, &runtime.Stmt{SQL: sql, NArg: 2}).SQL
 }
 
@@ -1210,7 +1419,7 @@ func batchTopByWorkflowGroupIDLateralSQL(order []Sort) string {
 	for i, t := range toks {
 		terms[i] = orderOf(t.Op(), t.Col())
 	}
-	sql := runtime.SpliceOrder("SELECT \"_storm_c\".\"workflow_user_id\", \"_storm_c\".\"workflow_group_id\", \"_storm_c\".\"role\", \"_storm_c\".\"main\" FROM unnest($1::uuid[]) AS \"_storm_p\"(\"_storm_k\") CROSS JOIN LATERAL (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\" FROM \"workflow_group_memberships\" WHERE \"workflow_group_id\" = \"_storm_p\".\"_storm_k\"\x00order\x00 LIMIT $2) \"_storm_c\"", terms, " ORDER BY ", ", ")
+	sql := runtime.SpliceOrder("SELECT \"_storm_c\".\"workflow_user_id\", \"_storm_c\".\"workflow_group_id\", \"_storm_c\".\"role\", \"_storm_c\".\"main\", \"_storm_c\".\"title\", \"_storm_c\".\"reports_to_id\", \"_storm_c\".\"valid_from\", \"_storm_c\".\"valid_until\" FROM unnest($1::uuid[]) AS \"_storm_p\"(\"_storm_k\") CROSS JOIN LATERAL (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\" FROM \"workflow_group_memberships\" WHERE \"workflow_group_id\" = \"_storm_p\".\"_storm_k\"\x00order\x00 LIMIT $2) \"_storm_c\"", terms, " ORDER BY ", ", ")
 	return batchTopByWorkflowGroupIDLateralCache.Put(toks, &runtime.Stmt{SQL: sql, NArg: 2}).SQL
 }
 
@@ -1284,7 +1493,7 @@ func batchTopByWorkflowUserIDWindowSQL(order []Sort) string {
 	for i, t := range toks {
 		terms[i] = orderOf(t.Op(), t.Col())
 	}
-	sql := runtime.SpliceOrder("SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\" FROM (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", row_number() OVER (PARTITION BY \"workflow_user_id\"\x00order\x00) AS \"_storm_rn\" FROM \"workflow_group_memberships\" WHERE \"workflow_user_id\" = ANY($1)) \"_storm_t\" WHERE \"_storm_rn\" <= $2", terms, " ORDER BY ", ", ")
+	sql := runtime.SpliceOrder("SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\" FROM (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", row_number() OVER (PARTITION BY \"workflow_user_id\"\x00order\x00) AS \"_storm_rn\" FROM \"workflow_group_memberships\" WHERE \"workflow_user_id\" = ANY($1)) \"_storm_t\" WHERE \"_storm_rn\" <= $2", terms, " ORDER BY ", ", ")
 	return batchTopByWorkflowUserIDWindowCache.Put(toks, &runtime.Stmt{SQL: sql, NArg: 2}).SQL
 }
 
@@ -1308,13 +1517,13 @@ func batchTopByWorkflowUserIDLateralSQL(order []Sort) string {
 	for i, t := range toks {
 		terms[i] = orderOf(t.Op(), t.Col())
 	}
-	sql := runtime.SpliceOrder("SELECT \"_storm_c\".\"workflow_user_id\", \"_storm_c\".\"workflow_group_id\", \"_storm_c\".\"role\", \"_storm_c\".\"main\" FROM unnest($1::uuid[]) AS \"_storm_p\"(\"_storm_k\") CROSS JOIN LATERAL (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\" FROM \"workflow_group_memberships\" WHERE \"workflow_user_id\" = \"_storm_p\".\"_storm_k\"\x00order\x00 LIMIT $2) \"_storm_c\"", terms, " ORDER BY ", ", ")
+	sql := runtime.SpliceOrder("SELECT \"_storm_c\".\"workflow_user_id\", \"_storm_c\".\"workflow_group_id\", \"_storm_c\".\"role\", \"_storm_c\".\"main\", \"_storm_c\".\"title\", \"_storm_c\".\"reports_to_id\", \"_storm_c\".\"valid_from\", \"_storm_c\".\"valid_until\" FROM unnest($1::uuid[]) AS \"_storm_p\"(\"_storm_k\") CROSS JOIN LATERAL (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\" FROM \"workflow_group_memberships\" WHERE \"workflow_user_id\" = \"_storm_p\".\"_storm_k\"\x00order\x00 LIMIT $2) \"_storm_c\"", terms, " ORDER BY ", ", ")
 	return batchTopByWorkflowUserIDLateralCache.Put(toks, &runtime.Stmt{SQL: sql, NArg: 2}).SQL
 }
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "workflow_group_memberships" ("workflow_user_id", "workflow_group_id", "role", "main") VALUES ($1, $2, $3, $4) RETURNING "workflow_user_id", "workflow_group_id", "role", "main"`
+const insertSQL = `INSERT INTO "workflow_group_memberships" ("workflow_user_id", "workflow_group_id", "role", "main", "title", "reports_to_id", "valid_from", "valid_until") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING "workflow_user_id", "workflow_group_id", "role", "main", "title", "reports_to_id", "valid_from", "valid_until"`
 
 const updatePrefix = `UPDATE "workflow_group_memberships" SET `
 const deletePrefix = `DELETE FROM "workflow_group_memberships"`
@@ -1322,24 +1531,36 @@ const deletePrefix = `DELETE FROM "workflow_group_memberships"`
 // Dirty bits. One per updatable column; the set of them is an UPDATE's
 // identity, exactly as a token stream is a SELECT's.
 const (
-	dRole uint64 = 1 << 0
-	dMain uint64 = 1 << 1
+	dRole        uint64 = 1 << 0
+	dMain        uint64 = 1 << 1
+	dTitle       uint64 = 1 << 2
+	dReportsToID uint64 = 1 << 3
+	dValidFrom   uint64 = 1 << 4
+	dValidUntil  uint64 = 1 << 5
 )
 
-const nUpdatable = 2
+const nUpdatable = 6
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
-	{A: "\"role\" = $", B: ""}, // role
-	{A: "\"main\" = $", B: ""}, // main
+	{A: "\"role\" = $", B: ""},          // role
+	{A: "\"main\" = $", B: ""},          // main
+	{A: "\"title\" = $", B: ""},         // title
+	{A: "\"reports_to_id\" = $", B: ""}, // reports_to_id
+	{A: "\"valid_from\" = $", B: ""},    // valid_from
+	{A: "\"valid_until\" = $", B: ""},   // valid_until
 }
 
 // exprFrags is the SERVER-side assignment each column may take instead
 // of a bound value. A zero Frag means the column admits none. None of
 // these end in a placeholder sigil, so none consumes an argument slot.
 var exprFrags = [nUpdatable]runtime.Frag{
-	{}, // role has no server-side form
-	{}, // main has no server-side form
+	{},                                    // role has no server-side form
+	{},                                    // main has no server-side form
+	{},                                    // title has no server-side form
+	{},                                    // reports_to_id has no server-side form
+	{A: "\"valid_from\" = now()", B: ""},  // valid_from = the database's clock
+	{A: "\"valid_until\" = now()", B: ""}, // valid_until = the database's clock
 }
 
 // pkFrags addresses one row.
@@ -1356,9 +1577,13 @@ const (
 	iWorkflowGroupID uint64 = 1 << 1
 	iRole            uint64 = 1 << 2
 	iMain            uint64 = 1 << 3
+	iTitle           uint64 = 1 << 4
+	iReportsToID     uint64 = 1 << 5
+	iValidFrom       uint64 = 1 << 6
+	iValidUntil      uint64 = 1 << 7
 )
 
-const nInsertable = 4
+const nInsertable = 8
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1366,6 +1591,10 @@ var insCols = [nInsertable]string{
 	"\"workflow_group_id\"",
 	"\"role\"",
 	"\"main\"",
+	"\"title\"",
+	"\"reports_to_id\"",
+	"\"valid_from\"",
+	"\"valid_until\"",
 }
 
 // insParts and insPlaceholder come from the back end at build time; the
@@ -1374,7 +1603,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"workflow_group_memberships\""
-const insReturning = " RETURNING \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\""
+const insReturning = " RETURNING \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1393,7 +1622,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\""
+const updReturning = " RETURNING \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1459,6 +1688,74 @@ func (m *Mut) SetMain(v bool) {
 	m.expr &^= dMain
 }
 
+func (m *Mut) SetTitle(v string) {
+	m.row.Title = runtime.Null[string]{V: v, Valid: true}
+	m.dirty |= dTitle
+	m.expr &^= dTitle
+}
+
+// SetTitleNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetTitleNull() {
+	m.row.Title = runtime.Null[string]{}
+	m.dirty |= dTitle
+	m.expr &^= dTitle
+}
+
+func (m *Mut) SetReportsToID(v [16]byte) {
+	m.row.ReportsToID = runtime.Null[[16]byte]{V: v, Valid: true}
+	m.dirty |= dReportsToID
+	m.expr &^= dReportsToID
+}
+
+// SetReportsToIDNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetReportsToIDNull() {
+	m.row.ReportsToID = runtime.Null[[16]byte]{}
+	m.dirty |= dReportsToID
+	m.expr &^= dReportsToID
+}
+
+func (m *Mut) SetValidFrom(v time.Time) {
+	m.row.ValidFrom = runtime.Null[time.Time]{V: v, Valid: true}
+	m.dirty |= dValidFrom
+	m.expr &^= dValidFrom
+}
+
+// SetValidFromNow assigns the database's clock, not this process's.
+func (m *Mut) SetValidFromNow() {
+	m.expr |= dValidFrom
+	m.dirty &^= dValidFrom
+}
+
+// SetValidFromNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetValidFromNull() {
+	m.row.ValidFrom = runtime.Null[time.Time]{}
+	m.dirty |= dValidFrom
+	m.expr &^= dValidFrom
+}
+
+func (m *Mut) SetValidUntil(v time.Time) {
+	m.row.ValidUntil = runtime.Null[time.Time]{V: v, Valid: true}
+	m.dirty |= dValidUntil
+	m.expr &^= dValidUntil
+}
+
+// SetValidUntilNow assigns the database's clock, not this process's.
+func (m *Mut) SetValidUntilNow() {
+	m.expr |= dValidUntil
+	m.dirty &^= dValidUntil
+}
+
+// SetValidUntilNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetValidUntilNull() {
+	m.row.ValidUntil = runtime.Null[time.Time]{}
+	m.dirty |= dValidUntil
+	m.expr &^= dValidUntil
+}
+
 // Ins stages a new row, with a setter for every insertable column. A column
 // left unset is absent from the statement, so the database default applies;
 // a zero value that was set is written.
@@ -1494,6 +1791,14 @@ func (n *Ins) insertArgs(args []any) []any {
 			args = append(args, n.row.Role)
 		case 3:
 			args = append(args, n.row.Main)
+		case 4:
+			args = append(args, n.row.Title.Arg())
+		case 5:
+			args = append(args, n.row.ReportsToID.Arg())
+		case 6:
+			args = append(args, n.row.ValidFrom.Arg())
+		case 7:
+			args = append(args, n.row.ValidUntil.Arg())
 		}
 	}
 	return args
@@ -1517,6 +1822,54 @@ func (n *Ins) SetRole(v string) {
 func (n *Ins) SetMain(v bool) {
 	n.row.Main = v
 	n.set |= iMain
+}
+
+func (n *Ins) SetTitle(v string) {
+	n.row.Title = runtime.Null[string]{V: v, Valid: true}
+	n.set |= iTitle
+}
+
+// SetTitleNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetTitleNull() {
+	n.row.Title = runtime.Null[string]{}
+	n.set |= iTitle
+}
+
+func (n *Ins) SetReportsToID(v [16]byte) {
+	n.row.ReportsToID = runtime.Null[[16]byte]{V: v, Valid: true}
+	n.set |= iReportsToID
+}
+
+// SetReportsToIDNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetReportsToIDNull() {
+	n.row.ReportsToID = runtime.Null[[16]byte]{}
+	n.set |= iReportsToID
+}
+
+func (n *Ins) SetValidFrom(v time.Time) {
+	n.row.ValidFrom = runtime.Null[time.Time]{V: v, Valid: true}
+	n.set |= iValidFrom
+}
+
+// SetValidFromNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetValidFromNull() {
+	n.row.ValidFrom = runtime.Null[time.Time]{}
+	n.set |= iValidFrom
+}
+
+func (n *Ins) SetValidUntil(v time.Time) {
+	n.row.ValidUntil = runtime.Null[time.Time]{V: v, Valid: true}
+	n.set |= iValidUntil
+}
+
+// SetValidUntilNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetValidUntilNull() {
+	n.row.ValidUntil = runtime.Null[time.Time]{}
+	n.set |= iValidUntil
 }
 
 // The conflict encoding: 0 none, 1 DO NOTHING on any unique index,
@@ -1550,7 +1903,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 2)
+	set := make([]string, 0, 6)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -1563,11 +1916,11 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [1][]uint8{
-	{2, 3},
+	{2, 3, 4, 5, 6, 7},
 }
 
 var assignNames = [1][]string{
-	{"role", "main"},
+	{"role", "main", "title", "reports_to_id", "valid_from", "valid_until"},
 }
 
 // OnConflictWorkflowUserIDWorkflowGroupID upserts on the unique index over (workflow_user_id, workflow_group_id).
@@ -1603,8 +1956,12 @@ func joinAssign(set []string) string {
 }
 
 var assignFor = map[string]string{
-	"role": "\"role\" = EXCLUDED.\"role\"",
-	"main": "\"main\" = EXCLUDED.\"main\"",
+	"role":          "\"role\" = EXCLUDED.\"role\"",
+	"main":          "\"main\" = EXCLUDED.\"main\"",
+	"title":         "\"title\" = EXCLUDED.\"title\"",
+	"reports_to_id": "\"reports_to_id\" = EXCLUDED.\"reports_to_id\"",
+	"valid_from":    "\"valid_from\" = EXCLUDED.\"valid_from\"",
+	"valid_until":   "\"valid_until\" = EXCLUDED.\"valid_until\"",
 }
 
 func assignExcluded(c string) string { return assignFor[c] }
@@ -1685,7 +2042,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0xf}
+		n := Ins{row: *r, set: 0xff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -1698,11 +2055,15 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 4)
+	args := make([]any, 0, 8)
 	args = append(args, r.WorkflowUserID)
 	args = append(args, r.WorkflowGroupID)
 	args = append(args, r.Role)
 	args = append(args, r.Main)
+	args = append(args, r.Title.Arg())
+	args = append(args, r.ReportsToID.Arg())
+	args = append(args, r.ValidFrom.Arg())
+	args = append(args, r.ValidUntil.Arg())
 	rows, err := ex.Query(ctx, insertSQL, args)
 	if err != nil {
 		return err
@@ -1733,13 +2094,17 @@ var copyCols = []string{
 	"workflow_group_id",
 	"role",
 	"main",
+	"title",
+	"reports_to_id",
+	"valid_from",
+	"valid_until",
 }
 
 // rowSource walks a []Row for CopyFrom without copying any of it.
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [4]any
+	buf  [8]any
 }
 
 func (s *rowSource) Next() bool {
@@ -1755,6 +2120,10 @@ func (s *rowSource) Values() []any {
 	s.buf[1] = &r.WorkflowGroupID
 	s.buf[2] = &r.Role
 	s.buf[3] = &r.Main
+	s.buf[4] = r.Title.Ptr()
+	s.buf[5] = r.ReportsToID.Ptr()
+	s.buf[6] = r.ValidFrom.Ptr()
+	s.buf[7] = r.ValidUntil.Ptr()
 	return s.buf[:]
 }
 
@@ -1775,11 +2144,15 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 4)
+	args := make([]any, 0, 8)
 	args = append(args, r.WorkflowUserID)
 	args = append(args, r.WorkflowGroupID)
 	args = append(args, r.Role)
 	args = append(args, r.Main)
+	args = append(args, r.Title.Arg())
+	args = append(args, r.ReportsToID.Arg())
+	args = append(args, r.ValidFrom.Arg())
+	args = append(args, r.ValidUntil.Arg())
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
 }
 
@@ -2014,6 +2387,14 @@ func (m Mut) updateArgs(args []any) []any {
 			args = append(args, m.row.Role)
 		case 1:
 			args = append(args, m.row.Main)
+		case 2:
+			args = append(args, m.row.Title.Arg())
+		case 3:
+			args = append(args, m.row.ReportsToID.Arg())
+		case 4:
+			args = append(args, m.row.ValidFrom.Arg())
+		case 5:
+			args = append(args, m.row.ValidUntil.Arg())
 		}
 	}
 	return args

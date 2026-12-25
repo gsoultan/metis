@@ -14,6 +14,7 @@ import (
 type WorkflowUserService interface {
 	WorkflowUserPager
 	PersonFieldService
+	WorkflowRoleService
 
 	// ListWorkflowUsers returns a project's participants, alphabetically by
 	// username: at most limit of them, or all of them when limit is zero.
@@ -121,9 +122,10 @@ type WorkflowUserService interface {
 	// group, or to the top.
 	ChangeOrganizationGroup(ctx context.Context, organizationID, groupID uuid.UUID, change entities.GroupChange) (entities.OrganizationGroup, error)
 
-	// SetOrganizationGroupMember puts a person in a group as a member or a
-	// head, and with main makes it their main group.
-	SetOrganizationGroupMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, role string, main bool) error
+	// SetOrganizationGroupMember puts a person in a group, or changes their
+	// position in it: member or head, main or not, their title, who they
+	// report to there and the dates it is held between.
+	SetOrganizationGroupMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, position entities.Position) error
 
 	// RemoveOrganizationGroupMember takes a person out of a group.
 	RemoveOrganizationGroupMember(ctx context.Context, organizationID, groupID, personID uuid.UUID) error

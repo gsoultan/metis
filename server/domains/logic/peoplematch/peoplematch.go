@@ -364,8 +364,13 @@ func FieldsUsed(rule entities.PeopleMatch) []string {
 	return out
 }
 
+// fieldsByKey is the project's fields by key, with the built-in details the
+// project has not defined a field of its own for.
 func fieldsByKey(fields []entities.PersonField) map[string]entities.PersonField {
-	out := make(map[string]entities.PersonField, len(fields))
+	out := make(map[string]entities.PersonField, len(fields)+len(builtinFields))
+	for _, field := range builtinFields {
+		out[field.Key] = field
+	}
 	for _, field := range fields {
 		out[field.Key] = field
 	}

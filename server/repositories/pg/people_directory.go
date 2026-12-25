@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
@@ -40,6 +41,7 @@ func (r *peopleDirectoryRepository) GroupsOf(ctx context.Context, participantID,
 	if err != nil {
 		return nil, fmt.Errorf("could not read the groups of participant %s: %w", participantID, err)
 	}
+	memberships = onlyHeld(memberships, time.Now())
 	if len(memberships) == 0 {
 		return nil, nil
 	}
@@ -219,6 +221,7 @@ func (r *peopleDirectoryRepository) MembersOf(ctx context.Context, projectID uui
 	if err != nil {
 		return nil, fmt.Errorf("could not read the members of group %q: %w", group, err)
 	}
+	memberships = onlyHeld(memberships, time.Now())
 	if len(memberships) == 0 {
 		return nil, nil
 	}
@@ -296,6 +299,7 @@ func (r *peopleDirectoryRepository) memberships(ctx context.Context, q workflowg
 	if err != nil {
 		return nil, fmt.Errorf("could not read group memberships: %w", err)
 	}
+	rows = onlyHeld(rows, time.Now())
 	out := make([]entities.GroupMembership, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, entities.GroupMembership{

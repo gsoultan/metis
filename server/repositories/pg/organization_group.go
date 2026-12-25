@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
@@ -70,13 +71,22 @@ func (r *organizationGroupRepository) Members(ctx context.Context, organizationI
 	if err != nil {
 		return nil, err
 	}
+	managers, err := managersOf(ctx, ex, memberships)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
 	out := make([]entities.GroupMember, 0, len(memberships))
 	for _, m := range memberships {
 		person, ok := people[m.WorkflowUserID]
 		if !ok {
 			continue
 		}
-		out = append(out, entities.GroupMember{Person: person, Role: m.Role, Main: m.Main})
+		position := positionFrom(m, group.Name, managers, now)
+		out = append(out, entities.GroupMember{
+			Person: person, Role: m.Role, Main: m.Main, Title: position.Title, ReportsTo: position.ReportsTo,
+			ValidFrom: position.ValidFrom, ValidUntil: position.ValidUntil, Held: position.Held,
+		})
 	}
 	slices.SortFunc(out, func(a, b entities.GroupMember) int { return strings.Compare(a.Person.Username, b.Person.Username) })
 	return out, nil
@@ -164,7 +174,7 @@ func moveRefusal(err error) error {
 	}
 }
 
-func (r *organizationGroupRepository) SetMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, role string, main bool) error {
+func (r *organizationGroupRepository) SetMember(ctx context.Context, organizationID, groupID, personID uuid.UUID, position entities.Position) error {
 	if err := r.scope.requireOwnOrganization(ctx, organizationID); err != nil {
 		return err
 	}
@@ -185,17 +195,15 @@ func (r *organizationGroupRepository) SetMember(ctx context.Context, organizatio
 		if n == 0 {
 			return fmt.Errorf("%w: no such person in this organization", apierr.ErrNotFound)
 		}
-		if main {
+		if err := checkManager(txCtx, ex, organizationID, personID, position.ReportsTo); err != nil {
+			return err
+		}
+		if position.Main {
 			if err := clearMainGroup(txCtx, ex, organizationID, personID); err != nil {
 				return err
 			}
 		}
-		ins := workflowgroupmembership.Create()
-		ins.SetWorkflowUserID(personID)
-		ins.SetWorkflowGroupID(groupID)
-		ins.SetRole(role)
-		ins.SetMain(main)
-		ins.OnConflictWorkflowUserIDWorkflowGroupID()
+		ins := positionInsert(groupID, personID, position)
 		if _, err := ins.Insert(txCtx, ex); err != nil {
 			return fmt.Errorf("could not put the person in the group: %w", err)
 		}
@@ -417,11 +425,17 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 	if err != nil {
 		return empty, fmt.Errorf("could not read the people's groups: %w", err)
 	}
+	places, err := readPlaces(ctx, ex, organizationID, ids, time.Now())
+	if err != nil {
+		return empty, err
+	}
 	out := make([]entities.OrganizationPerson, 0, len(rows))
 	for _, row := range rows {
 		person := entities.OrganizationPerson{
 			ID: row.ID, Username: row.Username, DisplayName: valueOr(row.DisplayName), Email: valueOr(row.Email),
 			Active: row.Active, Groups: []uuid.UUID{},
+			Positions: emptyIfNil(places.positions[row.ID]),
+			Roles:     emptyIfNil(places.roles[row.ID]),
 		}
 		if from, isShared := shared[row.ID]; isShared {
 			// Only who they are crosses: not where their home keeps them or
