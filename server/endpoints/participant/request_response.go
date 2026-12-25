@@ -107,6 +107,10 @@ type ImportParticipantsResponse struct {
 	Renamed    int                      `json:"renamed"`
 	TasksMoved int                      `json:"tasks_moved"`
 	Groups     int                      `json:"groups"`
+	Moved      int                      `json:"moved,omitzero"`
+	Changes    []entities.ImportChange  `json:"changes,omitzero"`
+	ChangesCut bool                     `json:"changes_cut,omitzero"`
+	Notes      []entities.ImportProblem `json:"notes,omitzero"`
 	Problems   []entities.ImportProblem `json:"problems,omitzero"`
 	Err        error                    `json:"err,omitzero"`
 }
