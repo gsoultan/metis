@@ -300,6 +300,8 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// filling it writes the directory, so both take the role an import takes.
 	participantEndpoints.ListDirectoryGaps = designer("ListDirectoryGaps")(participantEndpoints.ListDirectoryGaps)
 	participantEndpoints.FillDirectoryGaps = designer("FillDirectoryGaps")(participantEndpoints.FillDirectoryGaps)
+	participantEndpoints.ListParticipantUses = designer("ListParticipantUses")(participantEndpoints.ListParticipantUses)
+	participantEndpoints.CleanUpParticipants = designer("CleanUpParticipants")(participantEndpoints.CleanUpParticipants)
 	// The tasks nobody can act on are an operator's to hand over, and the
 	// report names who each task is waiting for, as the task list does.
 	participantEndpoints.ListStrandedTasks = operator("ListStrandedTasks")(participantEndpoints.ListStrandedTasks)

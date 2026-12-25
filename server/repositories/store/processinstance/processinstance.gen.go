@@ -2109,6 +2109,106 @@ var errByDefinitionAndStatusLocked = errors.New(
 var errByDefinitionAndStatusOrdered = errors.New(
 	"storm: Order() on an aggregation — its rows are groups, not table rows, and process_instances.ByDefinitionAndStatus is already ordered by its grouping columns; sort the returned slice if you need another order")
 
+// ByStarterRow is the "ByStarter" aggregation over process_instances.
+//
+// One row per group. The grouping columns come first, in declaration
+// order, and the result is ordered by them: PostgreSQL promises no
+// order for a GROUP BY, and an unordered report shuffles between
+// requests for no reason anyone can see.
+type ByStarterRow struct {
+	StartedBy runtime.Null[string]
+	Total     int64
+}
+
+const byStarterPrefix = `SELECT "started_by" AS "started_by", count(*) AS "total" FROM "process_instances"`
+const byStarterSuffix = ` GROUP BY "started_by" ORDER BY "started_by"`
+
+var (
+	byStarterCache       = runtime.NewTreeCache()
+	byStarterOffsetCache = runtime.NewTreeCache()
+)
+
+func byStarterStmtFor(toks []runtime.Tok, withOffset bool) *runtime.Stmt {
+	c, suffix := byStarterCache, byStarterSuffix+limitSuffix
+	if withOffset {
+		c, suffix = byStarterOffsetCache, byStarterSuffix+limitOffsetSuffix
+	}
+	if st := c.Get(toks); st != nil {
+		return st
+	}
+	return c.Put(toks, runtime.SpliceTreeWhere(byStarterPrefix, softDeleteWhere, toks, lowering, suffix))
+}
+
+func scanByStarter(rv [][]byte, r *ByStarterRow, sl *runtime.Slab) error {
+	r.StartedBy = runtime.NullText(rv[0], sl)
+	if len(rv[1]) != 8 {
+		return runtime.ShapeErr("total", "int8", 8, rv[1])
+	}
+	r.Total = runtime.Int8(rv[1])
+	return nil
+}
+
+// AllByStarter runs the "ByStarter" aggregation. Predicates compose exactly as on All —
+// they filter the rows that go INTO the groups, which is the WHERE clause
+// and not a HAVING. Limit and offset page the groups.
+func (q Query) AllByStarter(ctx context.Context, ex runtime.Executor) ([]ByStarterRow, error) {
+	var sl runtime.Slab
+	return q.AllByStarterInto(ctx, ex, nil, &sl)
+}
+
+// AllByStarterInto lets the caller own the output slice and the arena.
+func (q Query) AllByStarterInto(ctx context.Context, ex runtime.Executor, dst []ByStarterRow, sl *runtime.Slab) ([]ByStarterRow, error) {
+	if err := q.Err(); err != nil {
+		return dst, err
+	}
+	if q.no > 0 {
+		return dst, errByStarterOrdered
+	}
+	if q.lock != 0 {
+		return dst, errByStarterLocked
+	}
+	var buf [21]runtime.Tok
+	st := byStarterStmtFor(q.preds(&buf), q.offset > 0)
+	if st.Err != nil {
+		return dst, st.Err
+	}
+	rh, bh := st.ReadHint(q.limit)
+	sl.Reserve(bh)
+	dst = runtime.Grow(dst, rh)
+	n0, s0 := len(dst), sl.Size()
+	b := binders.Get()
+	defer putBinder(b)
+	rows, err := ex.Query(ctx, st.SQL, q.bind(b))
+	if err != nil {
+		return dst, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		dst = append(dst, ByStarterRow{})
+		if err := scanByStarter(rows.RawValues(), &dst[len(dst)-1], sl); err != nil {
+			return dst, err
+		}
+	}
+	st.ObserveRead(len(dst)-n0, sl.Size()-s0)
+	return dst, rows.Err()
+}
+
+// ByStarterPieces is the "ByStarter" aggregation's statement around its
+// predicates, for the context package to splice a composed read into:
+// the SELECT … FROM, and the GROUP BY, ORDER BY and LIMIT after it.
+func ByStarterPieces() (prefix, suffix string) { return byStarterPrefix, byStarterSuffix + limitSuffix }
+
+// ScanByStarter decodes one row of the "ByStarter" aggregation.
+func ScanByStarter(rv [][]byte, r *ByStarterRow, sl *runtime.Slab) error {
+	return scanByStarter(rv, r, sl)
+}
+
+var errByStarterLocked = errors.New(
+	"storm: a grouped read cannot be row-locked — the server refuses a row lock with a GROUP BY, and locking the rows a group summarises is not what the caller asked for; lock the base read instead")
+
+var errByStarterOrdered = errors.New(
+	"storm: Order() on an aggregation — its rows are groups, not table rows, and process_instances.ByStarter is already ordered by its grouping columns; sort the returned slice if you need another order")
+
 // ChildrenByParentRow is the "ChildrenByParent" aggregation over process_instances.
 //
 // One row per group. The grouping columns come first, in declaration

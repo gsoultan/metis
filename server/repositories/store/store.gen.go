@@ -18968,6 +18968,53 @@ func (h ProcessInstanceIncidentsProbeQuery) AllByDefinitionAndStatus(ctx context
 	return out, rows.Err()
 }
 
+var processInstanceIncidentsProbeQueryByStarterCache = runtime.NewTreeCache()
+
+// AllByStarter is the processinstance package's aggregation of that name over this
+// semi-join: the predicates and probes filter the rows that go into
+// the groups, and Limit pages the groups. An Order, a row lock or an
+// Offset is refused, as on the table's own.
+func (h ProcessInstanceIncidentsProbeQuery) AllByStarter(ctx context.Context, ex runtime.Executor) ([]processinstance.ByStarterRow, error) {
+	if err := h.err(); err != nil {
+		return nil, err
+	}
+	if h.q.Ordered() || h.q.Locked() || h.q.Paged() {
+		return nil, runtime.ErrGroupedRead
+	}
+	var buf [44]runtime.Tok
+	toks := h.tokens(buf[:0], true)
+	st := processInstanceIncidentsProbeQueryByStarterCache.Get(toks)
+	if st == nil {
+		prefix, suffix := processinstance.ByStarterPieces()
+		st = processInstanceIncidentsProbeQueryByStarterCache.Put(toks, runtime.SpliceTreeWhere(prefix, `"deleted_at" IS NULL`, toks, processInstanceIncidentsProbeQueryLowering, suffix))
+	}
+	if st.Err != nil {
+		return nil, st.Err
+	}
+	pb := processinstance.GetBinder()
+	defer processinstance.PutBinder(pb)
+	args, cbs := h.bind(pb, true)
+	defer func() {
+		for _, cb := range cbs {
+			incident.PutBinder(cb)
+		}
+	}()
+	rows, err := ex.Query(ctx, st.SQL, args)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var sl runtime.Slab
+	var out []processinstance.ByStarterRow
+	for rows.Next() {
+		out = append(out, processinstance.ByStarterRow{})
+		if err := processinstance.ScanByStarter(rows.RawValues(), &out[len(out)-1], &sl); err != nil {
+			return nil, err
+		}
+	}
+	return out, rows.Err()
+}
+
 var processInstanceIncidentsProbeQueryChildrenByParentCache = runtime.NewTreeCache()
 
 // AllChildrenByParent is the processinstance package's aggregation of that name over this
