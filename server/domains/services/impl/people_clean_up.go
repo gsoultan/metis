@@ -262,8 +262,24 @@ func (s *peopleSwitchOverService) personFieldUses(ctx context.Context, projectID
 		}
 	}
 	known := make(map[string]bool, len(people))
+	ids := make([]uuid.UUID, 0, len(people))
+	byID := make(map[uuid.UUID]string, len(people))
 	for _, p := range people {
 		known[p.Username] = true
+		ids = append(ids, p.ID)
+		byID[p.ID] = p.Username
+	}
+	// A manager through a position, as the organization's units say.
+	reporters, err := s.participants.ReportersOf(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for manager, names := range reporters {
+		for _, name := range names {
+			if name != byID[manager] {
+				uses.add(byID[manager], entities.PersonUsePerson, name, 0)
+			}
+		}
 	}
 	for _, p := range people {
 		for key, value := range p.Fields {

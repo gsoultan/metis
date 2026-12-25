@@ -49,6 +49,10 @@ func TestCleaningUpPeopleRemovesOnlyThoseNothingNeeds(t *testing.T) {
 		ids[name] = w.personIn(t, w.project, name)
 	}
 	ids["ada"] = w.personIn(t, w.project, "ada")
+	// ivy reports to hal through her position in Finance.
+	ids["hal"] = w.seedPerson(t, "hal", "hal@example.com")
+	ids["ivy"] = w.seedPerson(t, "ivy", "ivy@example.com")
+	w.place(t, w.newOrgGroup(t, "Finance"), ids["ivy"], map[string]any{"reports_to_id": ids["hal"], "main": true})
 
 	// cy holds an open task.
 	w.startTask(t, w.project, "for-cy", entities.Node{Assignee: "cy"})
@@ -90,6 +94,12 @@ func TestCleaningUpPeopleRemovesOnlyThoseNothingNeeds(t *testing.T) {
 	if p := got["gus"]; !hasUse(p, entities.PersonUseDecision, "approver") {
 		t.Errorf("gus: %+v, want the decision that chooses him", p.Uses)
 	}
+	if p := got["hal"]; !hasUse(p, entities.PersonUsePerson, "ivy") {
+		t.Errorf("hal: %+v, want ivy, who reports to him in her position", p.Uses)
+	}
+	if p := got["ivy"]; len(p.Uses) != 0 {
+		t.Errorf("ivy: %+v; holding a position under somebody does not make anyone need her", p.Uses)
+	}
 	if p := got["fay"]; len(p.Uses) != 0 {
 		t.Errorf("fay: %+v; reporting to somebody does not make anyone need her", p.Uses)
 	}
@@ -111,14 +121,14 @@ func TestCleaningUpPeopleRemovesOnlyThoseNothingNeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	removed := slices.Sorted(slices.Values(reply.Result.Removed))
-	if !slices.Equal(removed, []string{"ada", "bob", "fay"}) {
-		t.Fatalf("removed %v, want ada, bob and fay", removed)
+	if !slices.Equal(removed, []string{"ada", "bob", "fay", "ivy"}) {
+		t.Fatalf("removed %v, want ada, bob, fay and ivy", removed)
 	}
-	if len(reply.Result.Kept) != 5 {
-		t.Fatalf("kept %+v, want cy, dee, eli, gus and the stranger", reply.Result.Kept)
+	if len(reply.Result.Kept) != 6 {
+		t.Fatalf("kept %+v, want cy, dee, eli, gus, hal and the stranger", reply.Result.Kept)
 	}
-	if left := w.usernamesIn(t, w.project); !slices.Equal(left, []string{"cy", "dee", "eli", "gus"}) {
-		t.Fatalf("people left = %v, want cy, dee, eli and gus", left)
+	if left := w.usernamesIn(t, w.project); !slices.Equal(left, []string{"cy", "dee", "eli", "gus", "hal"}) {
+		t.Fatalf("people left = %v, want cy, dee, eli, gus and hal", left)
 	}
 
 	// Another organization's administrator cleans up nothing here.
