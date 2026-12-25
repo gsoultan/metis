@@ -29,6 +29,9 @@ type Position struct {
 	// them it is kept but not held.
 	ValidFrom  *time.Time `json:"valid_from,omitzero"`
 	ValidUntil *time.Time `json:"valid_until,omitzero"`
+	// FromDirectory says a directory sync placed the person here. Set only
+	// by a sync; a position set by hand is never from the directory.
+	FromDirectory bool `json:"-"`
 }
 
 // HeldAt says whether a position with these dates is held at t: from
@@ -53,6 +56,9 @@ type PersonPosition struct {
 	ValidUntil *time.Time `json:"valid_until,omitzero"`
 	// Held says the position is held now, inside its dates.
 	Held bool `json:"held"`
+	// FromDirectory says a directory sync placed the person here: the next
+	// sync moves or ends it, and an edit by hand makes it the person's own.
+	FromDirectory bool `json:"from_directory,omitzero"`
 }
 
 // MainPosition is the position that answers "the person's unit": the one

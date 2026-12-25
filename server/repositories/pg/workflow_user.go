@@ -719,7 +719,18 @@ func participantFrom(row workflowuser.Row) entities.WorkflowUser {
 		HasCredentials: hasHash && hash != "",
 		Away:           awayFrom(row),
 		CreatedAt:      row.CreatedAt,
+		SyncedFrom:     uuidOrNil(row.SyncedFromID),
+		SyncedAt:       timeOrNil(row.SyncedAt),
 	}
+}
+
+// uuidOrNil is the id a nullable column holds, or nil.
+func uuidOrNil(n runtime.Null[[16]byte]) *uuid.UUID {
+	if id, ok := n.Get(); ok {
+		u := uuid.UUID(id)
+		return &u
+	}
+	return nil
 }
 
 // awayFrom reads the away columns: nil when no time away is set.

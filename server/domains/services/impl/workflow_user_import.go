@@ -282,6 +282,9 @@ func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, pa
 			refuse(row, reasonFor(err))
 		}
 	}
+	if err := s.place(ctx, projectID, parsed.Rows, &summary); err != nil {
+		return summary, err
+	}
 	sortProblems(summary.Problems)
 	sortProblems(summary.Notes)
 	return summary, nil

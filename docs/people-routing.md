@@ -181,6 +181,13 @@ work roles read as `roles`: `{"field": "roles", "op": "is", "value":
 "Approver"}` offers a step to everyone holding Approver. A project that defined
 its own `reports_to` field, as the table above does, keeps reading it.
 
+A directory can keep positions up to date. Map `unit`, `title`, `reports_to`
+and `roles` on the participant source, and each sync puts people in the unit
+their directory names, as their main position, with that title and manager.
+A position or role the directory gave is moved or taken away by the next sync;
+one given by hand stays. `POST /api/v1/participant-sources/{id}/people/{username}/sync`
+syncs one person now.
+
 ### Higher up the chain
 
 `{"field": "username", "op": "same_as_starter", "starter_field": "reports_to",

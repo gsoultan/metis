@@ -50,6 +50,14 @@ type WorkflowUser struct {
 	// and where a rule reads people, not on every internal read.
 	Positions []PersonPosition `json:"positions,omitzero"`
 	Roles     []string         `json:"roles,omitzero"`
+	// DirectoryRoles are the roles of Roles a directory sync gave: the next
+	// sync takes them away when the directory stops naming them.
+	DirectoryRoles []string `json:"directory_roles,omitzero"`
+	// SyncedFrom is the directory source that last wrote the person, and
+	// SyncedAt when. Both empty for somebody only ever added by hand or by a
+	// file.
+	SyncedFrom *uuid.UUID `json:"synced_from,omitzero"`
+	SyncedAt   *time.Time `json:"synced_at,omitzero"`
 
 	// Away is a time the person is away, when one is set. A rule that skips
 	// people who are away leaves them out of a task made inside it.
@@ -129,6 +137,22 @@ type ImportSummary struct {
 	Notes []ImportProblem `json:"notes,omitzero"`
 	// Problems are the rows that were not imported, each with its line.
 	Problems []ImportProblem `json:"problems,omitzero"`
+	// Moved counts the people a directory put in another unit.
+	Moved int `json:"moved,omitzero"`
+	// Changes say, person by person, what a directory changed about where
+	// people sit: their unit, title, manager and roles. At most
+	// MaxImportChanges are kept; ChangesCut says more were made.
+	Changes    []ImportChange `json:"changes,omitzero"`
+	ChangesCut bool           `json:"changes_cut,omitzero"`
+}
+
+// MaxImportChanges bounds the changes one sync reports.
+const MaxImportChanges = 200
+
+// ImportChange is one thing a sync changed about one person.
+type ImportChange struct {
+	Username string `json:"username"`
+	Change   string `json:"change"`
 }
 
 // ImportProblem is one row that could not be imported, and why.

@@ -24,9 +24,10 @@ var (
 type Row struct {
 	WorkflowUserID [16]byte
 	WorkflowRoleID [16]byte
+	FromDirectory  bool
 }
 
-const nCols = 2
+const nCols = 3
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -36,8 +37,9 @@ type Query struct {
 	nt   uint8
 	top  uint8 // top-level conjuncts, ANDed at compile time
 
-	raws [4][16]byte
-	nr   uint8
+	raws    [4][16]byte
+	bools   [4]bool
+	nr, nbo uint8
 
 	anyRaw [3][][16]byte
 	nar    uint8
@@ -93,6 +95,8 @@ func (q *Query) cursor(col uint32, r Row) {
 		ok = runtime.Stash(q.raws[:], &q.nr, r.WorkflowUserID)
 	case 1:
 		ok = runtime.Stash(q.raws[:], &q.nr, r.WorkflowRoleID)
+	case 2:
+		ok = runtime.Stash(q.bools[:], &q.nbo, r.FromDirectory)
 	}
 	q.over = q.over || !ok
 }
@@ -226,7 +230,16 @@ type Pred struct {
 	col    uint8
 	op     runtime.Op
 	raw    [16]byte
+	bol    bool
 	anyRaw [][16]byte
+}
+
+// b2i lets a bool ride in the numeric slot of a Pred.
+func b2i(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // ord is one column handle's ORDER BY term in direction dir.
@@ -237,6 +250,7 @@ func ord(dir uint32, c uint8) Sort { return Sort(runtime.MakeOrder(dir, uint32(c
 var (
 	WorkflowUserID = UUIDCol{0}
 	WorkflowRoleID = UUIDCol{1}
+	FromDirectory  = BoolCol{2}
 )
 
 // UUIDCol addresses a uuid column.
@@ -257,6 +271,17 @@ func (h UUIDCol) In(v ...[16]byte) Pred {
 func (h UUIDCol) NotIn(v ...[16]byte) Pred {
 	return Pred{col: h.c, op: runtime.OpNotIn, anyRaw: runtime.List(v)}
 }
+
+// BoolCol addresses a bool column.
+type BoolCol struct{ c uint8 }
+
+func (h BoolCol) Asc() Sort           { return ord(runtime.Asc, h.c) }
+func (h BoolCol) Desc() Sort          { return ord(runtime.Desc, h.c) }
+func (h BoolCol) AscNullsFirst() Sort { return ord(runtime.AscNullsFirst, h.c) }
+func (h BoolCol) DescNullsLast() Sort { return ord(runtime.DescNullsLast, h.c) }
+
+func (h BoolCol) Eq(v bool) Pred    { return Pred{col: h.c, op: runtime.OpEq, bol: v} }
+func (h BoolCol) NotEq(v bool) Pred { return Pred{col: h.c, op: runtime.OpNotEq, bol: v} }
 
 // Where applies predicates, ANDed together.
 func (q Query) Where(ps ...Pred) Query {
@@ -383,6 +408,8 @@ func (q *Query) leaf(p Pred) {
 		switch p.col {
 		case 0, 1:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
+		case 2:
+			ok = runtime.Stash(q.bools[:], &q.nbo, p.bol)
 		}
 	}
 	if !ok {
@@ -401,8 +428,10 @@ func (q Query) WorkflowRoleIDEq(v [16]byte) Query       { return q.Where(Workflo
 func (q Query) WorkflowRoleIDNotEq(v [16]byte) Query    { return q.Where(WorkflowRoleID.NotEq(v)) }
 func (q Query) WorkflowRoleIDIn(v ...[16]byte) Query    { return q.Where(WorkflowRoleID.In(v...)) }
 func (q Query) WorkflowRoleIDNotIn(v ...[16]byte) Query { return q.Where(WorkflowRoleID.NotIn(v...)) }
+func (q Query) FromDirectoryEq(v bool) Query            { return q.Where(FromDirectory.Eq(v)) }
+func (q Query) FromDirectoryNotEq(v bool) Query         { return q.Where(FromDirectory.NotEq(v)) }
 
-const selectPrefix = `SELECT "workflow_user_id", "workflow_role_id" FROM "workflow_user_roles"`
+const selectPrefix = `SELECT "workflow_user_id", "workflow_role_id", "from_directory" FROM "workflow_user_roles"`
 const countPrefix = `SELECT count(*) FROM "workflow_user_roles"`
 const existsPrefix = `SELECT 1 FROM "workflow_user_roles"`
 const existsSuffix = ` LIMIT 1`
@@ -439,6 +468,7 @@ var lockCaches = func() [8][2]*runtime.TreeCache {
 var orderTable = [nCols][4]string{
 	{"\"workflow_user_id\"", "\"workflow_user_id\" DESC", "\"workflow_user_id\" ASC NULLS FIRST", "\"workflow_user_id\" DESC NULLS LAST"},
 	{"\"workflow_role_id\"", "\"workflow_role_id\" DESC", "\"workflow_role_id\" ASC NULLS FIRST", "\"workflow_role_id\" DESC NULLS LAST"},
+	{"\"from_directory\"", "\"from_directory\" DESC", "\"from_directory\" ASC NULLS FIRST", "\"from_directory\" DESC NULLS LAST"},
 }
 
 // identTable is each column's bare quoted name, for the left side of a
@@ -446,6 +476,7 @@ var orderTable = [nCols][4]string{
 var identTable = [nCols]string{
 	"\"workflow_user_id\"",
 	"\"workflow_role_id\"",
+	"\"from_directory\"",
 }
 
 var lowering = runtime.Lowering{
@@ -468,7 +499,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [2][34]runtime.Frag{
+var fragTable = [3][34]runtime.Frag{
 	{ // workflow_user_id
 		runtime.OpEq:    {A: "\"workflow_user_id\" = $"},
 		runtime.OpNotEq: {A: "\"workflow_user_id\" <> $"},
@@ -480,6 +511,10 @@ var fragTable = [2][34]runtime.Frag{
 		runtime.OpNotEq: {A: "\"workflow_role_id\" <> $"},
 		runtime.OpIn:    {A: "\"workflow_role_id\" = ANY($", B: ")"},
 		runtime.OpNotIn: {A: "\"workflow_role_id\" <> ALL($", B: ")"},
+	},
+	{ // from_directory
+		runtime.OpEq:    {A: "\"from_directory\" = $"},
+		runtime.OpNotEq: {A: "\"from_directory\" <> $"},
 	},
 }
 
@@ -563,7 +598,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"workflow_user_id\", \"workflow_role_id\" FROM \"workflow_user_roles\""
+	distinctTail = ") \"workflow_user_id\", \"workflow_role_id\", \"from_directory\" FROM \"workflow_user_roles\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -728,12 +763,17 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("workflow_role_id", "uuid", 16, rv[1])
 	}
 	copy(r.WorkflowRoleID[:], rv[1])
+	if len(rv[2]) != 1 {
+		return runtime.ShapeErr("from_directory", "bool", 1, rv[2])
+	}
+	r.FromDirectory = runtime.Bool(rv[2])
 	return nil
 }
 
 type binder struct {
 	vals   []any
 	raws   [4][16]byte
+	bools  [4]bool
 	anyRaw [3][][16]byte
 	limit  int64
 	offset int64
@@ -759,7 +799,7 @@ func putBinder(b *binder) {
 // own copies. Count and Exists stop here: they have no LIMIT or OFFSET.
 func (q Query) bindPreds(b *binder) []any {
 	v := b.vals[:0]
-	var nr, nar uint8
+	var nr, nbo, nar uint8
 	for i := uint8(0); i < q.nt; i++ {
 		t := q.toks[i]
 		// A predicate's value or a keyset cursor's: both use the arenas.
@@ -779,6 +819,8 @@ func (q Query) bindPreds(b *binder) []any {
 		switch t.Col() {
 		case 0, 1:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
+		case 2:
+			v = runtime.Bind(v, b.bools[:], q.bools[:], &nbo)
 		}
 	}
 	b.vals = v
@@ -1059,7 +1101,7 @@ func batchTopByWorkflowRoleIDWindowSQL(order []Sort) string {
 	for i, t := range toks {
 		terms[i] = orderOf(t.Op(), t.Col())
 	}
-	sql := runtime.SpliceOrder("SELECT \"workflow_user_id\", \"workflow_role_id\" FROM (SELECT \"workflow_user_id\", \"workflow_role_id\", row_number() OVER (PARTITION BY \"workflow_role_id\"\x00order\x00) AS \"_storm_rn\" FROM \"workflow_user_roles\" WHERE \"workflow_role_id\" = ANY($1)) \"_storm_t\" WHERE \"_storm_rn\" <= $2", terms, " ORDER BY ", ", ")
+	sql := runtime.SpliceOrder("SELECT \"workflow_user_id\", \"workflow_role_id\", \"from_directory\" FROM (SELECT \"workflow_user_id\", \"workflow_role_id\", \"from_directory\", row_number() OVER (PARTITION BY \"workflow_role_id\"\x00order\x00) AS \"_storm_rn\" FROM \"workflow_user_roles\" WHERE \"workflow_role_id\" = ANY($1)) \"_storm_t\" WHERE \"_storm_rn\" <= $2", terms, " ORDER BY ", ", ")
 	return batchTopByWorkflowRoleIDWindowCache.Put(toks, &runtime.Stmt{SQL: sql, NArg: 2}).SQL
 }
 
@@ -1083,30 +1125,36 @@ func batchTopByWorkflowRoleIDLateralSQL(order []Sort) string {
 	for i, t := range toks {
 		terms[i] = orderOf(t.Op(), t.Col())
 	}
-	sql := runtime.SpliceOrder("SELECT \"_storm_c\".\"workflow_user_id\", \"_storm_c\".\"workflow_role_id\" FROM unnest($1::uuid[]) AS \"_storm_p\"(\"_storm_k\") CROSS JOIN LATERAL (SELECT \"workflow_user_id\", \"workflow_role_id\" FROM \"workflow_user_roles\" WHERE \"workflow_role_id\" = \"_storm_p\".\"_storm_k\"\x00order\x00 LIMIT $2) \"_storm_c\"", terms, " ORDER BY ", ", ")
+	sql := runtime.SpliceOrder("SELECT \"_storm_c\".\"workflow_user_id\", \"_storm_c\".\"workflow_role_id\", \"_storm_c\".\"from_directory\" FROM unnest($1::uuid[]) AS \"_storm_p\"(\"_storm_k\") CROSS JOIN LATERAL (SELECT \"workflow_user_id\", \"workflow_role_id\", \"from_directory\" FROM \"workflow_user_roles\" WHERE \"workflow_role_id\" = \"_storm_p\".\"_storm_k\"\x00order\x00 LIMIT $2) \"_storm_c\"", terms, " ORDER BY ", ", ")
 	return batchTopByWorkflowRoleIDLateralCache.Put(toks, &runtime.Stmt{SQL: sql, NArg: 2}).SQL
 }
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "workflow_user_roles" ("workflow_user_id", "workflow_role_id") VALUES ($1, $2) RETURNING "workflow_user_id", "workflow_role_id"`
+const insertSQL = `INSERT INTO "workflow_user_roles" ("workflow_user_id", "workflow_role_id", "from_directory") VALUES ($1, $2, $3) RETURNING "workflow_user_id", "workflow_role_id", "from_directory"`
 
 const updatePrefix = `UPDATE "workflow_user_roles" SET `
 const deletePrefix = `DELETE FROM "workflow_user_roles"`
 
 // Dirty bits. One per updatable column; the set of them is an UPDATE's
 // identity, exactly as a token stream is a SELECT's.
-const ()
+const (
+	dFromDirectory uint64 = 1 << 0
+)
 
-const nUpdatable = 0
+const nUpdatable = 1
 
 // setFrags is every assignment this table can make, lowered at build time.
-var setFrags = [nUpdatable]runtime.Frag{}
+var setFrags = [nUpdatable]runtime.Frag{
+	{A: "\"from_directory\" = $", B: ""}, // from_directory
+}
 
 // exprFrags is the SERVER-side assignment each column may take instead
 // of a bound value. A zero Frag means the column admits none. None of
 // these end in a placeholder sigil, so none consumes an argument slot.
-var exprFrags = [nUpdatable]runtime.Frag{}
+var exprFrags = [nUpdatable]runtime.Frag{
+	{}, // from_directory has no server-side form
+}
 
 // pkFrags addresses one row.
 var pkFrags = [2]runtime.Frag{
@@ -1120,14 +1168,16 @@ var pkFrags = [2]runtime.Frag{
 const (
 	iWorkflowUserID uint64 = 1 << 0
 	iWorkflowRoleID uint64 = 1 << 1
+	iFromDirectory  uint64 = 1 << 2
 )
 
-const nInsertable = 2
+const nInsertable = 3
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
 	"\"workflow_user_id\"",
 	"\"workflow_role_id\"",
+	"\"from_directory\"",
 }
 
 // insParts and insPlaceholder come from the back end at build time; the
@@ -1136,7 +1186,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"workflow_user_roles\""
-const insReturning = " RETURNING \"workflow_user_id\", \"workflow_role_id\""
+const insReturning = " RETURNING \"workflow_user_id\", \"workflow_role_id\", \"from_directory\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1155,7 +1205,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"workflow_user_id\", \"workflow_role_id\""
+const updReturning = " RETURNING \"workflow_user_id\", \"workflow_role_id\", \"from_directory\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1209,6 +1259,12 @@ func (m Mut) key() runtime.MaskKey {
 // Setters. There is deliberately no setter for the primary key, for an
 // Immutable column, or for the version column: the absence of a method is
 // the enforcement, so misuse does not compile rather than failing later.
+func (m *Mut) SetFromDirectory(v bool) {
+	m.row.FromDirectory = v
+	m.dirty |= dFromDirectory
+	m.expr &^= dFromDirectory
+}
+
 // Ins stages a new row, with a setter for every insertable column. A column
 // left unset is absent from the statement, so the database default applies;
 // a zero value that was set is written.
@@ -1240,6 +1296,8 @@ func (n *Ins) insertArgs(args []any) []any {
 			args = append(args, n.row.WorkflowUserID)
 		case 1:
 			args = append(args, n.row.WorkflowRoleID)
+		case 2:
+			args = append(args, n.row.FromDirectory)
 		}
 	}
 	return args
@@ -1253,6 +1311,11 @@ func (n *Ins) SetWorkflowUserID(v [16]byte) {
 func (n *Ins) SetWorkflowRoleID(v [16]byte) {
 	n.row.WorkflowRoleID = v
 	n.set |= iWorkflowRoleID
+}
+
+func (n *Ins) SetFromDirectory(v bool) {
+	n.row.FromDirectory = v
+	n.set |= iFromDirectory
 }
 
 // The conflict encoding: 0 none, 1 DO NOTHING on any unique index,
@@ -1286,7 +1349,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 0)
+	set := make([]string, 0, 1)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -1299,11 +1362,11 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [1][]uint8{
-	{},
+	{2},
 }
 
 var assignNames = [1][]string{
-	{},
+	{"from_directory"},
 }
 
 // OnConflictWorkflowUserIDWorkflowRoleID upserts on the unique index over (workflow_user_id, workflow_role_id).
@@ -1338,7 +1401,9 @@ func joinAssign(set []string) string {
 	return out
 }
 
-var assignFor = map[string]string{}
+var assignFor = map[string]string{
+	"from_directory": "\"from_directory\" = EXCLUDED.\"from_directory\"",
+}
 
 func assignExcluded(c string) string { return assignFor[c] }
 
@@ -1418,7 +1483,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x3}
+		n := Ins{row: *r, set: 0x7}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -1431,9 +1496,10 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 2)
+	args := make([]any, 0, 3)
 	args = append(args, r.WorkflowUserID)
 	args = append(args, r.WorkflowRoleID)
+	args = append(args, r.FromDirectory)
 	rows, err := ex.Query(ctx, insertSQL, args)
 	if err != nil {
 		return err
@@ -1462,13 +1528,14 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 var copyCols = []string{
 	"workflow_user_id",
 	"workflow_role_id",
+	"from_directory",
 }
 
 // rowSource walks a []Row for CopyFrom without copying any of it.
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [2]any
+	buf  [3]any
 }
 
 func (s *rowSource) Next() bool {
@@ -1482,6 +1549,7 @@ func (s *rowSource) Values() []any {
 	r := &s.rows[s.i-1]
 	s.buf[0] = &r.WorkflowUserID
 	s.buf[1] = &r.WorkflowRoleID
+	s.buf[2] = &r.FromDirectory
 	return s.buf[:]
 }
 
@@ -1502,9 +1570,10 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 2)
+	args := make([]any, 0, 3)
 	args = append(args, r.WorkflowUserID)
 	args = append(args, r.WorkflowRoleID)
+	args = append(args, r.FromDirectory)
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
 }
 
@@ -1735,6 +1804,8 @@ func (m Mut) updateArgs(args []any) []any {
 			continue
 		}
 		switch i {
+		case 0:
+			args = append(args, m.row.FromDirectory)
 		}
 	}
 	return args

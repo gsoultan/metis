@@ -26,7 +26,7 @@ const maxSourceFieldName = 128
 // maps one to nothing.
 func (m Mapping) Validate() error {
 	for metis, source := range m {
-		if !knownColumns[metis] && !isFieldColumn(metis) {
+		if !knownColumns[metis] && !isFieldColumn(metis) && !isPlaceColumn(metis) {
 			return fmt.Errorf("%q is not a field Metis imports; use %s", metis, strings.Join(Fields(), ", "))
 		}
 		source = strings.TrimSpace(source)
@@ -63,7 +63,7 @@ func (m Mapping) Apply(raw map[string]string) map[string]string {
 		}
 	}
 	for metis := range m {
-		if !isFieldColumn(metis) {
+		if !isFieldColumn(metis) && !isPlaceColumn(metis) {
 			continue
 		}
 		if value, ok := raw[m.SourceFor(metis)]; ok {
@@ -97,7 +97,7 @@ func Fields() []string {
 		}
 	}
 	sort.Strings(extra)
-	return append(order, extra...)
+	return append(append(order, extra...), placeColumns...)
 }
 
 // Bounds on what a check reports about a source's own fields.

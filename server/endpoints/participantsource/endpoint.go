@@ -16,6 +16,7 @@ type Endpoints struct {
 	SaveSource   endpoint.Endpoint
 	DeleteSource endpoint.Endpoint
 	SyncSource   endpoint.Endpoint
+	SyncPerson   endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
@@ -24,6 +25,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		SaveSource:   MakeSaveSourceEndpoint(s),
 		DeleteSource: MakeDeleteSourceEndpoint(s),
 		SyncSource:   MakeSyncSourceEndpoint(s),
+		SyncPerson:   MakeSyncPersonEndpoint(s),
 	}
 }
 
@@ -103,13 +105,38 @@ func MakeSyncSourceEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 			return SyncSourceResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
 		}
 		summary, err := s.SyncSource(ctx, id)
-		return SyncSourceResponse{
-			Created:     summary.Created,
-			Updated:     summary.Updated,
-			Groups:      summary.Groups,
-			Deactivated: summary.Deactivated,
-			Problems:    summary.Problems,
-			Err:         err,
-		}, nil
+		return syncResponse(summary, err), nil
+	}
+}
+
+// MakeSyncPersonEndpoint reads one directory now and writes one person.
+func MakeSyncPersonEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(SyncPersonRequest)
+		if !ok {
+			return nil, fmt.Errorf("participantsource: expected a SyncPersonRequest, got %T", request)
+		}
+		id, err := uuid.Parse(req.ID)
+		if err != nil {
+			return SyncSourceResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
+		}
+		summary, err := s.SyncPerson(ctx, id, req.Username)
+		return syncResponse(summary, err), nil
+	}
+}
+
+func syncResponse(summary entities.ImportSummary, err error) SyncSourceResponse {
+	return SyncSourceResponse{
+		Created:     summary.Created,
+		Updated:     summary.Updated,
+		Unchanged:   summary.Unchanged,
+		Groups:      summary.Groups,
+		Deactivated: summary.Deactivated,
+		Moved:       summary.Moved,
+		Changes:     summary.Changes,
+		ChangesCut:  summary.ChangesCut,
+		Notes:       summary.Notes,
+		Problems:    summary.Problems,
+		Err:         err,
 	}
 }
