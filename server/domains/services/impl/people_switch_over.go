@@ -27,6 +27,10 @@ type peopleSwitchOverService struct {
 	// tasks moves the open tasks of somebody being deactivated, as the
 	// hand-overs anybody else would make.
 	tasks servicecontracts.TaskHandOverService
+	// fields are the project's person fields, nil on a participants service
+	// built without them: a clean-up then reads every field as naming
+	// somebody, which keeps more people, never fewer.
+	fields repocontracts.PersonFieldRepository
 }
 
 // PeopleSwitchOverOf builds the switch-over report on the platform's
@@ -36,7 +40,7 @@ func PeopleSwitchOverOf(repo repositories.Repository, participants servicecontra
 	if !ok || tasks == nil {
 		return unavailablePeopleSwitchOver{}
 	}
-	return &peopleSwitchOverService{repo: repo, participants: concrete.participants, tasks: tasks}
+	return &peopleSwitchOverService{repo: repo, participants: concrete.participants, tasks: tasks, fields: concrete.fields}
 }
 
 // directory is a project's People and People groups, by name.
@@ -373,6 +377,14 @@ func (unavailablePeopleSwitchOver) HeldTasks(context.Context, uuid.UUID, uuid.UU
 
 func (unavailablePeopleSwitchOver) SetParticipantActive(context.Context, uuid.UUID, uuid.UUID, bool, entities.HeldWork, string) (entities.ActivationResult, error) {
 	return entities.ActivationResult{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailablePeopleSwitchOver) PeopleUsage(context.Context, uuid.UUID) ([]entities.PersonUsage, error) {
+	return nil, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailablePeopleSwitchOver) CleanUpPeople(context.Context, uuid.UUID, []uuid.UUID, string) (entities.PeopleCleanUp, error) {
+	return entities.PeopleCleanUp{}, apierr.Invalidf("%s", unavailableReason)
 }
 
 func (unavailablePeopleSwitchOver) ParticipantTeams(context.Context, uuid.UUID, uuid.UUID) ([]string, error) {

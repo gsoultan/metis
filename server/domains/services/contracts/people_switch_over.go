@@ -42,6 +42,18 @@ type PeopleSwitchOverService interface {
 	// still with them.
 	SetParticipantActive(ctx context.Context, projectID, participantID uuid.UUID, active bool, work entities.HeldWork, actor string) (entities.ActivationResult, error)
 
+	// PeopleUsage lists the project's people, each with what still needs
+	// them: open tasks they hold, are offered or delegated; live process
+	// models and decision tables that name them; other people whose person
+	// field names them; and unfinished runs they started. A person with none
+	// can be cleaned up.
+	PeopleUsage(ctx context.Context, projectID uuid.UUID) ([]entities.PersonUsage, error)
+
+	// CleanUpPeople takes out of the project's People the ones named that
+	// nothing still needs, read again at the time. Anybody needed, or whose
+	// removal is refused, is kept and the result says why.
+	CleanUpPeople(ctx context.Context, projectID uuid.UUID, ids []uuid.UUID, actor string) (entities.PeopleCleanUp, error)
+
 	// ParticipantTeams names the teams one of the project's people is in now.
 	ParticipantTeams(ctx context.Context, projectID, participantID uuid.UUID) ([]string, error)
 

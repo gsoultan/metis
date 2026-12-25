@@ -91,6 +91,27 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	// What still needs each person, and cleaning up the ones nothing needs.
+	m.Handle("GET /api/v1/participants/uses", httptransport.NewServer(
+		eps.ListParticipantUses,
+		func(_ context.Context, r *http.Request) (any, error) {
+			return participant.ListParticipantUsesRequest{ProjectID: r.URL.Query().Get("project_id")}, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("POST /api/v1/participants/clean-up", httptransport.NewServer(
+		eps.CleanUpParticipants,
+		func(_ context.Context, r *http.Request) (any, error) {
+			var req participant.CleanUpParticipantsRequest
+			if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
+				return nil, apierr.Invalidf(`the body must be JSON like {"project_id": "…", "ids": ["…"]}: %v`, err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("GET /api/v1/participants/{id}/held-tasks", httptransport.NewServer(
 		eps.ListHeldTasks,
 		func(_ context.Context, r *http.Request) (any, error) {

@@ -33,6 +33,8 @@ type Endpoints struct {
 	ListDirectoryGaps       endpoint.Endpoint
 	FillDirectoryGaps       endpoint.Endpoint
 	ListStrandedTasks       endpoint.Endpoint
+	ListParticipantUses     endpoint.Endpoint
+	CleanUpParticipants     endpoint.Endpoint
 	ListHeldTasks           endpoint.Endpoint
 	SetParticipantActive    endpoint.Endpoint
 	SetParticipantGroups    endpoint.Endpoint
@@ -83,6 +85,8 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		ListDirectoryGaps:       MakeListDirectoryGapsEndpoint(s),
 		FillDirectoryGaps:       MakeFillDirectoryGapsEndpoint(s),
 		ListStrandedTasks:       MakeListStrandedTasksEndpoint(s),
+		ListParticipantUses:     MakeListParticipantUsesEndpoint(s),
+		CleanUpParticipants:     MakeCleanUpParticipantsEndpoint(s),
 		ListHeldTasks:           MakeListHeldTasksEndpoint(s),
 		SetParticipantActive:    MakeSetParticipantActiveEndpoint(s),
 		SetParticipantGroups:    MakeSetParticipantGroupsEndpoint(s),
