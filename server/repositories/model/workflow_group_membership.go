@@ -40,6 +40,11 @@ type WorkflowGroupMembership struct {
 	// work offered to its unit does not reach the person through it.
 	ValidFrom  *time.Time
 	ValidUntil *time.Time
+
+	// FromDirectory marks the position a directory sync placed the person
+	// in. The next sync moves or ends it; a position made by hand it leaves
+	// alone.
+	FromDirectory bool
 }
 
 func (m *WorkflowGroupMembership) Schema(t *storm.Table) {
@@ -50,6 +55,7 @@ func (m *WorkflowGroupMembership) Schema(t *storm.Table) {
 	t.Col(&m.Main).Default(no)
 	t.Col(&m.Title).Size(maxPositionTitle)
 	t.Col(&m.ReportsTo).OnDelete(storm.SetNull).Index()
+	t.Col(&m.FromDirectory).Default(no)
 }
 
 // maxPositionTitle is the longest title a position holds.

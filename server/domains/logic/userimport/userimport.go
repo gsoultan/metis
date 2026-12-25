@@ -68,6 +68,9 @@ type Row struct {
 	// key, as read: checked against the project's fields by whoever writes
 	// them. Nil when the mapping names no field.
 	Fields map[string]string
+	// Place is where the source says the person sits, when its mapping
+	// names their unit or roles.
+	Place Place
 }
 
 // Problem is one row that could not be imported, and why.
@@ -251,6 +254,10 @@ func readRecord(record Record) (Row, *Problem) {
 	if err != nil {
 		return Row{}, &Problem{Line: line, Username: username, Reason: err.Error()}
 	}
+	place, refused := placeOf(record)
+	if refused != "" {
+		return Row{}, &Problem{Line: line, Username: username, Reason: refused}
+	}
 
 	return Row{
 		Line:        line,
@@ -261,6 +268,7 @@ func readRecord(record Record) (Row, *Problem) {
 		Groups:      readGroups(record.Field("groups")),
 		Active:      active,
 		Fields:      personFieldsOf(record),
+		Place:       place,
 	}, nil
 }
 

@@ -34,5 +34,9 @@ func (unavailableSync) SyncSource(context.Context, uuid.UUID) (entities.ImportSu
 	return entities.ImportSummary{}, apierr.Invalidf("%s", unavailableReason)
 }
 
+func (unavailableSync) SyncPerson(context.Context, uuid.UUID, string) (entities.ImportSummary, error) {
+	return entities.ImportSummary{}, apierr.Invalidf("%s", unavailableReason)
+}
+
 // StartScheduledSyncs does nothing. There is nothing to schedule.
 func (unavailableSync) StartScheduledSyncs(context.Context) {}

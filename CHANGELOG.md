@@ -64,6 +64,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **A directory sync puts people in their unit, title, manager and roles.**
+  A participant source's mapping can now name `unit`, `title`, `reports_to`
+  (the manager's username) and `roles`. Each person is given a main position
+  in the unit of that name, marked as the directory's: the next sync moves it
+  when the directory moves them and ends it when the directory names no unit.
+  Roles the directory names are given and marked the same way; a role or
+  position given by hand is left alone. A unit, manager or role the
+  organization does not have places nobody and is listed in the sync's
+  `notes`. The fields are read only when the mapping names them, so a
+  source's own `title` column changes nothing on upgrade. Each sync now
+  reports `moved` and up to 200 `changes`, and a person records which source
+  last wrote them and when (`synced_from`, `synced_at`).
+- **Sync one person now.** `POST /api/v1/participant-sources/{id}/people/{username}/sync`
+  reads the source and writes only that person, found by username or, when
+  the source renamed them, by external ID. Nobody else is touched and nobody
+  is deactivated. Administrators only, as every source operation is.
 - **People hold positions in units, and work roles.** A person's place in a
   unit is now a position with a title, who they report to (another person of
   the organization, never themselves) and optional `valid_from` and

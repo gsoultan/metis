@@ -1215,6 +1215,7 @@ func _assertWorkflowGroupMembershipShape(m m0.WorkflowGroupMembership) {
 		m.ReportsTo,
 		m.ValidFrom,
 		m.ValidUntil,
+		m.FromDirectory,
 	}
 }
 
@@ -1252,6 +1253,8 @@ func _assertWorkflowUserShape(m m0.WorkflowUser) {
 		m.AwayUntil,
 		m.AwayNote,
 		m.MergedInto,
+		m.SyncedFrom,
+		m.SyncedAt,
 		m.DeletedAt,
 	}
 }
@@ -1263,5 +1266,6 @@ func _assertWorkflowUserRoleShape(m m0.WorkflowUserRole) {
 	_ = shape{
 		m.WorkflowUser,
 		m.WorkflowRole,
+		m.FromDirectory,
 	}
 }

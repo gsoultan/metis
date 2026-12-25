@@ -30,9 +30,10 @@ type Row struct {
 	ReportsToID     runtime.Null[[16]byte]
 	ValidFrom       runtime.Null[time.Time]
 	ValidUntil      runtime.Null[time.Time]
+	FromDirectory   bool
 }
 
-const nCols = 8
+const nCols = 9
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -115,6 +116,8 @@ func (q *Query) cursor(col uint32, r Row) {
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.ValidFrom.V)
 	case 7:
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.ValidUntil.V)
+	case 8:
+		ok = runtime.Stash(q.bools[:], &q.nbo, r.FromDirectory)
 	}
 	q.over = q.over || !ok
 }
@@ -277,6 +280,7 @@ var (
 	ReportsToID     = NullUUIDCol{5}
 	ValidFrom       = NullTimeCol{6}
 	ValidUntil      = NullTimeCol{7}
+	FromDirectory   = BoolCol{8}
 )
 
 // UUIDCol addresses a uuid column.
@@ -549,7 +553,7 @@ func (q *Query) leaf(p Pred) {
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
 		case 2, 4:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
-		case 3:
+		case 3, 8:
 			ok = runtime.Stash(q.bools[:], &q.nbo, p.bol)
 		case 6, 7:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
@@ -626,8 +630,10 @@ func (q Query) ValidUntilLt(v time.Time) Query           { return q.Where(ValidU
 func (q Query) ValidUntilLte(v time.Time) Query          { return q.Where(ValidUntil.Lte(v)) }
 func (q Query) ValidUntilIsNull() Query                  { return q.Where(ValidUntil.IsNull()) }
 func (q Query) ValidUntilIsNotNull() Query               { return q.Where(ValidUntil.IsNotNull()) }
+func (q Query) FromDirectoryEq(v bool) Query             { return q.Where(FromDirectory.Eq(v)) }
+func (q Query) FromDirectoryNotEq(v bool) Query          { return q.Where(FromDirectory.NotEq(v)) }
 
-const selectPrefix = `SELECT "workflow_user_id", "workflow_group_id", "role", "main", "title", "reports_to_id", "valid_from", "valid_until" FROM "workflow_group_memberships"`
+const selectPrefix = `SELECT "workflow_user_id", "workflow_group_id", "role", "main", "title", "reports_to_id", "valid_from", "valid_until", "from_directory" FROM "workflow_group_memberships"`
 const countPrefix = `SELECT count(*) FROM "workflow_group_memberships"`
 const existsPrefix = `SELECT 1 FROM "workflow_group_memberships"`
 const existsSuffix = ` LIMIT 1`
@@ -670,6 +676,7 @@ var orderTable = [nCols][4]string{
 	{"\"reports_to_id\"", "\"reports_to_id\" DESC", "\"reports_to_id\" ASC NULLS FIRST", "\"reports_to_id\" DESC NULLS LAST"},
 	{"\"valid_from\"", "\"valid_from\" DESC", "\"valid_from\" ASC NULLS FIRST", "\"valid_from\" DESC NULLS LAST"},
 	{"\"valid_until\"", "\"valid_until\" DESC", "\"valid_until\" ASC NULLS FIRST", "\"valid_until\" DESC NULLS LAST"},
+	{"\"from_directory\"", "\"from_directory\" DESC", "\"from_directory\" ASC NULLS FIRST", "\"from_directory\" DESC NULLS LAST"},
 }
 
 // identTable is each column's bare quoted name, for the left side of a
@@ -683,6 +690,7 @@ var identTable = [nCols]string{
 	"\"reports_to_id\"",
 	"\"valid_from\"",
 	"\"valid_until\"",
+	"\"from_directory\"",
 }
 
 var lowering = runtime.Lowering{
@@ -705,7 +713,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [8][34]runtime.Frag{
+var fragTable = [9][34]runtime.Frag{
 	{ // workflow_user_id
 		runtime.OpEq:    {A: "\"workflow_user_id\" = $"},
 		runtime.OpNotEq: {A: "\"workflow_user_id\" <> $"},
@@ -784,6 +792,10 @@ var fragTable = [8][34]runtime.Frag{
 		runtime.OpLte:       {A: "\"valid_until\" <= $"},
 		runtime.OpIsNull:    {A: "\"valid_until\" IS NULL"},
 		runtime.OpIsNotNull: {A: "\"valid_until\" IS NOT NULL"},
+	},
+	{ // from_directory
+		runtime.OpEq:    {A: "\"from_directory\" = $"},
+		runtime.OpNotEq: {A: "\"from_directory\" <> $"},
 	},
 }
 
@@ -867,7 +879,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\" FROM \"workflow_group_memberships\""
+	distinctTail = ") \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", \"from_directory\" FROM \"workflow_group_memberships\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1050,6 +1062,10 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("valid_until", "timestamptz", 8, b)
 	}
 	r.ValidUntil = runtime.Nullable(rv[7], runtime.Timestamptz)
+	if len(rv[8]) != 1 {
+		return runtime.ShapeErr("from_directory", "bool", 1, rv[8])
+	}
+	r.FromDirectory = runtime.Bool(rv[8])
 	return nil
 }
 
@@ -1111,7 +1127,7 @@ func (q Query) bindPreds(b *binder) []any {
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
 		case 2, 4:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
-		case 3:
+		case 3, 8:
 			v = runtime.Bind(v, b.bools[:], q.bools[:], &nbo)
 		case 6, 7:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
@@ -1395,7 +1411,7 @@ func batchTopByWorkflowGroupIDWindowSQL(order []Sort) string {
 	for i, t := range toks {
 		terms[i] = orderOf(t.Op(), t.Col())
 	}
-	sql := runtime.SpliceOrder("SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\" FROM (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", row_number() OVER (PARTITION BY \"workflow_group_id\"\x00order\x00) AS \"_storm_rn\" FROM \"workflow_group_memberships\" WHERE \"workflow_group_id\" = ANY($1)) \"_storm_t\" WHERE \"_storm_rn\" <= $2", terms, " ORDER BY ", ", ")
+	sql := runtime.SpliceOrder("SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", \"from_directory\" FROM (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", \"from_directory\", row_number() OVER (PARTITION BY \"workflow_group_id\"\x00order\x00) AS \"_storm_rn\" FROM \"workflow_group_memberships\" WHERE \"workflow_group_id\" = ANY($1)) \"_storm_t\" WHERE \"_storm_rn\" <= $2", terms, " ORDER BY ", ", ")
 	return batchTopByWorkflowGroupIDWindowCache.Put(toks, &runtime.Stmt{SQL: sql, NArg: 2}).SQL
 }
 
@@ -1419,7 +1435,7 @@ func batchTopByWorkflowGroupIDLateralSQL(order []Sort) string {
 	for i, t := range toks {
 		terms[i] = orderOf(t.Op(), t.Col())
 	}
-	sql := runtime.SpliceOrder("SELECT \"_storm_c\".\"workflow_user_id\", \"_storm_c\".\"workflow_group_id\", \"_storm_c\".\"role\", \"_storm_c\".\"main\", \"_storm_c\".\"title\", \"_storm_c\".\"reports_to_id\", \"_storm_c\".\"valid_from\", \"_storm_c\".\"valid_until\" FROM unnest($1::uuid[]) AS \"_storm_p\"(\"_storm_k\") CROSS JOIN LATERAL (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\" FROM \"workflow_group_memberships\" WHERE \"workflow_group_id\" = \"_storm_p\".\"_storm_k\"\x00order\x00 LIMIT $2) \"_storm_c\"", terms, " ORDER BY ", ", ")
+	sql := runtime.SpliceOrder("SELECT \"_storm_c\".\"workflow_user_id\", \"_storm_c\".\"workflow_group_id\", \"_storm_c\".\"role\", \"_storm_c\".\"main\", \"_storm_c\".\"title\", \"_storm_c\".\"reports_to_id\", \"_storm_c\".\"valid_from\", \"_storm_c\".\"valid_until\", \"_storm_c\".\"from_directory\" FROM unnest($1::uuid[]) AS \"_storm_p\"(\"_storm_k\") CROSS JOIN LATERAL (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", \"from_directory\" FROM \"workflow_group_memberships\" WHERE \"workflow_group_id\" = \"_storm_p\".\"_storm_k\"\x00order\x00 LIMIT $2) \"_storm_c\"", terms, " ORDER BY ", ", ")
 	return batchTopByWorkflowGroupIDLateralCache.Put(toks, &runtime.Stmt{SQL: sql, NArg: 2}).SQL
 }
 
@@ -1493,7 +1509,7 @@ func batchTopByWorkflowUserIDWindowSQL(order []Sort) string {
 	for i, t := range toks {
 		terms[i] = orderOf(t.Op(), t.Col())
 	}
-	sql := runtime.SpliceOrder("SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\" FROM (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", row_number() OVER (PARTITION BY \"workflow_user_id\"\x00order\x00) AS \"_storm_rn\" FROM \"workflow_group_memberships\" WHERE \"workflow_user_id\" = ANY($1)) \"_storm_t\" WHERE \"_storm_rn\" <= $2", terms, " ORDER BY ", ", ")
+	sql := runtime.SpliceOrder("SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", \"from_directory\" FROM (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", \"from_directory\", row_number() OVER (PARTITION BY \"workflow_user_id\"\x00order\x00) AS \"_storm_rn\" FROM \"workflow_group_memberships\" WHERE \"workflow_user_id\" = ANY($1)) \"_storm_t\" WHERE \"_storm_rn\" <= $2", terms, " ORDER BY ", ", ")
 	return batchTopByWorkflowUserIDWindowCache.Put(toks, &runtime.Stmt{SQL: sql, NArg: 2}).SQL
 }
 
@@ -1517,13 +1533,13 @@ func batchTopByWorkflowUserIDLateralSQL(order []Sort) string {
 	for i, t := range toks {
 		terms[i] = orderOf(t.Op(), t.Col())
 	}
-	sql := runtime.SpliceOrder("SELECT \"_storm_c\".\"workflow_user_id\", \"_storm_c\".\"workflow_group_id\", \"_storm_c\".\"role\", \"_storm_c\".\"main\", \"_storm_c\".\"title\", \"_storm_c\".\"reports_to_id\", \"_storm_c\".\"valid_from\", \"_storm_c\".\"valid_until\" FROM unnest($1::uuid[]) AS \"_storm_p\"(\"_storm_k\") CROSS JOIN LATERAL (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\" FROM \"workflow_group_memberships\" WHERE \"workflow_user_id\" = \"_storm_p\".\"_storm_k\"\x00order\x00 LIMIT $2) \"_storm_c\"", terms, " ORDER BY ", ", ")
+	sql := runtime.SpliceOrder("SELECT \"_storm_c\".\"workflow_user_id\", \"_storm_c\".\"workflow_group_id\", \"_storm_c\".\"role\", \"_storm_c\".\"main\", \"_storm_c\".\"title\", \"_storm_c\".\"reports_to_id\", \"_storm_c\".\"valid_from\", \"_storm_c\".\"valid_until\", \"_storm_c\".\"from_directory\" FROM unnest($1::uuid[]) AS \"_storm_p\"(\"_storm_k\") CROSS JOIN LATERAL (SELECT \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", \"from_directory\" FROM \"workflow_group_memberships\" WHERE \"workflow_user_id\" = \"_storm_p\".\"_storm_k\"\x00order\x00 LIMIT $2) \"_storm_c\"", terms, " ORDER BY ", ", ")
 	return batchTopByWorkflowUserIDLateralCache.Put(toks, &runtime.Stmt{SQL: sql, NArg: 2}).SQL
 }
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "workflow_group_memberships" ("workflow_user_id", "workflow_group_id", "role", "main", "title", "reports_to_id", "valid_from", "valid_until") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING "workflow_user_id", "workflow_group_id", "role", "main", "title", "reports_to_id", "valid_from", "valid_until"`
+const insertSQL = `INSERT INTO "workflow_group_memberships" ("workflow_user_id", "workflow_group_id", "role", "main", "title", "reports_to_id", "valid_from", "valid_until", "from_directory") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING "workflow_user_id", "workflow_group_id", "role", "main", "title", "reports_to_id", "valid_from", "valid_until", "from_directory"`
 
 const updatePrefix = `UPDATE "workflow_group_memberships" SET `
 const deletePrefix = `DELETE FROM "workflow_group_memberships"`
@@ -1531,24 +1547,26 @@ const deletePrefix = `DELETE FROM "workflow_group_memberships"`
 // Dirty bits. One per updatable column; the set of them is an UPDATE's
 // identity, exactly as a token stream is a SELECT's.
 const (
-	dRole        uint64 = 1 << 0
-	dMain        uint64 = 1 << 1
-	dTitle       uint64 = 1 << 2
-	dReportsToID uint64 = 1 << 3
-	dValidFrom   uint64 = 1 << 4
-	dValidUntil  uint64 = 1 << 5
+	dRole          uint64 = 1 << 0
+	dMain          uint64 = 1 << 1
+	dTitle         uint64 = 1 << 2
+	dReportsToID   uint64 = 1 << 3
+	dValidFrom     uint64 = 1 << 4
+	dValidUntil    uint64 = 1 << 5
+	dFromDirectory uint64 = 1 << 6
 )
 
-const nUpdatable = 6
+const nUpdatable = 7
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
-	{A: "\"role\" = $", B: ""},          // role
-	{A: "\"main\" = $", B: ""},          // main
-	{A: "\"title\" = $", B: ""},         // title
-	{A: "\"reports_to_id\" = $", B: ""}, // reports_to_id
-	{A: "\"valid_from\" = $", B: ""},    // valid_from
-	{A: "\"valid_until\" = $", B: ""},   // valid_until
+	{A: "\"role\" = $", B: ""},           // role
+	{A: "\"main\" = $", B: ""},           // main
+	{A: "\"title\" = $", B: ""},          // title
+	{A: "\"reports_to_id\" = $", B: ""},  // reports_to_id
+	{A: "\"valid_from\" = $", B: ""},     // valid_from
+	{A: "\"valid_until\" = $", B: ""},    // valid_until
+	{A: "\"from_directory\" = $", B: ""}, // from_directory
 }
 
 // exprFrags is the SERVER-side assignment each column may take instead
@@ -1561,6 +1579,7 @@ var exprFrags = [nUpdatable]runtime.Frag{
 	{},                                    // reports_to_id has no server-side form
 	{A: "\"valid_from\" = now()", B: ""},  // valid_from = the database's clock
 	{A: "\"valid_until\" = now()", B: ""}, // valid_until = the database's clock
+	{},                                    // from_directory has no server-side form
 }
 
 // pkFrags addresses one row.
@@ -1581,9 +1600,10 @@ const (
 	iReportsToID     uint64 = 1 << 5
 	iValidFrom       uint64 = 1 << 6
 	iValidUntil      uint64 = 1 << 7
+	iFromDirectory   uint64 = 1 << 8
 )
 
-const nInsertable = 8
+const nInsertable = 9
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1595,6 +1615,7 @@ var insCols = [nInsertable]string{
 	"\"reports_to_id\"",
 	"\"valid_from\"",
 	"\"valid_until\"",
+	"\"from_directory\"",
 }
 
 // insParts and insPlaceholder come from the back end at build time; the
@@ -1603,7 +1624,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"workflow_group_memberships\""
-const insReturning = " RETURNING \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\""
+const insReturning = " RETURNING \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", \"from_directory\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1622,7 +1643,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\""
+const updReturning = " RETURNING \"workflow_user_id\", \"workflow_group_id\", \"role\", \"main\", \"title\", \"reports_to_id\", \"valid_from\", \"valid_until\", \"from_directory\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1756,6 +1777,12 @@ func (m *Mut) SetValidUntilNull() {
 	m.expr &^= dValidUntil
 }
 
+func (m *Mut) SetFromDirectory(v bool) {
+	m.row.FromDirectory = v
+	m.dirty |= dFromDirectory
+	m.expr &^= dFromDirectory
+}
+
 // Ins stages a new row, with a setter for every insertable column. A column
 // left unset is absent from the statement, so the database default applies;
 // a zero value that was set is written.
@@ -1799,6 +1826,8 @@ func (n *Ins) insertArgs(args []any) []any {
 			args = append(args, n.row.ValidFrom.Arg())
 		case 7:
 			args = append(args, n.row.ValidUntil.Arg())
+		case 8:
+			args = append(args, n.row.FromDirectory)
 		}
 	}
 	return args
@@ -1872,6 +1901,11 @@ func (n *Ins) SetValidUntilNull() {
 	n.set |= iValidUntil
 }
 
+func (n *Ins) SetFromDirectory(v bool) {
+	n.row.FromDirectory = v
+	n.set |= iFromDirectory
+}
+
 // The conflict encoding: 0 none, 1 DO NOTHING on any unique index,
 // 2+2*i target i DO UPDATE, 3+2*i target i DO NOTHING.
 const conflictAny = 1
@@ -1903,7 +1937,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 6)
+	set := make([]string, 0, 7)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -1916,11 +1950,11 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [1][]uint8{
-	{2, 3, 4, 5, 6, 7},
+	{2, 3, 4, 5, 6, 7, 8},
 }
 
 var assignNames = [1][]string{
-	{"role", "main", "title", "reports_to_id", "valid_from", "valid_until"},
+	{"role", "main", "title", "reports_to_id", "valid_from", "valid_until", "from_directory"},
 }
 
 // OnConflictWorkflowUserIDWorkflowGroupID upserts on the unique index over (workflow_user_id, workflow_group_id).
@@ -1956,12 +1990,13 @@ func joinAssign(set []string) string {
 }
 
 var assignFor = map[string]string{
-	"role":          "\"role\" = EXCLUDED.\"role\"",
-	"main":          "\"main\" = EXCLUDED.\"main\"",
-	"title":         "\"title\" = EXCLUDED.\"title\"",
-	"reports_to_id": "\"reports_to_id\" = EXCLUDED.\"reports_to_id\"",
-	"valid_from":    "\"valid_from\" = EXCLUDED.\"valid_from\"",
-	"valid_until":   "\"valid_until\" = EXCLUDED.\"valid_until\"",
+	"role":           "\"role\" = EXCLUDED.\"role\"",
+	"main":           "\"main\" = EXCLUDED.\"main\"",
+	"title":          "\"title\" = EXCLUDED.\"title\"",
+	"reports_to_id":  "\"reports_to_id\" = EXCLUDED.\"reports_to_id\"",
+	"valid_from":     "\"valid_from\" = EXCLUDED.\"valid_from\"",
+	"valid_until":    "\"valid_until\" = EXCLUDED.\"valid_until\"",
+	"from_directory": "\"from_directory\" = EXCLUDED.\"from_directory\"",
 }
 
 func assignExcluded(c string) string { return assignFor[c] }
@@ -2042,7 +2077,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0xff}
+		n := Ins{row: *r, set: 0x1ff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -2055,7 +2090,7 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 8)
+	args := make([]any, 0, 9)
 	args = append(args, r.WorkflowUserID)
 	args = append(args, r.WorkflowGroupID)
 	args = append(args, r.Role)
@@ -2064,6 +2099,7 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 	args = append(args, r.ReportsToID.Arg())
 	args = append(args, r.ValidFrom.Arg())
 	args = append(args, r.ValidUntil.Arg())
+	args = append(args, r.FromDirectory)
 	rows, err := ex.Query(ctx, insertSQL, args)
 	if err != nil {
 		return err
@@ -2098,13 +2134,14 @@ var copyCols = []string{
 	"reports_to_id",
 	"valid_from",
 	"valid_until",
+	"from_directory",
 }
 
 // rowSource walks a []Row for CopyFrom without copying any of it.
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [8]any
+	buf  [9]any
 }
 
 func (s *rowSource) Next() bool {
@@ -2124,6 +2161,7 @@ func (s *rowSource) Values() []any {
 	s.buf[5] = r.ReportsToID.Ptr()
 	s.buf[6] = r.ValidFrom.Ptr()
 	s.buf[7] = r.ValidUntil.Ptr()
+	s.buf[8] = &r.FromDirectory
 	return s.buf[:]
 }
 
@@ -2144,7 +2182,7 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 8)
+	args := make([]any, 0, 9)
 	args = append(args, r.WorkflowUserID)
 	args = append(args, r.WorkflowGroupID)
 	args = append(args, r.Role)
@@ -2153,6 +2191,7 @@ func InsertOp(r Row) runtime.BatchOp {
 	args = append(args, r.ReportsToID.Arg())
 	args = append(args, r.ValidFrom.Arg())
 	args = append(args, r.ValidUntil.Arg())
+	args = append(args, r.FromDirectory)
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
 }
 
@@ -2395,6 +2434,8 @@ func (m Mut) updateArgs(args []any) []any {
 			args = append(args, m.row.ValidFrom.Arg())
 		case 5:
 			args = append(args, m.row.ValidUntil.Arg())
+		case 6:
+			args = append(args, m.row.FromDirectory)
 		}
 	}
 	return args

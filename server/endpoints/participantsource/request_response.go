@@ -59,11 +59,25 @@ type SyncSourceRequest struct {
 	ID string `json:"id"`
 }
 
+// SyncPersonRequest reads one directory now and writes one person.
+type SyncPersonRequest struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+}
+
+// SyncSourceResponse is what a sync wrote. Notes are people written whom a
+// person should look at: a unit, manager or role the source names that the
+// organization does not have.
 type SyncSourceResponse struct {
 	Created     int                      `json:"created"`
 	Updated     int                      `json:"updated"`
+	Unchanged   int                      `json:"unchanged,omitzero"`
 	Groups      int                      `json:"groups"`
 	Deactivated int                      `json:"deactivated,omitzero"`
+	Moved       int                      `json:"moved,omitzero"`
+	Changes     []entities.ImportChange  `json:"changes,omitzero"`
+	ChangesCut  bool                     `json:"changes_cut,omitzero"`
+	Notes       []entities.ImportProblem `json:"notes,omitzero"`
 	Problems    []entities.ImportProblem `json:"problems,omitzero"`
 	Err         error                    `json:"err,omitzero"`
 }

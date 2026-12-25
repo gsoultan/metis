@@ -20,6 +20,7 @@ func positionInsert(groupID, personID uuid.UUID, p entities.Position) *workflowg
 	ins.SetWorkflowGroupID(groupID)
 	ins.SetRole(p.Role)
 	ins.SetMain(p.Main)
+	ins.SetFromDirectory(p.FromDirectory)
 	setOrNullString(ins.SetTitle, ins.SetTitleNull, p.Title)
 	if p.ReportsTo != nil {
 		ins.SetReportsToID(*p.ReportsTo)

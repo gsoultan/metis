@@ -41,16 +41,28 @@ func roleIDsNamed(ctx context.Context, ex runtime.Executor, organizationID uuid.
 
 // replaceHoldings takes away the person's roles of this organization and
 // gives them ids. Roles another organization gave somebody it shares are
-// that organization's, and are left alone.
+// that organization's, and are left alone. A role a directory gave that the
+// person keeps stays the directory's, so the next sync can still take it.
 func replaceHoldings(ctx context.Context, ex runtime.Executor, organizationID, personID uuid.UUID, ids [][16]byte) error {
 	roles, err := organizationRoles(ctx, ex, organizationID)
 	if err != nil {
 		return err
 	}
+	fromDirectory := map[[16]byte]bool{}
 	if len(roles) > 0 {
 		own := make([][16]byte, 0, len(roles))
 		for _, role := range roles {
 			own = append(own, role.ID)
+		}
+		held, err := everyRow[workflowuserrole.Row](ctx, ex, workflowuserrole.New().Where(
+			workflowuserrole.WorkflowUserID.Eq(personID),
+			workflowuserrole.WorkflowRoleID.In(own...),
+		))
+		if err != nil {
+			return fmt.Errorf("could not read the person's roles: %w", err)
+		}
+		for _, h := range held {
+			fromDirectory[h.WorkflowRoleID] = h.FromDirectory
 		}
 		if _, err := workflowuserrole.New().Where(
 			workflowuserrole.WorkflowUserID.Eq(personID),
@@ -63,6 +75,7 @@ func replaceHoldings(ctx context.Context, ex runtime.Executor, organizationID, p
 		ins := workflowuserrole.Create()
 		ins.SetWorkflowUserID(personID)
 		ins.SetWorkflowRoleID(id)
+		ins.SetFromDirectory(fromDirectory[id])
 		if _, err := ins.Insert(ctx, ex); err != nil {
 			return fmt.Errorf("could not give the person a role: %w", err)
 		}

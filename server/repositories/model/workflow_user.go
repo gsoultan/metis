@@ -83,6 +83,12 @@ type WorkflowUser struct {
 	// duplicate back.
 	MergedInto *WorkflowUser
 
+	// SyncedFrom is the directory source that last wrote the person, and
+	// SyncedAt when. Both null for somebody only ever added by hand or by a
+	// file. A source deleted later leaves SyncedAt and clears SyncedFrom.
+	SyncedFrom *ParticipantSource
+	SyncedAt   *time.Time
+
 	DeletedAt *time.Time
 }
 
@@ -103,6 +109,7 @@ func (u *WorkflowUser) Schema(t *storm.Table) {
 	t.Col(&u.Active).Index()
 	t.Col(&u.Fields).Default(emptyJSONObject)
 	t.Col(&u.MergedInto).OnDelete(storm.SetNull).Index()
+	t.Col(&u.SyncedFrom).OnDelete(storm.SetNull).Index()
 	t.Col(&u.DeletedAt).Index()
 	// Declared, so the predicate is compiled into every read of this table
 	// rather than written out at each call site. See the note in doc.go.

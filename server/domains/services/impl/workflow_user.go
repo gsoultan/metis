@@ -34,6 +34,9 @@ type workflowUserService struct {
 	// roles is nil on a service built without WithWorkflowRoles: roles are
 	// then not kept, and making one is refused.
 	roles repocontracts.WorkflowRoleRepository
+	// placement is nil on a service built without WithDirectoryPlacement:
+	// an import or sync then leaves where people sit as it is.
+	placement repocontracts.DirectoryPlacementRepository
 }
 
 // WorkflowUserOption configures the participant service.
@@ -67,6 +70,12 @@ func WithPersonShares(shares repocontracts.PersonShareRepository) WorkflowUserOp
 // can be given work as.
 func WithWorkflowRoles(roles repocontracts.WorkflowRoleRepository) WorkflowUserOption {
 	return func(s *workflowUserService) { s.roles = roles }
+}
+
+// WithDirectoryPlacement lets an import or sync put people in the unit,
+// title, manager and roles their source names.
+func WithDirectoryPlacement(placement repocontracts.DirectoryPlacementRepository) WorkflowUserOption {
+	return func(s *workflowUserService) { s.placement = placement }
 }
 
 // NewWorkflowUserService returns the service that manages participants.
