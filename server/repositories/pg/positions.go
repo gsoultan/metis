@@ -21,13 +21,15 @@ import (
 type placeOf struct {
 	positions map[[16]byte][]entities.PersonPosition
 	roles     map[[16]byte][]string
+	// fromDirectory is the roles of roles a directory sync gave.
+	fromDirectory map[[16]byte][]string
 }
 
 // readPlaces reads the positions and roles of people in one organization, in
 // four queries whatever the number of people: their memberships of the
 // organization's units, the managers those name, and their roles.
 func readPlaces(ctx context.Context, ex runtime.Executor, organizationID [16]byte, people [][16]byte, now time.Time) (placeOf, error) {
-	out := placeOf{positions: map[[16]byte][]entities.PersonPosition{}, roles: map[[16]byte][]string{}}
+	out := placeOf{positions: map[[16]byte][]entities.PersonPosition{}, roles: map[[16]byte][]string{}, fromDirectory: map[[16]byte][]string{}}
 	if len(people) == 0 {
 		return out, nil
 	}
@@ -38,7 +40,7 @@ func readPlaces(ctx context.Context, ex runtime.Executor, organizationID [16]byt
 	if err := readPositions(ctx, ex, groups, people, now, out.positions); err != nil {
 		return out, err
 	}
-	if err := readRoles(ctx, ex, organizationID, people, out.roles); err != nil {
+	if err := readRoles(ctx, ex, organizationID, people, out.roles, out.fromDirectory); err != nil {
 		return out, err
 	}
 	return out, nil
@@ -102,6 +104,7 @@ func positionFrom(m workflowgroupmembership.Row, group string, managers map[[16]
 	p := entities.PersonPosition{
 		GroupID: m.WorkflowGroupID, GroupName: group, Head: m.Role == entities.GroupRoleHead, Main: m.Main,
 		Title: valueOr(m.Title), ValidFrom: timeOrNil(m.ValidFrom), ValidUntil: timeOrNil(m.ValidUntil),
+		FromDirectory: m.FromDirectory,
 	}
 	if id, ok := m.ReportsToID.Get(); ok {
 		if manager, found := managers[id]; found {
@@ -112,7 +115,7 @@ func positionFrom(m workflowgroupmembership.Row, group string, managers map[[16]
 	return p
 }
 
-func readRoles(ctx context.Context, ex runtime.Executor, organizationID [16]byte, people [][16]byte, into map[[16]byte][]string) error {
+func readRoles(ctx context.Context, ex runtime.Executor, organizationID [16]byte, people [][16]byte, into, fromDirectory map[[16]byte][]string) error {
 	held, err := everyRow[workflowuserrole.Row](ctx, ex, workflowuserrole.New().Where(workflowuserrole.WorkflowUserID.In(people...)))
 	if err != nil {
 		return fmt.Errorf("could not read the people's roles: %w", err)
@@ -133,10 +136,14 @@ func readRoles(ctx context.Context, ex runtime.Executor, organizationID [16]byte
 		// not this organization's to read.
 		if name, ok := names[h.WorkflowRoleID]; ok {
 			into[h.WorkflowUserID] = append(into[h.WorkflowUserID], name)
+			if h.FromDirectory {
+				fromDirectory[h.WorkflowUserID] = append(fromDirectory[h.WorkflowUserID], name)
+			}
 		}
 	}
 	for person := range into {
 		slices.Sort(into[person])
+		slices.Sort(fromDirectory[person])
 	}
 	return nil
 }
@@ -168,6 +175,7 @@ func placePeople(ctx context.Context, ex runtime.Executor, organizationID [16]by
 		for i := range chunk {
 			chunk[i].Positions = places.positions[chunk[i].ID]
 			chunk[i].Roles = places.roles[chunk[i].ID]
+			chunk[i].DirectoryRoles = places.fromDirectory[chunk[i].ID]
 		}
 	}
 	return nil

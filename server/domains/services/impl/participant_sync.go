@@ -87,22 +87,11 @@ func (s *participantSyncService) SyncSource(ctx context.Context, id uuid.UUID) (
 		return entities.ImportSummary{}, err
 	}
 
-	key := "participant-sync:" + id.String()
-	acquired, err := s.locker.TryAcquire(ctx, key, syncLockTTL)
+	release, err := s.claim(ctx, source)
 	if err != nil {
-		return entities.ImportSummary{}, fmt.Errorf("could not claim the sync: %w", err)
+		return entities.ImportSummary{}, err
 	}
-	if !acquired {
-		return entities.ImportSummary{}, apierr.Invalidf("this source is already being synced")
-	}
-	defer func() {
-		if err := s.locker.Release(ctx, key); err != nil {
-			// The lease expires on its own, so this delays the next run rather
-			// than blocking it forever — but a lock that will not release is
-			// worth knowing about.
-			log.Warn().Err(err).Str("source", source.Name).Msg("Could not release a participant sync lock")
-		}
-	}()
+	defer release()
 
 	summary, syncErr := s.run(ctx, source)
 
@@ -125,6 +114,29 @@ func (s *participantSyncService) SyncSource(ctx context.Context, id uuid.UUID) (
 	return summary, syncErr
 }
 
+// claim takes the source's lock, so two replicas, or a scheduled run and
+// somebody pressing the button, do not read the same directory twice and race
+// each other's upserts. Failing to take it is not an error the caller caused:
+// it means a sync is already happening.
+func (s *participantSyncService) claim(ctx context.Context, source entities.ParticipantSource) (func(), error) {
+	key := "participant-sync:" + source.ID.String()
+	acquired, err := s.locker.TryAcquire(ctx, key, syncLockTTL)
+	if err != nil {
+		return nil, fmt.Errorf("could not claim the sync: %w", err)
+	}
+	if !acquired {
+		return nil, apierr.Invalidf("this source is already being synced")
+	}
+	return func() {
+		if err := s.locker.Release(ctx, key); err != nil {
+			// The lease expires on its own, so this delays the next run rather
+			// than blocking it forever — but a lock that will not release is
+			// worth knowing about.
+			log.Warn().Err(err).Str("source", source.Name).Msg("Could not release a participant sync lock")
+		}
+	}, nil
+}
+
 // run fetches and writes, then applies the source's missing policy.
 func (s *participantSyncService) run(ctx context.Context, source entities.ParticipantSource) (entities.ImportSummary, error) {
 	fetcher, err := fetcherFor(source)
@@ -143,6 +155,7 @@ func (s *participantSyncService) run(ctx context.Context, source entities.Partic
 	if err != nil {
 		return summary, err
 	}
+	s.markSynced(ctx, source, written(parsed.Rows, summary))
 
 	if source.OnMissing == entities.OnMissingDeactivate {
 		// A source that named nobody it could use says nothing about who has

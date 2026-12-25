@@ -227,6 +227,10 @@ func MakeImportParticipantsEndpoint(s services.ServiceFacade) endpoint.Endpoint 
 			Renamed:    summary.Renamed,
 			TasksMoved: summary.TasksMoved,
 			Groups:     summary.Groups,
+			Moved:      summary.Moved,
+			Changes:    summary.Changes,
+			ChangesCut: summary.ChangesCut,
+			Notes:      summary.Notes,
 			Problems:   summary.Problems,
 			Err:        err,
 		}, nil

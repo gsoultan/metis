@@ -40,6 +40,12 @@ func RegisterHandlers(m *http.ServeMux, eps participantsource.Endpoints, options
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("POST /api/v1/participant-sources/{id}/people/{username}/sync", httptransport.NewServer(
+		eps.SyncPerson,
+		decodeSyncPersonRequest,
+		common.EncodeResponse,
+		options...,
+	))
 }
 
 func decodeListSourcesRequest(_ context.Context, r *http.Request) (any, error) {
@@ -60,4 +66,8 @@ func decodeDeleteSourceRequest(_ context.Context, r *http.Request) (any, error) 
 
 func decodeSyncSourceRequest(_ context.Context, r *http.Request) (any, error) {
 	return participantsource.SyncSourceRequest{ID: r.PathValue("id")}, nil
+}
+
+func decodeSyncPersonRequest(_ context.Context, r *http.Request) (any, error) {
+	return participantsource.SyncPersonRequest{ID: r.PathValue("id"), Username: r.PathValue("username")}, nil
 }

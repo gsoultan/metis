@@ -381,6 +381,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	sourceEndpoints.SaveSource = adminOnly("SaveParticipantSource")(sourceEndpoints.SaveSource)
 	sourceEndpoints.DeleteSource = adminOnly("DeleteParticipantSource")(sourceEndpoints.DeleteSource)
 	sourceEndpoints.SyncSource = adminOnly("SyncParticipantSource")(sourceEndpoints.SyncSource)
+	sourceEndpoints.SyncPerson = adminOnly("SyncParticipantSourcePerson")(sourceEndpoints.SyncPerson)
 
 	// Platform accounts are administrative in full, listing included: the list
 	// is who can reconfigure this installation, which is the first thing an

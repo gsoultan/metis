@@ -21,6 +21,13 @@ type ParticipantSyncService interface {
 	// other's writes.
 	SyncSource(ctx context.Context, id uuid.UUID) (entities.ImportSummary, error)
 
+	// SyncPerson reads one source now and writes only what it says about one
+	// person: found by their username, or by their external ID when the
+	// source renamed them. Nobody else is touched and nobody deactivated.
+	// A source that does not name them is a not-found error. Under the same
+	// lock as SyncSource.
+	SyncPerson(ctx context.Context, id uuid.UUID, username string) (entities.ImportSummary, error)
+
 	// StartScheduledSyncs runs due sources until the context is cancelled.
 	StartScheduledSyncs(ctx context.Context)
 }
