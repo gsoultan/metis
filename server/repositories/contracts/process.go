@@ -107,6 +107,10 @@ type ProcessRepository interface {
 	// work that has to reach all of them without holding all of them at once.
 	ScanByStatus(ctx context.Context, status models.ProcessStatus, visit func([]models.ProcessInstanceModel) error) error
 	CountByStatus(ctx context.Context, projectID uuid.UUID, status models.ProcessStatus) (int64, error)
+	// UnfinishedByStarter counts, per username, a project's runs that are
+	// still active or suspended, by who started them. A run with no starter
+	// is not counted. A project outside the caller's scope has none.
+	UnfinishedByStarter(ctx context.Context, projectID uuid.UUID) (map[string]int64, error)
 
 	// OpenIncidentsByInstance reports how many unresolved incidents each of the
 	// given instances holds, in one grouped query.

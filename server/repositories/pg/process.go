@@ -337,6 +337,37 @@ func (r *processRepository) CountByStatus(ctx context.Context, projectID uuid.UU
 	return total, nil
 }
 
+// UnfinishedByStarter counts a project's active and suspended runs per
+// starter, in one grouped query over the (project, started_by) index.
+func (r *processRepository) UnfinishedByStarter(ctx context.Context, projectID uuid.UUID) (map[string]int64, error) {
+	counts := map[string]int64{}
+	if projectID == uuid.Nil {
+		return counts, nil
+	}
+	scoped, visible, err := r.scopedProjects(ctx, projectID)
+	if err != nil || !visible {
+		return counts, err
+	}
+	ex, err := r.conn.conn.Executor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := processinstance.New().Where(
+		instanceInProjects(scoped),
+		processinstance.StartedBy.IsNotNull(),
+		processinstance.Status.In(string(models.ProcessActive), string(models.ProcessSuspended)),
+	).Limit(math.MaxInt64).AllByStarter(ctx, ex)
+	if err != nil {
+		return nil, fmt.Errorf("could not count unfinished runs by who started them: %w", err)
+	}
+	for _, g := range groups {
+		if who, ok := g.StartedBy.Get(); ok && who != "" {
+			counts[who] += g.Total
+		}
+	}
+	return counts, nil
+}
+
 // OpenIncidentsByInstance reports unresolved incidents per instance.
 //
 // Scoped by joining back to process_instances rather than by trusting the ids

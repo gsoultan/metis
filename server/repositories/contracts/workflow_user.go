@@ -17,6 +17,10 @@ type WorkflowUserRepository interface {
 	// ListByProject returns a project's participants, alphabetically by
 	// username: at most limit of them, or all of them when limit is zero.
 	ListByProject(ctx context.Context, projectID uuid.UUID, limit int) ([]entities.WorkflowUser, error)
+	// ReportersOf returns, for each of the given people, the usernames of
+	// the people who report to them in a position held now. Somebody nobody
+	// reports to is left out.
+	ReportersOf(ctx context.Context, managers []uuid.UUID) (map[uuid.UUID][]string, error)
 	// ListByProjectPaged returns one page of a project's participants,
 	// alphabetically by username, with how many there are in all. A search
 	// keeps only those whose username, display name or email contains it.

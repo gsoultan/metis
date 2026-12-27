@@ -64,6 +64,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Cleaning up People nothing needs.** `GET /api/v1/participants/uses`
+  lists a project's people, each with what still needs them: open tasks they
+  hold, are offered or delegated; live process models and decision tables that
+  name them; people whose person field (such as reports to) names them; and
+  runs they started that have not finished. `POST /api/v1/participants/clean-up`
+  removes the named people nothing needs, at most 500 a call, checking each
+  again at the time and saying why it kept the rest. Removal is the project's
+  usual one: the record and history stay. Both need the designer role.
+
 - **A directory sync puts people in their unit, title, manager and roles.**
   A participant source's mapping can now name `unit`, `title`, `reports_to`
   (the manager's username) and `roles`. Each person is given a main position

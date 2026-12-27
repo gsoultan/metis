@@ -125,6 +125,12 @@ func (i *ProcessInstance) Aggregates(a *storm.Aggregates) {
 	byDefinition.By(&i.Definition, &i.Status)
 	byDefinition.Count("Total")
 
+	// How many instances each person started: whether a run that may still
+	// route work back to its starter keeps them in People.
+	byStarter := a.Named("ByStarter")
+	byStarter.By(&i.StartedBy)
+	byStarter.Count("Total")
+
 	// How many children each instance called, removed ones included: the
 	// finished-instance purge keeps an instance with a child still running.
 	childrenByParent := a.Named("ChildrenByParent").AcrossDeleted()
