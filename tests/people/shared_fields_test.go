@@ -66,11 +66,17 @@ func TestAnOrganizationKeepsItsOwnValuesForASharedPerson(t *testing.T) {
 		if got := w.fieldsIn(t, globexProject, "ada"); !maps.Equal(got, want) {
 			t.Fatalf("ada in globex's project has %v, want %v", got, want)
 		}
+		if got := w.peopleOf(t, globex, globexAdmin)["ada"].Fields; !maps.Equal(got, want) {
+			t.Fatalf("ada on globex's People has %v, want %v", got, want)
+		}
 	})
 
 	t.Run("Acme keeps its own and sees none of Globex's", func(t *testing.T) {
 		if got := w.fieldsOf(t, "ada"); !maps.Equal(got, map[string]string{"grade": "Manager"}) {
 			t.Fatalf("ada at acme has %v, want only acme's grade", got)
+		}
+		if got := w.peopleOf(t, w.org, w.userToken)["ada"].Fields; !maps.Equal(got, map[string]string{"grade": "Manager"}) {
+			t.Fatalf("ada on acme's People has %v, want only acme's grade", got)
 		}
 		home := w.scalar(t, `SELECT fields::text FROM workflow_users WHERE id = $1`, ada)
 		if strings.Contains(home, "Jakarta") || strings.Contains(home, "Lead") {
