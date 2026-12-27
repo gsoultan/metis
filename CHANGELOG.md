@@ -10,6 +10,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Security
 
+- **An import or sync no longer makes a second record of a shared person.**
+  A row naming somebody another organization shares with yours made a new
+  person of the same username in your organization, so tasks naming them
+  reached whichever record a read found first. A sync told to deactivate the
+  people its source stops naming did the same to every shared person the
+  project reached, writing them as an inactive person of your own. Now a row
+  reaches the shared person (see *Added*), a sync leaves shared people to
+  their home organization, and anything else that writes a person by username,
+  such as bringing a user's account into People, puts the shared person of
+  that name on the project's list instead. A sync no longer marks a shared
+  person's home record as written by your source.
+
 - **Removing a person from a project no longer deletes them.** People belong
   to the organization, and a project can reach somebody it did not make, by
   picking them, through a group or by giving work to everyone. Removing a
@@ -72,6 +84,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   its own values for them never cross. They are kept with the share
   (migration 83 adds `person_shares.fields`), so they end when the share ends,
   and deleting one of the organization's fields clears them too.
+
+- **A People import matches people shared with your organization, and asks
+  first.** A row reaches somebody another organization shares with yours,
+  accepted, by your own external ID for them, then your own email for them,
+  after your own people. A username or home email in common is only a hint:
+  `/import/check` lists the row as `confirm` with the `candidate`, and an
+  import leaves it out until its `confirmations` say whether it is them. A
+  confirmed row records your external ID and email on the share, so later
+  imports find them with no question. A scheduled sync never links on a hint.
+  A matched row puts them on the project's list and in its groups, counted as
+  `shared`; their name, username and active flag stay as their home
+  organization has them, and the import leaves their fields alone.
+  Migration 82 adds the two columns.
 
 - **The organization's People list says who each person reports to and where
   they work.** `GET /api/v1/organizations/{id}/people` gives each person

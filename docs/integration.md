@@ -560,6 +560,8 @@ already as Metis has it, with its outcome:
 | `update` | Their name, address or active flag changes. |
 | `linked` | Found by username with no external ID yet; it is set. |
 | `renamed` | Found by external ID under another username. `open_tasks` says how many open tasks name the old one. |
+| `shared` | Somebody another organization shares with this one. `detail` says which organization and how the row was matched. |
+| `confirm` | May be somebody another organization shares with this one: same username or home email, but nothing your organization recorded for them. `candidate` says who. Not imported until you answer. |
 | `conflict` | The username or external ID belongs to somebody else here. Not imported. |
 | `invalid` | No username, a bad address, or a value named twice in the source. Not imported. |
 
@@ -567,6 +569,42 @@ A rename that would leave open tasks addressed to the old username is applied
 only with `"move_open_tasks": true`, which readdresses those tasks, held and
 offered, to the new one in the same transaction. Without it the row is reported
 and nothing about that person changes.
+
+**People shared with your organization.** A row can name somebody another
+organization shares with yours and you accepted. The import then reaches that
+person instead of making a second one: it puts them on the project's list and
+in the groups the row names, and the summary counts them as `shared`.
+
+Each organization has its own address for a person, and one name can be two
+people, so a row is matched to a shared person only by what your organization
+recorded for them: your external ID for them, then your email for them. A
+username or home email in common is only a hint. `/import/check` lists such a
+row as `confirm`, with a `candidate`: `id`, `username`, `display_name`,
+`email`, `from` (their home organization), `hint` (`username`, `email` or
+`username and email`) and `same_username`. An import leaves it out, counts it
+as `confirm` and reports it as a problem, until the request answers it:
+
+```json
+"confirmations": [{"username": "budi.s", "person_id": "…", "same": true}]
+```
+
+As a multipart upload, `confirmations` is that list as a JSON form field.
+`same: true` links the row to them and records your external ID and email for
+them on the share, so later imports find them with no question, even renamed.
+`same: false` brings the row in as somebody new, unless its username is the
+shared person's: tasks name people by username, so that row is a `conflict`
+until the source changes it. A scheduled sync has nobody to ask: it never
+links anybody on a hint, and its run says how many rows wait for a decision.
+
+Your own people come first: a row whose external ID or username is one of
+theirs is theirs. Only people shared with your organization are matched, never
+anybody else's. Who a shared person is stays with their home organization, so
+a row's name, username, active flag and fields are not applied to them, and the
+summary's `notes` say where the row differed. A row that points at two people
+(the email of one and the username of another, or your email for somebody you
+know by another ID), or that a second row already matched, is a `conflict`. A
+sync that stops naming a shared person does not deactivate them: their home
+organization decides that.
 
 To find the username for one of your ids:
 `GET /api/v1/participants?project_id=…&external_id=u-7` answers that person, or

@@ -105,6 +105,11 @@ func (s *participantSyncService) SyncSource(ctx context.Context, id uuid.UUID) (
 		run.Detail = syncErr.Error()
 	} else if len(summary.Problems) > 0 {
 		run.Detail = fmt.Sprintf("%d row(s) were not imported", len(summary.Problems))
+		if summary.Confirm > 0 {
+			// A sync never links anybody on a hint, and has nobody to ask:
+			// the card says who is waiting, and an import answers.
+			run.Detail += fmt.Sprintf("; %d may be people shared with the organization and need a decision in an import", summary.Confirm)
+		}
 	}
 	if err := s.sources.RecordRun(ctx, id, run); err != nil {
 		// The sync happened; failing to write down that it happened must not
@@ -151,7 +156,7 @@ func (s *participantSyncService) run(ctx context.Context, source entities.Partic
 	projectID := source.Project.ID
 	// A scheduled run has nobody to ask about a rename that leaves open tasks
 	// behind, so the source says once, when it is saved, whether to move them.
-	summary, err := s.participants.write(ctx, projectID, parsed, boolOf(source.Config, "move_open_tasks"))
+	summary, err := s.participants.write(ctx, projectID, parsed, boolOf(source.Config, "move_open_tasks"), nil)
 	if err != nil {
 		return summary, err
 	}
@@ -193,10 +198,20 @@ func (s *participantSyncService) deactivateMissing(ctx context.Context, projectI
 	if err != nil {
 		return 0, err
 	}
+	shared, err := s.participants.sharedIDs(ctx, projectID)
+	if err != nil {
+		return 0, err
+	}
 
 	var deactivated int
 	for _, person := range existing {
 		if _, stillNamed := named[person.Username]; stillNamed || !person.Active {
+			continue
+		}
+		if shared[person.ID] {
+			// Somebody another organization shares with this one: their
+			// home organization decides whether they are active, and
+			// writing them here would make a second record of them.
 			continue
 		}
 		if person.Project == nil || person.Project.ID != projectID {

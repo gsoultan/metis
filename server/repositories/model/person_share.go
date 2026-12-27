@@ -27,6 +27,15 @@ type PersonShare struct {
 	AcceptedBy *string
 	AcceptedAt *time.Time
 
+	// ExternalID is the receiving organization's own id for the person: the
+	// id its directory gives them. Its import matches a row to the shared
+	// person by it, once a first import matched them by email or username,
+	// so a later rename in that directory still finds them.
+	ExternalID *string
+	// Email is the address the receiving organization's directory gives
+	// the person, which may be its own rather than their home's. Recorded
+	// by its import, and matched on as their home's email is.
+	Email *string
 	// Fields is what the other organization records about them under its
 	// own person fields, a JSON object keyed by the field's key like
 	// WorkflowUser.Fields. Their home never sees it, and it ends with the
@@ -44,4 +53,8 @@ func (s *PersonShare) Schema(t *storm.Table) {
 	t.Col(&s.Fields).Default(emptyJSONObject)
 	// One share per person and organization: sharing again is the same share.
 	t.Index(&s.WorkflowUser, &s.ToOrganization).Unique().Named("ux_person_shares_person_to")
+	t.Col(&s.ExternalID).Size(255)
+	// One shared person per id in the receiving organization's directory.
+	t.Index(&s.ToOrganization, &s.ExternalID).Unique().Named("ux_person_shares_to_external_id")
+	t.Col(&s.Email).Size(255)
 }

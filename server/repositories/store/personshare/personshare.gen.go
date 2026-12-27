@@ -31,10 +31,12 @@ type Row struct {
 	SharedBy           string
 	AcceptedBy         runtime.Null[string]
 	AcceptedAt         runtime.Null[time.Time]
+	ExternalID         runtime.Null[string]
+	Email              runtime.Null[string]
 	Fields             runtime.JSON
 }
 
-const nCols = 10
+const nCols = 12
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -119,6 +121,10 @@ func (q *Query) cursor(col uint32, r Row) {
 		ok = runtime.Stash(q.strs[:], &q.ns, r.AcceptedBy.V)
 	case 8:
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.AcceptedAt.V)
+	case 9:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.ExternalID.V)
+	case 10:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.Email.V)
 	}
 	q.over = q.over || !ok
 }
@@ -274,7 +280,9 @@ var (
 	SharedBy           = TextCol{6}
 	AcceptedBy         = NullTextCol{7}
 	AcceptedAt         = NullTimeCol{8}
-	Fields             = JSONCol{9}
+	ExternalID         = NullTextCol{9}
+	Email              = NullTextCol{10}
+	Fields             = JSONCol{11}
 )
 
 // UUIDCol addresses a uuid column.
@@ -551,7 +559,7 @@ func (q *Query) leaf(p Pred) {
 		switch p.col {
 		case 0, 3, 4, 5:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 6, 7, 9:
+		case 6, 7, 9, 10, 11:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
 		}
 	default:
@@ -560,9 +568,9 @@ func (q *Query) leaf(p Pred) {
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
 		case 1, 2, 8:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
-		case 6, 7:
+		case 6, 7, 9, 10:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
-		case 9:
+		case 11:
 			ok = runtime.Stash(q.jsns[:], &q.njs, p.jsn)
 		}
 	}
@@ -645,6 +653,40 @@ func (q Query) AcceptedAtLt(v time.Time) Query         { return q.Where(Accepted
 func (q Query) AcceptedAtLte(v time.Time) Query        { return q.Where(AcceptedAt.Lte(v)) }
 func (q Query) AcceptedAtIsNull() Query                { return q.Where(AcceptedAt.IsNull()) }
 func (q Query) AcceptedAtIsNotNull() Query             { return q.Where(AcceptedAt.IsNotNull()) }
+func (q Query) ExternalIDEq(v string) Query            { return q.Where(ExternalID.Eq(v)) }
+func (q Query) ExternalIDNotEq(v string) Query         { return q.Where(ExternalID.NotEq(v)) }
+func (q Query) ExternalIDGt(v string) Query            { return q.Where(ExternalID.Gt(v)) }
+func (q Query) ExternalIDGte(v string) Query           { return q.Where(ExternalID.Gte(v)) }
+func (q Query) ExternalIDLt(v string) Query            { return q.Where(ExternalID.Lt(v)) }
+func (q Query) ExternalIDLte(v string) Query           { return q.Where(ExternalID.Lte(v)) }
+func (q Query) ExternalIDEqLower(v string) Query       { return q.Where(ExternalID.EqLower(v)) }
+func (q Query) ExternalIDLike(v string) Query          { return q.Where(ExternalID.Like(v)) }
+func (q Query) ExternalIDILike(v string) Query         { return q.Where(ExternalID.ILike(v)) }
+func (q Query) ExternalIDIn(v ...string) Query         { return q.Where(ExternalID.In(v...)) }
+func (q Query) ExternalIDNotIn(v ...string) Query      { return q.Where(ExternalID.NotIn(v...)) }
+func (q Query) ExternalIDHasPrefix(v string) Query     { return q.Where(ExternalID.HasPrefix(v)) }
+func (q Query) ExternalIDHasSuffix(v string) Query     { return q.Where(ExternalID.HasSuffix(v)) }
+func (q Query) ExternalIDContains(v string) Query      { return q.Where(ExternalID.Contains(v)) }
+func (q Query) ExternalIDIsNull() Query                { return q.Where(ExternalID.IsNull()) }
+func (q Query) ExternalIDIsNotNull() Query             { return q.Where(ExternalID.IsNotNull()) }
+func (q Query) ExternalIDIsNullOrEmpty() Query         { return q.Where(ExternalID.IsNullOrEmpty()) }
+func (q Query) EmailEq(v string) Query                 { return q.Where(Email.Eq(v)) }
+func (q Query) EmailNotEq(v string) Query              { return q.Where(Email.NotEq(v)) }
+func (q Query) EmailGt(v string) Query                 { return q.Where(Email.Gt(v)) }
+func (q Query) EmailGte(v string) Query                { return q.Where(Email.Gte(v)) }
+func (q Query) EmailLt(v string) Query                 { return q.Where(Email.Lt(v)) }
+func (q Query) EmailLte(v string) Query                { return q.Where(Email.Lte(v)) }
+func (q Query) EmailEqLower(v string) Query            { return q.Where(Email.EqLower(v)) }
+func (q Query) EmailLike(v string) Query               { return q.Where(Email.Like(v)) }
+func (q Query) EmailILike(v string) Query              { return q.Where(Email.ILike(v)) }
+func (q Query) EmailIn(v ...string) Query              { return q.Where(Email.In(v...)) }
+func (q Query) EmailNotIn(v ...string) Query           { return q.Where(Email.NotIn(v...)) }
+func (q Query) EmailHasPrefix(v string) Query          { return q.Where(Email.HasPrefix(v)) }
+func (q Query) EmailHasSuffix(v string) Query          { return q.Where(Email.HasSuffix(v)) }
+func (q Query) EmailContains(v string) Query           { return q.Where(Email.Contains(v)) }
+func (q Query) EmailIsNull() Query                     { return q.Where(Email.IsNull()) }
+func (q Query) EmailIsNotNull() Query                  { return q.Where(Email.IsNotNull()) }
+func (q Query) EmailIsNullOrEmpty() Query              { return q.Where(Email.IsNullOrEmpty()) }
 func (q Query) FieldsContains(v runtime.JSON) Query    { return q.Where(Fields.Contains(v)) }
 func (q Query) FieldsContainedBy(v runtime.JSON) Query { return q.Where(Fields.ContainedBy(v)) }
 func (q Query) FieldsHasAnyKey(v ...string) Query      { return q.Where(Fields.HasAnyKey(v...)) }
@@ -652,7 +694,7 @@ func (q Query) FieldsHasAllKeys(v ...string) Query     { return q.Where(Fields.H
 func (q Query) FieldsTextLikeAny(v ...string) Query    { return q.Where(Fields.TextLikeAny(v...)) }
 func (q Query) FieldsIsEmpty() Query                   { return q.Where(Fields.IsEmpty()) }
 
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "fields" FROM "person_shares"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "fields" FROM "person_shares"`
 const countPrefix = `SELECT count(*) FROM "person_shares"`
 const existsPrefix = `SELECT 1 FROM "person_shares"`
 const existsSuffix = ` LIMIT 1`
@@ -696,6 +738,8 @@ var orderTable = [nCols][4]string{
 	{"\"shared_by\"", "\"shared_by\" DESC", "\"shared_by\" ASC NULLS FIRST", "\"shared_by\" DESC NULLS LAST"},
 	{"\"accepted_by\"", "\"accepted_by\" DESC", "\"accepted_by\" ASC NULLS FIRST", "\"accepted_by\" DESC NULLS LAST"},
 	{"\"accepted_at\"", "\"accepted_at\" DESC", "\"accepted_at\" ASC NULLS FIRST", "\"accepted_at\" DESC NULLS LAST"},
+	{"\"external_id\"", "\"external_id\" DESC", "\"external_id\" ASC NULLS FIRST", "\"external_id\" DESC NULLS LAST"},
+	{"\"email\"", "\"email\" DESC", "\"email\" ASC NULLS FIRST", "\"email\" DESC NULLS LAST"},
 	{"\"fields\"", "\"fields\" DESC", "\"fields\" ASC NULLS FIRST", "\"fields\" DESC NULLS LAST"},
 }
 
@@ -711,6 +755,8 @@ var identTable = [nCols]string{
 	"\"shared_by\"",
 	"\"accepted_by\"",
 	"\"accepted_at\"",
+	"\"external_id\"",
+	"\"email\"",
 	"\"fields\"",
 }
 
@@ -734,7 +780,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [10][34]runtime.Frag{
+var fragTable = [12][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -819,6 +865,44 @@ var fragTable = [10][34]runtime.Frag{
 		runtime.OpLte:       {A: "\"accepted_at\" <= $"},
 		runtime.OpIsNull:    {A: "\"accepted_at\" IS NULL"},
 		runtime.OpIsNotNull: {A: "\"accepted_at\" IS NOT NULL"},
+	},
+	{ // external_id
+		runtime.OpEq:            {A: "\"external_id\" = $"},
+		runtime.OpNotEq:         {A: "\"external_id\" <> $"},
+		runtime.OpGt:            {A: "\"external_id\" > $"},
+		runtime.OpGte:           {A: "\"external_id\" >= $"},
+		runtime.OpLt:            {A: "\"external_id\" < $"},
+		runtime.OpLte:           {A: "\"external_id\" <= $"},
+		runtime.OpEqLower:       {A: "lower(\"external_id\") = lower($", B: ")"},
+		runtime.OpLike:          {A: "\"external_id\" LIKE $"},
+		runtime.OpILike:         {A: "\"external_id\" ILIKE $"},
+		runtime.OpIn:            {A: "\"external_id\" = ANY($", B: ")"},
+		runtime.OpNotIn:         {A: "\"external_id\" <> ALL($", B: ")"},
+		runtime.OpTextHasPrefix: {A: "\"external_id\" LIKE (replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpTextHasSuffix: {A: "\"external_id\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_')) ESCAPE '!'"},
+		runtime.OpTextContains:  {A: "\"external_id\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpIsNull:        {A: "\"external_id\" IS NULL"},
+		runtime.OpIsNotNull:     {A: "\"external_id\" IS NOT NULL"},
+		runtime.OpNullOrEmpty:   {A: "COALESCE(\"external_id\", '') = ''"},
+	},
+	{ // email
+		runtime.OpEq:            {A: "\"email\" = $"},
+		runtime.OpNotEq:         {A: "\"email\" <> $"},
+		runtime.OpGt:            {A: "\"email\" > $"},
+		runtime.OpGte:           {A: "\"email\" >= $"},
+		runtime.OpLt:            {A: "\"email\" < $"},
+		runtime.OpLte:           {A: "\"email\" <= $"},
+		runtime.OpEqLower:       {A: "lower(\"email\") = lower($", B: ")"},
+		runtime.OpLike:          {A: "\"email\" LIKE $"},
+		runtime.OpILike:         {A: "\"email\" ILIKE $"},
+		runtime.OpIn:            {A: "\"email\" = ANY($", B: ")"},
+		runtime.OpNotIn:         {A: "\"email\" <> ALL($", B: ")"},
+		runtime.OpTextHasPrefix: {A: "\"email\" LIKE (replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpTextHasSuffix: {A: "\"email\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_')) ESCAPE '!'"},
+		runtime.OpTextContains:  {A: "\"email\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpIsNull:        {A: "\"email\" IS NULL"},
+		runtime.OpIsNotNull:     {A: "\"email\" IS NOT NULL"},
+		runtime.OpNullOrEmpty:   {A: "COALESCE(\"email\", '') = ''"},
 	},
 	{ // fields
 		runtime.OpJSONContains:    {A: "\"fields\" @> $"},
@@ -909,7 +993,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"fields\" FROM \"person_shares\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"external_id\", \"email\", \"fields\" FROM \"person_shares\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1096,7 +1180,9 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("accepted_at", "timestamptz", 8, b)
 	}
 	r.AcceptedAt = runtime.Nullable(rv[8], runtime.Timestamptz)
-	r.Fields = runtime.JSON(runtime.JSONB(rv[9], sl))
+	r.ExternalID = runtime.NullText(rv[9], sl)
+	r.Email = runtime.NullText(rv[10], sl)
+	r.Fields = runtime.JSON(runtime.JSONB(rv[11], sl))
 	return nil
 }
 
@@ -1148,7 +1234,7 @@ func (q Query) bindPreds(b *binder) []any {
 			switch t.Col() {
 			case 0, 3, 4, 5:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 6, 7, 9:
+			case 6, 7, 9, 10, 11:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
 			}
 			continue
@@ -1158,9 +1244,9 @@ func (q Query) bindPreds(b *binder) []any {
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
 		case 1, 2, 8:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
-		case 6, 7:
+		case 6, 7, 9, 10:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
-		case 9:
+		case 11:
 			v = runtime.Bind(v, b.jsns[:], q.jsns[:], &njs)
 		}
 	}
@@ -1369,7 +1455,7 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "person_shares" ("id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "fields") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "fields"`
+const insertSQL = `INSERT INTO "person_shares" ("id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "fields") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "fields"`
 
 const updatePrefix = `UPDATE "person_shares" SET `
 const deletePrefix = `DELETE FROM "person_shares"`
@@ -1384,10 +1470,12 @@ const (
 	dSharedBy           uint64 = 1 << 4
 	dAcceptedBy         uint64 = 1 << 5
 	dAcceptedAt         uint64 = 1 << 6
-	dFields             uint64 = 1 << 7
+	dExternalID         uint64 = 1 << 7
+	dEmail              uint64 = 1 << 8
+	dFields             uint64 = 1 << 9
 )
 
-const nUpdatable = 8
+const nUpdatable = 10
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
@@ -1398,6 +1486,8 @@ var setFrags = [nUpdatable]runtime.Frag{
 	{A: "\"shared_by\" = $", B: ""},            // shared_by
 	{A: "\"accepted_by\" = $", B: ""},          // accepted_by
 	{A: "\"accepted_at\" = $", B: ""},          // accepted_at
+	{A: "\"external_id\" = $", B: ""},          // external_id
+	{A: "\"email\" = $", B: ""},                // email
 	{A: "\"fields\" = $", B: ""},               // fields
 }
 
@@ -1412,6 +1502,8 @@ var exprFrags = [nUpdatable]runtime.Frag{
 	{},                                    // shared_by has no server-side form
 	{},                                    // accepted_by has no server-side form
 	{A: "\"accepted_at\" = now()", B: ""}, // accepted_at = the database's clock
+	{},                                    // external_id has no server-side form
+	{},                                    // email has no server-side form
 	{},                                    // fields has no server-side form
 }
 
@@ -1433,10 +1525,12 @@ const (
 	iSharedBy           uint64 = 1 << 6
 	iAcceptedBy         uint64 = 1 << 7
 	iAcceptedAt         uint64 = 1 << 8
-	iFields             uint64 = 1 << 9
+	iExternalID         uint64 = 1 << 9
+	iEmail              uint64 = 1 << 10
+	iFields             uint64 = 1 << 11
 )
 
-const nInsertable = 10
+const nInsertable = 12
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1449,6 +1543,8 @@ var insCols = [nInsertable]string{
 	"\"shared_by\"",
 	"\"accepted_by\"",
 	"\"accepted_at\"",
+	"\"external_id\"",
+	"\"email\"",
 	"\"fields\"",
 }
 
@@ -1458,7 +1554,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"person_shares\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"fields\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"external_id\", \"email\", \"fields\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1477,7 +1573,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"fields\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"external_id\", \"email\", \"fields\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1600,6 +1696,34 @@ func (m *Mut) SetAcceptedAtNull() {
 	m.expr &^= dAcceptedAt
 }
 
+func (m *Mut) SetExternalID(v string) {
+	m.row.ExternalID = runtime.Null[string]{V: v, Valid: true}
+	m.dirty |= dExternalID
+	m.expr &^= dExternalID
+}
+
+// SetExternalIDNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetExternalIDNull() {
+	m.row.ExternalID = runtime.Null[string]{}
+	m.dirty |= dExternalID
+	m.expr &^= dExternalID
+}
+
+func (m *Mut) SetEmail(v string) {
+	m.row.Email = runtime.Null[string]{V: v, Valid: true}
+	m.dirty |= dEmail
+	m.expr &^= dEmail
+}
+
+// SetEmailNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetEmailNull() {
+	m.row.Email = runtime.Null[string]{}
+	m.dirty |= dEmail
+	m.expr &^= dEmail
+}
+
 func (m *Mut) SetFields(v runtime.JSON) {
 	m.row.Fields = v
 	m.dirty |= dFields
@@ -1652,6 +1776,10 @@ func (n *Ins) insertArgs(args []any) []any {
 		case 8:
 			args = append(args, n.row.AcceptedAt.Arg())
 		case 9:
+			args = append(args, n.row.ExternalID.Arg())
+		case 10:
+			args = append(args, n.row.Email.Arg())
+		case 11:
 			args = append(args, n.row.Fields.OrNull())
 		}
 	}
@@ -1717,6 +1845,30 @@ func (n *Ins) SetAcceptedAtNull() {
 	n.set |= iAcceptedAt
 }
 
+func (n *Ins) SetExternalID(v string) {
+	n.row.ExternalID = runtime.Null[string]{V: v, Valid: true}
+	n.set |= iExternalID
+}
+
+// SetExternalIDNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetExternalIDNull() {
+	n.row.ExternalID = runtime.Null[string]{}
+	n.set |= iExternalID
+}
+
+func (n *Ins) SetEmail(v string) {
+	n.row.Email = runtime.Null[string]{V: v, Valid: true}
+	n.set |= iEmail
+}
+
+// SetEmailNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetEmailNull() {
+	n.row.Email = runtime.Null[string]{}
+	n.set |= iEmail
+}
+
 func (n *Ins) SetFields(v runtime.JSON) {
 	n.row.Fields = v
 	n.set |= iFields
@@ -1750,11 +1902,12 @@ func upsertTail(conflict uint8, mask uint64) string {
 var conflictSpecs = []string{
 	" ON CONFLICT (\"id\")",
 	" ON CONFLICT (\"workflow_user_id\", \"to_organization_id\")",
+	" ON CONFLICT (\"to_organization_id\", \"external_id\")",
 }
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 8)
+	set := make([]string, 0, 10)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -1766,14 +1919,16 @@ func assignable(i uint8, mask uint64) []string {
 // assignBits and assignNames are, per target, the insert bit and the name
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
-var assignBits = [2][]uint8{
-	{2, 3, 4, 5, 6, 7, 8, 9},
-	{2, 4, 6, 7, 8, 9},
+var assignBits = [3][]uint8{
+	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
+	{2, 4, 6, 7, 8, 9, 10, 11},
+	{2, 3, 4, 6, 7, 8, 10, 11},
 }
 
-var assignNames = [2][]string{
-	{"updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "fields"},
-	{"updated_at", "from_organization_id", "shared_by", "accepted_by", "accepted_at", "fields"},
+var assignNames = [3][]string{
+	{"updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "fields"},
+	{"updated_at", "from_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "fields"},
+	{"updated_at", "workflow_user_id", "from_organization_id", "shared_by", "accepted_by", "accepted_at", "email", "fields"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -1787,6 +1942,13 @@ func (n *Ins) OnConflictID() *Ins {
 // Unassigned columns of the existing row are kept; DoNothing() keeps it all.
 func (n *Ins) OnConflictWorkflowUserIDToOrganizationID() *Ins {
 	n.conflict = 4
+	return n
+}
+
+// OnConflictToOrganizationIDExternalID upserts on the unique index over (to_organization_id, external_id).
+// Unassigned columns of the existing row are kept; DoNothing() keeps it all.
+func (n *Ins) OnConflictToOrganizationIDExternalID() *Ins {
+	n.conflict = 6
 	return n
 }
 
@@ -1823,6 +1985,8 @@ var assignFor = map[string]string{
 	"shared_by":            "\"shared_by\" = EXCLUDED.\"shared_by\"",
 	"accepted_by":          "\"accepted_by\" = EXCLUDED.\"accepted_by\"",
 	"accepted_at":          "\"accepted_at\" = EXCLUDED.\"accepted_at\"",
+	"external_id":          "\"external_id\" = EXCLUDED.\"external_id\"",
+	"email":                "\"email\" = EXCLUDED.\"email\"",
 	"fields":               "\"fields\" = EXCLUDED.\"fields\"",
 }
 
@@ -1904,7 +2068,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x3ff}
+		n := Ins{row: *r, set: 0xfff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -1917,7 +2081,7 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 10)
+	args := make([]any, 0, 12)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -1927,6 +2091,8 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 	args = append(args, r.SharedBy)
 	args = append(args, r.AcceptedBy.Arg())
 	args = append(args, r.AcceptedAt.Arg())
+	args = append(args, r.ExternalID.Arg())
+	args = append(args, r.Email.Arg())
 	args = append(args, r.Fields.OrNull())
 	rows, err := ex.Query(ctx, insertSQL, args)
 	if err != nil {
@@ -1963,6 +2129,8 @@ var copyCols = []string{
 	"shared_by",
 	"accepted_by",
 	"accepted_at",
+	"external_id",
+	"email",
 	"fields",
 }
 
@@ -1970,7 +2138,7 @@ var copyCols = []string{
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [10]any
+	buf  [12]any
 }
 
 func (s *rowSource) Next() bool {
@@ -1991,7 +2159,9 @@ func (s *rowSource) Values() []any {
 	s.buf[6] = &r.SharedBy
 	s.buf[7] = r.AcceptedBy.Ptr()
 	s.buf[8] = r.AcceptedAt.Ptr()
-	s.buf[9] = &r.Fields
+	s.buf[9] = r.ExternalID.Ptr()
+	s.buf[10] = r.Email.Ptr()
+	s.buf[11] = &r.Fields
 	return s.buf[:]
 }
 
@@ -2012,7 +2182,7 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 10)
+	args := make([]any, 0, 12)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -2022,6 +2192,8 @@ func InsertOp(r Row) runtime.BatchOp {
 	args = append(args, r.SharedBy)
 	args = append(args, r.AcceptedBy.Arg())
 	args = append(args, r.AcceptedAt.Arg())
+	args = append(args, r.ExternalID.Arg())
+	args = append(args, r.Email.Arg())
 	args = append(args, r.Fields.OrNull())
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
 }
@@ -2266,6 +2438,10 @@ func (m Mut) updateArgs(args []any) []any {
 		case 6:
 			args = append(args, m.row.AcceptedAt.Arg())
 		case 7:
+			args = append(args, m.row.ExternalID.Arg())
+		case 8:
+			args = append(args, m.row.Email.Arg())
+		case 9:
 			args = append(args, m.row.Fields.OrNull())
 		}
 	}
