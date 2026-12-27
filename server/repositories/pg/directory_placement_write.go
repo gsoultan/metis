@@ -8,16 +8,19 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/repositories/store/workflowgroup"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroupmembership"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuserrole"
 	"github.com/gsoultan/storm/v2/runtime"
 )
 
-// placePosition puts a person in the unit their directory names, as their
-// main position, with its title and manager. The position a directory gave
-// before in another unit is ended: the person moved. A position made by hand
-// is left as it is, unless it is in that unit, which it then becomes.
+// placePosition puts somebody in the positions their directory gives them:
+// the main one, and any others when the directory lists them once per
+// position. A position the directory gave before and no longer names ends; a
+// position given by hand stays. A unit the organization does not have is
+// noted, and while one is missing no position the directory gave ends, since
+// the directory may have meant it.
 func (p placing) placePosition(ctx context.Context, ex runtime.Executor, person workflowuser.Row, place entities.DirectoryPlace, out *entities.PlaceOutcome) error {
 	mine, err := everyRow[workflowgroupmembership.Row](ctx, ex, workflowgroupmembership.New().Where(
 		workflowgroupmembership.WorkflowUserID.Eq(person.ID),
@@ -26,8 +29,7 @@ func (p placing) placePosition(ctx context.Context, ex runtime.Executor, person 
 	if err != nil {
 		return fmt.Errorf("could not read their positions: %w", err)
 	}
-	unit := strings.TrimSpace(place.Unit)
-	if unit == "" {
+	if strings.TrimSpace(place.Unit) == "" {
 		for _, m := range mine {
 			if m.FromDirectory {
 				if err := endPosition(ctx, ex, m); err != nil {
@@ -41,41 +43,87 @@ func (p placing) placePosition(ctx context.Context, ex runtime.Executor, person 
 		}
 		return nil
 	}
-	target, ok := p.units[strings.ToLower(unit)]
-	if !ok {
-		out.Notes = append(out.Notes, fmt.Sprintf("%s is not a unit; make it on the People page, then sync them again", unit))
+	wanted := append([]entities.DirectoryPosition{{Unit: place.Unit, Title: place.Title, ReportsTo: place.ReportsTo}}, place.Also...)
+	type target struct {
+		unit     workflowgroup.Row
+		position entities.DirectoryPosition
+	}
+	var targets []target
+	missing := false
+	for _, w := range wanted {
+		unit, ok := p.units[strings.ToLower(strings.TrimSpace(w.Unit))]
+		if !ok {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s is not a unit; make it on the People page, then sync them again", strings.TrimSpace(w.Unit)))
+			missing = true
+			continue
+		}
+		targets = append(targets, target{unit, w})
+	}
+	if len(targets) == 0 || missing && len(place.Also) == 0 {
 		return nil
 	}
-	var before, there *workflowgroupmembership.Row
+	held := map[[16]byte]*workflowgroupmembership.Row{}
+	var before *workflowgroupmembership.Row
 	for i := range mine {
-		if mine[i].FromDirectory && before == nil {
+		held[mine[i].WorkflowGroupID] = &mine[i]
+		if mine[i].FromDirectory && (before == nil || mine[i].Main && !before.Main) {
 			before = &mine[i]
 		}
-		if mine[i].WorkflowGroupID == target.ID {
-			there = &mine[i]
-		}
 	}
-	position := entities.Position{Role: entities.GroupRoleMember, Main: true, Title: strings.TrimSpace(place.Title), FromDirectory: true}
-	if there != nil {
-		position.Role = there.Role
-		position.ValidFrom, position.ValidUntil = timeOrNil(there.ValidFrom), timeOrNil(there.ValidUntil)
+	named := map[[16]byte]bool{}
+	for _, t := range targets {
+		named[t.unit.ID] = true
 	}
-	position.ReportsTo = p.manager(person, place.ReportsTo, there, out)
-	for _, m := range mine {
-		if m.FromDirectory && m.WorkflowGroupID != target.ID {
+	if !missing {
+		for _, m := range mine {
+			if !m.FromDirectory || named[m.WorkflowGroupID] {
+				continue
+			}
 			if err := endPosition(ctx, ex, m); err != nil {
 				return err
 			}
+			if before == nil || m.WorkflowGroupID != before.WorkflowGroupID || named[before.WorkflowGroupID] || len(place.Also) > 0 {
+				out.Changes = append(out.Changes, "left "+p.unitNames[m.WorkflowGroupID])
+			}
 		}
+	}
+	if len(place.Also) > 0 && before != nil && !named[before.WorkflowGroupID] {
+		// The unit of the position they held from the directory is gone
+		// from it: they moved, as a single position's move is counted.
+		out.Moved = true
 	}
 	if err := clearMainGroup(ctx, ex, p.organization, person.ID); err != nil {
 		return err
 	}
-	if _, err := positionInsert(target.ID, person.ID, position).Insert(ctx, ex); err != nil {
-		return fmt.Errorf("could not put them in %s: %w", target.Name, err)
+	for i, t := range targets {
+		there := held[t.unit.ID]
+		position := entities.Position{Role: entities.GroupRoleMember, Main: i == 0, Title: strings.TrimSpace(t.position.Title), FromDirectory: true}
+		if there != nil {
+			position.Role = there.Role
+			position.ValidFrom, position.ValidUntil = timeOrNil(there.ValidFrom), timeOrNil(there.ValidUntil)
+		}
+		position.ReportsTo = p.manager(person, t.position.ReportsTo, there, out)
+		if _, err := positionInsert(t.unit.ID, person.ID, position).Insert(ctx, ex); err != nil {
+			return fmt.Errorf("could not put them in %s: %w", t.unit.Name, err)
+		}
+		if i == 0 && len(place.Also) == 0 {
+			p.sayMoved(before, there, t.unit.ID, position, out)
+			continue
+		}
+		p.sayAlso(there, t.unit.ID, position, out)
 	}
-	p.sayMoved(before, there, target.ID, position, out)
 	return nil
+}
+
+// sayAlso writes what placing one of several positions changed.
+func (p placing) sayAlso(there *workflowgroupmembership.Row, unit [16]byte, position entities.Position, out *entities.PlaceOutcome) {
+	name := p.unitNames[unit]
+	if there == nil {
+		out.Changes = append(out.Changes, "placed in "+name)
+	}
+	if title := valueOr(oldTitle(there)); position.Title != title && position.Title != "" {
+		out.Changes = append(out.Changes, fmt.Sprintf("title in %s %s", name, arrow(title, position.Title)))
+	}
 }
 
 // manager is who a person reports to in the position their directory gives

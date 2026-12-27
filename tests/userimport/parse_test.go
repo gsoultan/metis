@@ -1,6 +1,7 @@
 package userimport_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,19 +79,21 @@ func TestABadAddressIsRefusedNotBlanked(t *testing.T) {
 	}
 }
 
-// Somebody named twice is reported once, pointing at where they first appeared.
-func TestADuplicateNamesWhereItFirstAppeared(t *testing.T) {
+// A username twice is one person, case-insensitively: two rows differing
+// only in case are one person as far as anybody reading the file is
+// concerned. They are joined when they agree, and refused, both of them, when
+// they do not, since nothing says which is right.
+func TestTheSameUsernameTwiceIsOnePerson(t *testing.T) {
 	result := parse(t, "username\nada\nbob\nADA\n")
-	if len(result.Rows) != 2 {
-		t.Fatalf("the duplicate should not import, got %d rows", len(result.Rows))
+	if len(result.Rows) != 2 || len(result.Problems) != 0 || !slices.Equal(result.Rows[0].Lines, []int{2, 4}) {
+		t.Fatalf("want ada once, from lines 2 and 4, and bob: %+v %v", result.Rows, result.Problems)
 	}
-	if len(result.Problems) != 1 {
-		t.Fatalf("expected one problem, got %v", result.Problems)
+	result = parse(t, "username,email\nada,ada@example.com\nbob,\nADA,lovelace@example.com\n")
+	if len(result.Rows) != 1 || len(result.Problems) != 2 {
+		t.Fatalf("want only bob, and both of ada's rows refused: %+v %v", result.Rows, result.Problems)
 	}
-	// Case-insensitively: two rows differing only in case are one person as far
-	// as anybody reading the file is concerned.
-	if !strings.Contains(result.Problems[0].Reason, "line 2") {
-		t.Errorf("the duplicate should point at the first appearance, got %q", result.Problems[0].Reason)
+	if !strings.Contains(result.Problems[0].Reason, "lines 2 and 4 name one person, but disagree on the email") {
+		t.Errorf("the refusal should name both lines, got %q", result.Problems[0].Reason)
 	}
 }
 

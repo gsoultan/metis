@@ -41,6 +41,17 @@ type Place struct {
 	ReportsTo string
 	RolesSet  bool
 	Roles     []string
+	// Also are the person's other positions, when the source lists them
+	// once per position. Unit, Title and ReportsTo are the main one.
+	Also []Position
+}
+
+// Position is one more position a source gives somebody: a unit, their
+// title there and who they report to in it.
+type Position struct {
+	Unit      string
+	Title     string
+	ReportsTo string
 }
 
 // placeOf reads a record's place, refusing one that would not fit.

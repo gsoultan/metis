@@ -1,6 +1,7 @@
 package userimport_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,20 +71,23 @@ func TestJSONGetsTheSameValidationAsCSV(t *testing.T) {
 	  {"username":"ada","email":"ada@example.com"},
 	  {"username":"","email":"orphan@example.com"},
 	  {"username":"bob","email":"not-an-address"},
-	  {"username":"ADA"}
+	  {"username":"ADA","email":"ADA@example.com"},
+	  {"username":"cy","email":"cy@example.com"},
+	  {"username":"CY","email":"cy2@example.com"}
 	]`)
-	if len(result.Rows) != 1 {
-		t.Fatalf("only ada is usable, got %d rows", len(result.Rows))
+	if len(result.Rows) != 1 || !slices.Equal(result.Rows[0].Lines, []int{1, 4}) {
+		t.Fatalf("only ada is usable, once for both her entries, got %+v", result.Rows)
 	}
-	if len(result.Problems) != 3 {
-		t.Fatalf("expected three problems, got %v", result.Problems)
+	if len(result.Problems) != 4 {
+		t.Fatalf("expected four problems, got %v", result.Problems)
 	}
 	// Reported by position, the same way a file is reported by line.
 	if result.Problems[0].Line != 2 || !strings.Contains(result.Problems[0].Reason, "username") {
 		t.Errorf("the nameless entry should be reported by position, got %v", result.Problems[0])
 	}
-	if !strings.Contains(result.Problems[2].Reason, "already named") {
-		t.Errorf("a duplicate should be caught case-insensitively, got %v", result.Problems[2])
+	// One person named twice, case-insensitively, with two addresses.
+	if !strings.Contains(result.Problems[2].Reason, "lines 5 and 6 name one person, but disagree on the email") {
+		t.Errorf("a disagreeing duplicate should be caught case-insensitively, got %v", result.Problems[2])
 	}
 }
 

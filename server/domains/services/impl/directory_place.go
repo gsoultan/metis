@@ -25,11 +25,15 @@ func (s *workflowUserService) place(ctx context.Context, projectID uuid.UUID, ro
 			continue
 		}
 		lines[row.Username] = row.Line
-		places = append(places, entities.DirectoryPlace{
+		place := entities.DirectoryPlace{
 			Username: row.Username, Placed: row.Place.Placed, Unit: row.Place.Unit,
 			Title: row.Place.Title, ReportsTo: row.Place.ReportsTo,
 			RolesSet: row.Place.RolesSet, Roles: row.Place.Roles,
-		})
+		}
+		for _, also := range row.Place.Also {
+			place.Also = append(place.Also, entities.DirectoryPosition{Unit: also.Unit, Title: also.Title, ReportsTo: also.ReportsTo})
+		}
+		places = append(places, place)
 	}
 	if len(places) == 0 {
 		return nil
