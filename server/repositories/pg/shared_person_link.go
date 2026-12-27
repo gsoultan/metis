@@ -83,8 +83,9 @@ func sharedPeopleFrom(ctx context.Context, ex runtime.Executor, shares []persons
 		out = append(out, entities.SharedPerson{
 			ID: person.ID, Username: person.Username, DisplayName: valueOr(person.DisplayName),
 			Email: valueOr(person.Email), Active: person.Active,
-			From:       entities.OrganizationRef{ID: share.FromOrganizationID, Name: homes[share.FromOrganizationID]},
-			ExternalID: valueOr(share.ExternalID),
+			From:              entities.OrganizationRef{ID: share.FromOrganizationID, Name: homes[share.FromOrganizationID]},
+			ExternalID:        valueOr(share.ExternalID),
+			OrganizationEmail: valueOr(share.Email),
 		})
 	}
 	return out, nil
@@ -92,11 +93,11 @@ func sharedPeopleFrom(ctx context.Context, ex runtime.Executor, shares []persons
 
 // Link puts a shared person on the project's list, so the project keeps
 // reaching them whatever its scope is set to later, and records externalID
-// as the organization's own id for them when one is given.
+// and email as the organization's own for them when they are given.
 //
 // Nothing of the person's own record is written: who they are is their home
 // organization's to say.
-func (r *sharedPersonLinkRepository) Link(ctx context.Context, projectID, personID uuid.UUID, externalID string) (bool, error) {
+func (r *sharedPersonLinkRepository) Link(ctx context.Context, projectID, personID uuid.UUID, externalID, email string) (bool, error) {
 	if err := r.requireProjectInTenant(ctx, projectID); err != nil {
 		return false, err
 	}
@@ -118,7 +119,7 @@ func (r *sharedPersonLinkRepository) Link(ctx context.Context, projectID, person
 			return err
 		}
 		linked = !reached
-		return recordExternalID(txCtx, ex, share, externalID)
+		return recordOwn(txCtx, ex, share, externalID, email)
 	})
 	return linked, err
 }
@@ -147,14 +148,21 @@ func acceptedShareOf(ctx context.Context, ex runtime.Executor, projectID, person
 	return share, nil
 }
 
-// recordExternalID keeps the organization's own id for a shared person. An
-// empty id says nothing, and leaves the one recorded before.
-func recordExternalID(ctx context.Context, ex runtime.Executor, share personshare.Row, externalID string) error {
-	if externalID == "" || valueOr(share.ExternalID) == externalID {
+// recordOwn keeps the organization's own id and email for a shared person.
+// An empty one says nothing, and leaves the one recorded before.
+func recordOwn(ctx context.Context, ex runtime.Executor, share personshare.Row, externalID, email string) error {
+	newID := externalID != "" && valueOr(share.ExternalID) != externalID
+	newEmail := email != "" && valueOr(share.Email) != email
+	if !newID && !newEmail {
 		return nil
 	}
 	var m personshare.Mut
-	m.SetExternalID(externalID)
+	if newID {
+		m.SetExternalID(externalID)
+	}
+	if newEmail {
+		m.SetEmail(email)
+	}
 	m.SetUpdatedAtNow()
 	_, err := personshare.New().Where(personshare.ID.Eq(share.ID)).UpdateAll(ctx, ex, m)
 	if errors.Is(err, runtime.ErrConflict) {

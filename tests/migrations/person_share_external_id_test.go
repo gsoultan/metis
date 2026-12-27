@@ -19,7 +19,7 @@ func TestThePersonShareExternalIDStepAddsAnEmptyColumn(t *testing.T) {
 	if _, err := migrations.Run(ctx, pool, nil); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DROP INDEX ux_person_shares_to_external_id; ALTER TABLE person_shares DROP COLUMN external_id`, nil); err != nil {
+	if _, err := pool.Exec(ctx, `DROP INDEX ux_person_shares_to_external_id; ALTER TABLE person_shares DROP COLUMN external_id, DROP COLUMN email`, nil); err != nil {
 		t.Fatalf("make the database one from before the column: %v", err)
 	}
 	result, err := migrations.Run(ctx, pool, migrations.Steps())

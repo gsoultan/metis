@@ -76,16 +76,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
-- **A People import matches people shared with your organization.** A row is
-  matched to somebody another organization shares with yours, accepted, by
-  your own external ID for them, then by email, then by username, after your
-  own people. It puts them on the project's list and in its groups, and the
-  summary counts them as `shared`; `/import/check` lists them with the outcome
-  `shared`, their home organization and how they were matched. Their name,
-  email, username, active flag and fields stay as their home organization has
-  them, and the summary's notes say where a row differed. The first row with an
-  external ID that matches them records it on the share, so a later rename in
-  your directory still finds them. Migration 82 adds the column.
+- **A People import matches people shared with your organization, and asks
+  first.** A row reaches somebody another organization shares with yours,
+  accepted, by your own external ID for them, then your own email for them,
+  after your own people. A username or home email in common is only a hint:
+  `/import/check` lists the row as `confirm` with the `candidate`, and an
+  import leaves it out until its `confirmations` say whether it is them. A
+  confirmed row records your external ID and email on the share, so later
+  imports find them with no question. A scheduled sync never links on a hint.
+  A matched row puts them on the project's list and in its groups, counted as
+  `shared`; their name, username, active flag and fields stay as their home
+  organization has them. Migration 82 adds the two columns.
 
 - **Person fields belong to the organization.** People are the
   organization's, with one set of values, so the fields that describe them are

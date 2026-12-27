@@ -137,6 +137,10 @@ type ImportSummary struct {
 	// never made again, and never changed, because their home organization
 	// decides who they are.
 	Shared int `json:"shared,omitzero"`
+	// Confirm counts the rows left out because they may be somebody shared
+	// with the organization and nobody has said whether they are. Each is
+	// also a problem, with who they may be.
+	Confirm int `json:"confirm,omitzero"`
 	// Notes are rows that were imported but whose name, email or active flag
 	// was not applied, because the person's home project decides them.
 	Notes []ImportProblem `json:"notes,omitzero"`
@@ -198,6 +202,10 @@ type DirectoryImport struct {
 	// over to the new one. Without it, a rename that would leave open tasks
 	// behind is not applied, and is reported.
 	MoveOpenTasks bool
+
+	// Confirmations answer, row by row, whether a row is the shared person
+	// a check offered for it. A row with none is left out and reported.
+	Confirmations []SharedConfirmation
 }
 
 // ImportCheck is what importing a directory would do, worked out without
@@ -206,7 +214,7 @@ type ImportCheck struct {
 	// Read is how many rows the source returned, usable or not.
 	Read int `json:"read"`
 	// Counts are the rows by outcome: new, unchanged, update, linked,
-	// renamed, shared, conflict and invalid.
+	// renamed, shared, confirm, conflict and invalid.
 	Counts map[string]int `json:"counts"`
 	// Fields are the names the source used, for matching columns.
 	Fields []string `json:"fields"`
@@ -231,4 +239,6 @@ type CheckedRow struct {
 	Detail string `json:"detail,omitzero"`
 	// OpenTasks is, for a rename, how many open tasks name the old username.
 	OpenTasks int `json:"open_tasks,omitzero"`
+	// Candidate is, for a row to confirm, the shared person it may be.
+	Candidate *SharedCandidate `json:"candidate,omitzero"`
 }

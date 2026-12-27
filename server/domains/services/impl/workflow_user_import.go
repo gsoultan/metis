@@ -72,6 +72,9 @@ func fetch(ctx context.Context, projectID uuid.UUID, req entities.DirectoryImpor
 	if projectID == uuid.Nil {
 		return userimport.Result{}, apierr.Invalidf("a project is required")
 	}
+	if len(req.Confirmations) > userimport.MaxRows {
+		return userimport.Result{}, apierr.Invalidf("at most %d confirmations, one per row", userimport.MaxRows)
+	}
 	source, err := sourceFor(ctx, req)
 	if err != nil {
 		return userimport.Result{}, err
@@ -121,7 +124,7 @@ func (s *workflowUserService) ImportDirectory(ctx context.Context, projectID uui
 	if err != nil {
 		return entities.ImportSummary{}, err
 	}
-	return s.write(ctx, projectID, parsed, req.MoveOpenTasks)
+	return s.write(ctx, projectID, parsed, req.MoveOpenTasks, req.Confirmations)
 }
 
 // CheckDirectoryImport works out what ImportDirectory would do with the same
@@ -142,7 +145,7 @@ func (s *workflowUserService) CheckDirectoryImport(ctx context.Context, projectI
 	if err != nil {
 		return entities.ImportCheck{}, err
 	}
-	shared, existing, err := s.splitShared(ctx, projectID, existing, parsed.Rows)
+	shared, existing, err := s.splitShared(ctx, projectID, existing, parsed.Rows, req.Confirmations)
 	if err != nil {
 		return entities.ImportCheck{}, err
 	}
@@ -169,6 +172,10 @@ func (s *workflowUserService) CheckDirectoryImport(ctx context.Context, projectI
 	for _, m := range shared.Matches {
 		check.Counts[string(userimport.OutcomeShared)]++
 		rows = append(rows, checkedShared(m))
+	}
+	for _, q := range shared.Questions {
+		check.Counts[string(userimport.OutcomeConfirm)]++
+		rows = append(rows, checkedQuestion(q))
 	}
 	for _, plan := range userimport.Plan(existing, shared.Rest) {
 		check.Counts[string(plan.Outcome)]++
@@ -205,7 +212,11 @@ func (s *workflowUserService) CheckDirectoryImport(ctx context.Context, projectI
 // deactivated. A partial file is far more common than a complete one, and
 // taking people's work away because a file did not mention them is a change
 // nobody asked for and nobody would see.
-func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, parsed userimport.Result, moveOpenTasks bool) (entities.ImportSummary, error) {
+//
+// answers confirm, or deny, that rows are the shared people a check asked
+// about. A sync gives none: its rows that need one are reported and left
+// out until an import answers.
+func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, parsed userimport.Result, moveOpenTasks bool, answers []entities.SharedConfirmation) (entities.ImportSummary, error) {
 	parsed, err := s.cleanRowFields(ctx, projectID, parsed)
 	if err != nil {
 		return entities.ImportSummary{}, err
@@ -214,7 +225,7 @@ func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, pa
 	if err != nil {
 		return entities.ImportSummary{Problems: problemsFrom(parsed.Problems)}, err
 	}
-	shared, existing, err := s.splitShared(ctx, projectID, existing, parsed.Rows)
+	shared, existing, err := s.splitShared(ctx, projectID, existing, parsed.Rows, answers)
 	if err != nil {
 		return entities.ImportSummary{Problems: problemsFrom(parsed.Problems)}, err
 	}
@@ -227,6 +238,7 @@ func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, pa
 		summary.Problems = append(summary.Problems, entities.ImportProblem{Line: row.Line, Username: row.Username, Reason: reason})
 	}
 
+	askShared(shared.Questions, &summary)
 	s.writeShared(ctx, projectID, shared.Matches, groups, &summary)
 	for _, plan := range userimport.Plan(existing, shared.Rest) {
 		row := plan.Row

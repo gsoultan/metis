@@ -2,6 +2,7 @@ package impl
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -14,9 +15,10 @@ import (
 // Plan to decide the rest against.
 //
 // A shared person is somebody else's to say who they are: the rows that name
-// them are matched here, by the organization's id for them, email or
-// username, and never written as a person of this organization.
-func (s *workflowUserService) splitShared(ctx context.Context, projectID uuid.UUID, existing []entities.WorkflowUser, rows []userimport.Row) (userimport.SharedPlan, []entities.WorkflowUser, error) {
+// them are matched here, by the organization's own id or email for them, or
+// by email or username only once somebody confirmed it, and never written
+// as a person of this organization.
+func (s *workflowUserService) splitShared(ctx context.Context, projectID uuid.UUID, existing []entities.WorkflowUser, rows []userimport.Row, answers []entities.SharedConfirmation) (userimport.SharedPlan, []entities.WorkflowUser, error) {
 	if s.links == nil {
 		return userimport.SharedPlan{Rest: rows}, existing, nil
 	}
@@ -37,17 +39,18 @@ func (s *workflowUserService) splitShared(ctx context.Context, projectID uuid.UU
 			own = append(own, person)
 		}
 	}
-	return userimport.MatchShared(shared, own, rows), own, nil
+	return userimport.MatchShared(shared, own, rows, answers), own, nil
 }
 
 // writeShared applies the rows that name shared people: each is put on the
 // project's list, linked to the organization's id for them when the row has
-// one, and put in the groups the row names. Their name, email, whether they
-// are active and their fields stay as their home organization has them; a
-// row that says otherwise is noted.
+// one, and the row's email recorded as the organization's own address for
+// them, and put in the groups the row names. Their name, whether they are
+// active and their fields stay as their home organization has them; a row
+// that says otherwise is noted.
 func (s *workflowUserService) writeShared(ctx context.Context, projectID uuid.UUID, matches []userimport.SharedMatch, groups map[string]uuid.UUID, summary *entities.ImportSummary) {
 	for _, m := range matches {
-		if _, err := s.links.Link(ctx, projectID, m.Person.ID, m.Row.ExternalID); err != nil {
+		if _, err := s.links.Link(ctx, projectID, m.Person.ID, m.Row.ExternalID, strings.TrimSpace(m.Row.Email)); err != nil {
 			summary.Problems = append(summary.Problems, entities.ImportProblem{Line: m.Row.Line, Username: m.Row.Username, Reason: reasonFor(err)})
 			continue
 		}
@@ -69,6 +72,32 @@ func sharedRows(matches []userimport.SharedMatch) []userimport.Row {
 		rows = append(rows, m.Row)
 	}
 	return rows
+}
+
+// askShared reports the rows an import left out because nobody has said
+// whether they are the shared person they may be. A scheduled sync never
+// answers, so its rows wait here until an import with an answer.
+func askShared(questions []userimport.SharedQuestion, summary *entities.ImportSummary) {
+	for _, q := range questions {
+		summary.Confirm++
+		summary.Problems = append(summary.Problems, entities.ImportProblem{Line: q.Row.Line, Username: q.Row.Username,
+			Reason: q.Detail() + " in an import before it is brought in"})
+	}
+}
+
+// checkedQuestion is what a check says of a row to confirm.
+func checkedQuestion(q userimport.SharedQuestion) entities.CheckedRow {
+	candidate := q.Candidate()
+	return entities.CheckedRow{
+		Line:        q.Row.Line,
+		Outcome:     string(userimport.OutcomeConfirm),
+		Username:    q.Row.Username,
+		ExternalID:  q.Row.ExternalID,
+		DisplayName: q.Row.DisplayName,
+		Email:       q.Row.Email,
+		Detail:      q.Detail(),
+		Candidate:   &candidate,
+	}
 }
 
 // checkedShared is what a check says of a row that names a shared person.

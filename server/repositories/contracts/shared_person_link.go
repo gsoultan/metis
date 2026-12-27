@@ -15,8 +15,9 @@ type SharedPersonLinkRepository interface {
 	// SharedWith returns the people other organizations share with the
 	// project's organization that it accepted.
 	SharedWith(ctx context.Context, projectID uuid.UUID) ([]entities.SharedPerson, error)
-	// Link puts a shared person on the project's list and, when externalID
-	// is given, records it as the organization's own id for them. linked
-	// is true when the project did not reach them through its list before.
-	Link(ctx context.Context, projectID, personID uuid.UUID, externalID string) (linked bool, err error)
+	// Link puts a shared person on the project's list and records the
+	// externalID and email given as the organization's own for them; an
+	// empty one leaves what was recorded. linked is true when the project
+	// did not reach them through its list before.
+	Link(ctx context.Context, projectID, personID uuid.UUID, externalID, email string) (linked bool, err error)
 }

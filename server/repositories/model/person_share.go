@@ -32,6 +32,10 @@ type PersonShare struct {
 	// person by it, once a first import matched them by email or username,
 	// so a later rename in that directory still finds them.
 	ExternalID *string
+	// Email is the address the receiving organization's directory gives
+	// the person, which may be its own rather than their home's. Recorded
+	// by its import, and matched on as their home's email is.
+	Email *string
 }
 
 func (s *PersonShare) Schema(t *storm.Table) {
@@ -46,4 +50,5 @@ func (s *PersonShare) Schema(t *storm.Table) {
 	t.Col(&s.ExternalID).Size(255)
 	// One shared person per id in the receiving organization's directory.
 	t.Index(&s.ToOrganization, &s.ExternalID).Unique().Named("ux_person_shares_to_external_id")
+	t.Col(&s.Email).Size(255)
 }

@@ -58,45 +58,60 @@ func scalarOf(t *testing.T, sql string, args ...any) string {
 	return *out
 }
 
-// TestAnImportFindsSomebodySharedWithTheOrganization: a row naming somebody
-// another organization shares with this one reaches them, the first time by
-// email, and after that by the organization's own id for them, recorded on
-// the share. It puts them on the project's list and in its groups, never
-// makes a second record of them, and never changes who they are: the import
-// says where the row disagreed with their home record.
-func TestAnImportFindsSomebodySharedWithTheOrganization(t *testing.T) {
+// TestAnImportAsksBeforeLinkingSomebodySharedWithTheOrganization: a row
+// with the username or home email of somebody another organization shares
+// with this one is only a hint. The check asks, an import without an answer
+// leaves the row out, and an import that confirms it links the row to them,
+// recording the organization's own ID and email for them on the share. After
+// that either finds them with no question. It never makes a second record of
+// them and never changes who they are.
+func TestAnImportAsksBeforeLinkingSomebodySharedWithTheOrganization(t *testing.T) {
 	people, project, ada := sharedFixture(t)
 	const first = "external_id,username,display_name,email,groups,active\n" +
-		"G-7,ada.l,Ada L.,ADA@globex.test,board,yes\n" +
-		"G-8,cy,Cy,cy@acme.test,,yes\n"
+		"G-7,ada,Ada L.,ada.lovelace@ours.test,board,yes\n" +
+		"G-8,cy,Cy,cy@ours.test,,yes\n"
 
 	check, err := people.CheckDirectoryImport(system(t), project, entities.DirectoryImport{Kind: "csv", CSV: []byte(first)})
 	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
-	if check.Counts["shared"] != 1 || check.Counts["new"] != 1 {
-		t.Fatalf("check counts %v, want ada shared and cy new", check.Counts)
+	if check.Counts["confirm"] != 1 || check.Counts["new"] != 1 || check.Counts["shared"] != 0 {
+		t.Fatalf("check counts %v, want ada to confirm and cy new", check.Counts)
 	}
-	if row := check.Rows[0]; row.Outcome != "shared" || row.Username != "ada" ||
-		!strings.Contains(row.Detail, "shared from Globex, matched by email") || !strings.Contains(row.Detail, "username, name differs") {
-		t.Fatalf("check row %+v, want ada shared from Globex by email, her username and name noted", row)
+	row := check.Rows[0]
+	if row.Outcome != "confirm" || row.Candidate == nil || row.Candidate.ID != ada || !row.Candidate.SameUsername ||
+		row.Candidate.From.Name != "Globex" || !strings.Contains(row.Detail, "same username as Ada Lovelace, shared from Globex") {
+		t.Fatalf("check row %+v (candidate %+v), want ada offered by username", row, row.Candidate)
 	}
 
-	summary := importCSV(t, people, project, first)
-	if summary.Shared != 1 || summary.Created != 1 || len(summary.Problems) != 0 || summary.Groups != 1 {
-		t.Fatalf("summary %+v, want ada matched, cy made and the board group made", summary)
+	unanswered := importCSV(t, people, project, first)
+	if unanswered.Confirm != 1 || unanswered.Shared != 0 || unanswered.Created != 1 || len(unanswered.Problems) != 1 ||
+		!strings.Contains(unanswered.Problems[0].Reason, "confirm whether this is them") {
+		t.Fatalf("summary %+v, want ada left out and asked about, cy made", unanswered)
 	}
-	if len(summary.Notes) != 1 || summary.Notes[0].Username != "ada" || !strings.Contains(summary.Notes[0].Reason, "record in Globex") {
-		t.Fatalf("notes %+v, want what differed from ada's home record", summary.Notes)
+	if reaches(t, people, project, "ada") || liveRecords(t, "ada") != 1 {
+		t.Fatal("an unanswered row linked ada, or made a second ada")
 	}
-	if n := liveRecords(t, "ada"); n != 1 || liveRecords(t, "ada.l") != 0 {
-		t.Fatalf("%d live records of ada, want her one, and none of ada.l", n)
+
+	confirmed, err := people.ImportDirectory(system(t), project, entities.DirectoryImport{Kind: "csv", CSV: []byte(first),
+		Confirmations: []entities.SharedConfirmation{{Username: "ada", PersonID: ada, Same: true}}})
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if confirmed.Shared != 1 || confirmed.Confirm != 0 || len(confirmed.Problems) != 0 {
+		t.Fatalf("summary %+v, want ada linked", confirmed)
+	}
+	if len(confirmed.Notes) != 1 || !strings.Contains(confirmed.Notes[0].Reason, "the name differs from their record in Globex") {
+		t.Fatalf("notes %+v, want only her name noted: each organization has its own email", confirmed.Notes)
 	}
 	if got := scalarOf(t, "SELECT display_name FROM workflow_users WHERE id = $1", ada); got != "Ada Lovelace" {
 		t.Fatalf("ada's name is %q, want her home record's", got)
 	}
-	if got := scalarOf(t, "SELECT external_id FROM person_shares WHERE workflow_user_id = $1", ada); got != "G-7" {
-		t.Fatalf("the share records %q, want the organization's id for ada", got)
+	if got := scalarOf(t, "SELECT email FROM workflow_users WHERE id = $1", ada); got != "ada@globex.test" {
+		t.Fatalf("ada's home email is %q, want it untouched", got)
+	}
+	if got := scalarOf(t, "SELECT external_id || ' ' || email FROM person_shares WHERE workflow_user_id = $1", ada); got != "G-7 ada.lovelace@ours.test" {
+		t.Fatalf("the share records %q, want the organization's own ID and email for ada", got)
 	}
 	if got := scalarOf(t, `SELECT g.name FROM workflow_group_memberships m JOIN workflow_groups g ON g.id = m.workflow_group_id
 		WHERE m.workflow_user_id = $1`, ada); got != "board" {
@@ -106,14 +121,36 @@ func TestAnImportFindsSomebodySharedWithTheOrganization(t *testing.T) {
 		t.Fatal("the project does not reach ada after the import")
 	}
 
-	// Renamed and readdressed in the organization's directory: the id it
-	// recorded still finds her.
-	again := importCSV(t, people, project, "external_id,username,email\nG-7,lovelace,ada@acme.test\n")
-	if again.Shared != 1 || again.Created != 0 || len(again.Problems) != 0 {
-		t.Fatalf("second import %+v, want ada matched by her id", again)
+	// Renamed in the organization's directory: the ID it recorded still
+	// finds her and records her new address, and with no ID column, that
+	// address does.
+	for _, csv := range []string{"external_id,username,email\nG-7,lovelace,a@ours.test\n", "username,email\nlove,A@ours.test\n"} {
+		again := importCSV(t, people, project, csv)
+		if again.Shared != 1 || again.Created != 0 || again.Confirm != 0 || len(again.Problems) != 0 {
+			t.Fatalf("import of %q: %+v, want ada found with no question", csv, again)
+		}
 	}
-	if n := liveRecords(t, "ada"); n != 1 || liveRecords(t, "lovelace") != 0 {
-		t.Fatalf("%d live records of ada after the rename, want one", n)
+	if liveRecords(t, "ada") != 1 || liveRecords(t, "lovelace") != 0 || liveRecords(t, "love") != 0 {
+		t.Fatal("a renamed row made a second record of ada")
+	}
+}
+
+// TestSomebodyElseWithASharedPersonsEmailIsImportedAsNew: "no" to a row
+// that only has a shared person's home email brings it in as a new person
+// of the organization; the shared person is left as they were.
+func TestSomebodyElseWithASharedPersonsEmailIsImportedAsNew(t *testing.T) {
+	people, project, ada := sharedFixture(t)
+	summary, err := people.ImportDirectory(system(t), project, entities.DirectoryImport{Kind: "csv",
+		CSV:           []byte("username,email\nadam,ada@globex.test\n"),
+		Confirmations: []entities.SharedConfirmation{{Username: "adam", PersonID: ada, Same: false}}})
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if summary.Created != 1 || summary.Shared != 0 || len(summary.Problems) != 0 {
+		t.Fatalf("summary %+v, want adam made", summary)
+	}
+	if reaches(t, people, project, "ada") || liveRecords(t, "adam") != 1 {
+		t.Fatal("want adam made and ada not linked")
 	}
 }
 
@@ -165,8 +202,13 @@ func TestASyncNeverDeactivatesASharedPerson(t *testing.T) {
 	if err != nil {
 		t.Fatalf("save source: %v", err)
 	}
-	if first, err := sync.SyncSource(system(t), id); err != nil || first.Shared != 1 {
-		t.Fatalf("first sync %+v, %v; want ada matched", first, err)
+	// A sync has nobody to ask, so it never links ada on her username: it
+	// leaves her out and says she needs a decision.
+	if first, err := sync.SyncSource(system(t), id); err != nil || first.Confirm != 1 || first.Shared != 0 {
+		t.Fatalf("first sync %+v, %v; want ada asked about", first, err)
+	}
+	if got := scalarOf(t, "SELECT last_run_detail FROM participant_sources WHERE id = $1", id); !strings.Contains(got, "1 may be people shared with the organization and need a decision") {
+		t.Fatalf("the source's last run says %q, want ada's decision named", got)
 	}
 	second, err := sync.SyncSource(system(t), id)
 	if err != nil {
