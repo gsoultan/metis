@@ -76,6 +76,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **A People import reads one person listed once per position.** Rows with the
+  same external ID, or the same username when they have none, are one person:
+  the first row is their main position, the others more positions, and their
+  teams and roles are joined. A sync places each position and ends the ones the
+  directory no longer lists. Rows of one person that disagree about who they are,
+  or put them in one unit twice, are all refused. Before, the second row was
+  refused as a duplicate and that position was lost. `/import/check` rows gain
+  `lines` and `positions`.
+
 - **A People import matches people shared with your organization, and asks
   first.** A row reaches somebody another organization shares with yours,
   accepted, by your own external ID for them, then your own email for them,

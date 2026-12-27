@@ -16,6 +16,17 @@ type DirectoryPlace struct {
 	// every role the directory gave before.
 	RolesSet bool
 	Roles    []string
+	// Also are the person's other positions, when the directory gives
+	// several: Unit, Title and ReportsTo are the main one, these the rest.
+	// A position the directory gave before and names in none of them ends.
+	Also []DirectoryPosition
+}
+
+// DirectoryPosition is one more position a directory gives somebody.
+type DirectoryPosition struct {
+	Unit      string
+	Title     string
+	ReportsTo string
 }
 
 // PlaceOutcome is what placing one person did: whether they moved unit,

@@ -241,4 +241,18 @@ type CheckedRow struct {
 	OpenTasks int `json:"open_tasks,omitzero"`
 	// Candidate is, for a row to confirm, the shared person it may be.
 	Candidate *SharedCandidate `json:"candidate,omitzero"`
+	// Lines are every line that named the person, when the source lists
+	// them once per position; Line is the first.
+	Lines []int `json:"lines,omitzero"`
+	// Positions are where the rows put the person, the main one first,
+	// when the mapping names a unit.
+	Positions []CheckedPosition `json:"positions,omitzero"`
+}
+
+// CheckedPosition is one position a checked person's rows give them.
+type CheckedPosition struct {
+	Unit      string `json:"unit"`
+	Title     string `json:"title,omitzero"`
+	ReportsTo string `json:"reports_to,omitzero"`
+	Main      bool   `json:"main,omitzero"`
 }

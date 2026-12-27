@@ -198,6 +198,7 @@ func (s *workflowUserService) CheckDirectoryImport(ctx context.Context, projectI
 		}
 		rows = append(rows, row)
 	}
+	withPositions(rows, parsed.Rows)
 	sortCheckedRows(rows)
 	if len(rows) > maxCheckedRows {
 		rows, check.Truncated = rows[:maxCheckedRows], true
@@ -379,6 +380,30 @@ func detailOf(plan userimport.Planned) string {
 		detail += change
 	}
 	return detail
+}
+
+// withPositions adds to each checked person the lines that named them and
+// the positions their rows give, so a check of a source listing people once
+// per position shows one person with each of them.
+func withPositions(checked []entities.CheckedRow, rows []userimport.Row) {
+	byLine := make(map[int]userimport.Row, len(rows))
+	for _, row := range rows {
+		byLine[row.Line] = row
+	}
+	for i := range checked {
+		row, ok := byLine[checked[i].Line]
+		if !ok || checked[i].Outcome == "invalid" {
+			continue
+		}
+		checked[i].Lines = row.Lines
+		if !row.Place.Placed || row.Place.Unit == "" {
+			continue
+		}
+		checked[i].Positions = append(checked[i].Positions, entities.CheckedPosition{Unit: row.Place.Unit, Title: row.Place.Title, ReportsTo: row.Place.ReportsTo, Main: true})
+		for _, also := range row.Place.Also {
+			checked[i].Positions = append(checked[i].Positions, entities.CheckedPosition{Unit: also.Unit, Title: also.Title, ReportsTo: also.ReportsTo})
+		}
+	}
 }
 
 func sortCheckedRows(rows []entities.CheckedRow) {
