@@ -25,6 +25,12 @@ const matchReadLimit = 5000
 // are now: active people only, never the starter unless the rule allows it,
 // and never someone who already decided on the run when it asks for that.
 func (s *workflowUserService) MatchPeople(ctx context.Context, projectID uuid.UUID, rule entities.PeopleMatch, run entities.MatchRun) (entities.MatchOutcome, error) {
+	// A rule written before a unit or a person was renamed names them as
+	// they were.
+	rule, run, err := s.withCurrentNames(ctx, projectID, rule, run)
+	if err != nil {
+		return entities.MatchOutcome{}, err
+	}
 	fields, err := s.ListPersonFields(ctx, projectID)
 	if err != nil {
 		return entities.MatchOutcome{}, err

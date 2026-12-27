@@ -48,6 +48,9 @@ func (r *organizationGroupRepository) Create(ctx context.Context, organizationID
 		if taken {
 			return apierr.Invalidf("the organization already has a group called %q", group.Name)
 		}
+		if err := claimName(txCtx, ex, organizationID, entities.FormerNameGroup, group.Name, [16]byte{}); err != nil {
+			return err
+		}
 		ins := workflowgroup.Create()
 		ins.SetOrganizationID(organizationID)
 		ins.SetName(group.Name)
@@ -142,23 +145,29 @@ func (r *organizationGroupRepository) Delete(ctx context.Context, organizationID
 	})
 }
 
+// projectsNaming is the projects that can name a group: the one it was made
+// in, or every project of the organization for a group made for all of them.
+func projectsNaming(ctx context.Context, ex runtime.Executor, organizationID uuid.UUID, group workflowgroup.Row) ([][16]byte, error) {
+	if p, ok := group.ProjectID.Get(); ok {
+		return [][16]byte{p}, nil
+	}
+	rows, err := everyRow[project.Row](ctx, ex, project.New().Where(project.OrganizationID.Eq(organizationID)))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the organization's projects: %w", err)
+	}
+	projects := make([][16]byte, 0, len(rows))
+	for _, p := range rows {
+		projects = append(projects, p.ID)
+	}
+	return projects, nil
+}
+
 // unclaimedTasksOfferedTo counts the tasks nobody has claimed that are
 // offered to a group, by name or id, in the projects that can name it.
 func unclaimedTasksOfferedTo(ctx context.Context, ex runtime.Executor, organizationID uuid.UUID, group workflowgroup.Row) (int64, error) {
-	var projects [][16]byte
-	if p, ok := group.ProjectID.Get(); ok {
-		projects = [][16]byte{p}
-	} else {
-		rows, err := everyRow[project.Row](ctx, ex, project.New().Where(project.OrganizationID.Eq(organizationID)))
-		if err != nil {
-			return 0, fmt.Errorf("could not read the organization's projects: %w", err)
-		}
-		for _, p := range rows {
-			projects = append(projects, p.ID)
-		}
-	}
-	if len(projects) == 0 {
-		return 0, nil
+	projects, err := projectsNaming(ctx, ex, organizationID, group)
+	if err != nil || len(projects) == 0 {
+		return 0, err
 	}
 	patterns := []string{
 		"%" + likeEscaper.Replace(quoted(group.Name)) + "%",

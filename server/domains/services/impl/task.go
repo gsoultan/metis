@@ -33,6 +33,10 @@ type taskService struct {
 	// matcher reads a step's people-match rule again, for a task offered
 	// again. Nil refuses that.
 	matcher taskPeopleMatcher
+	// namer says what renamed people and units are called now, so a task
+	// is never offered to a name nobody has any more. Nil, a task names whom
+	// its step names.
+	namer currentNamer
 }
 
 func NewTaskService(
@@ -373,6 +377,10 @@ func (s *taskService) completeAs(ctx context.Context, id uuid.UUID, actor taskAc
 }
 
 func (s *taskService) CreateTaskForNode(ctx context.Context, instance entities.ProcessInstance, node entities.Node, iterationID string) error {
+	node, err := s.withCurrentNames(ctx, instance, node)
+	if err != nil {
+		return fmt.Errorf("could not read who the %q task's names mean now: %w", node.Name, err)
+	}
 	return s.repo.UnitOfWork().Do(ctx, func(txCtx context.Context) error {
 		idObj, err := uuid.NewV7()
 		if err != nil {

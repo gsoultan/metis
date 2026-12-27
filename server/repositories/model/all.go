@@ -61,6 +61,8 @@ func All() []any {
 		&ProjectPeopleMember{},
 		// People another organization shares with this one.
 		&PersonShare{},
+		// The names people and groups had before they were renamed.
+		&FormerName{},
 
 		// The runtime: what is actually executing, and what it produced.
 		&ProcessInstance{},
