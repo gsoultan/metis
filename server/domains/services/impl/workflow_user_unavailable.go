@@ -83,6 +83,18 @@ func (unavailableWorkflowUsers) DeletePersonField(context.Context, uuid.UUID, st
 	return apierr.Invalidf("%s", unavailableReason)
 }
 
+func (unavailableWorkflowUsers) ListOrganizationPersonFields(context.Context, uuid.UUID) ([]entities.PersonField, error) {
+	return nil, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) SaveOrganizationPersonField(context.Context, uuid.UUID, entities.PersonField, string) (entities.PersonField, error) {
+	return entities.PersonField{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) DeleteOrganizationPersonField(context.Context, uuid.UUID, string, string) error {
+	return apierr.Invalidf("%s", unavailableReason)
+}
+
 func (unavailableWorkflowUsers) SetWorkflowUserFields(context.Context, uuid.UUID, uuid.UUID, map[string]string, string) (map[string]string, error) {
 	return nil, apierr.Invalidf("%s", unavailableReason)
 }

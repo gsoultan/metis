@@ -7,20 +7,34 @@ import (
 	"github.com/gsoultan/metis/server/domains/entities"
 )
 
-// PersonFieldService manages the facts a project keeps about its people —
-// department, location, grade — and each person's values for them.
+// PersonFieldService manages the facts an organization keeps about its
+// people — department, location, grade — and each person's values for them.
+// The fields are the organization's and its projects share them: a call that
+// names a project acts on its organization's fields.
 //
 // They are administrators' data. A process routes work by them, so nothing a
 // person can do for themselves, and nothing a run is started or completed
 // with, ever sets them.
 type PersonFieldService interface {
-	// ListPersonFields returns a project's fields in the order they are shown.
+	// ListPersonFields returns the fields of a project's organization in the
+	// order they are shown.
 	ListPersonFields(ctx context.Context, projectID uuid.UUID) ([]entities.PersonField, error)
-	// SavePersonField defines a field, or changes the label, options or place
-	// of the one with its key. A field's kind cannot change once defined.
+	// ListOrganizationPersonFields returns an organization's fields in the
+	// order they are shown.
+	ListOrganizationPersonFields(ctx context.Context, organizationID uuid.UUID) ([]entities.PersonField, error)
+	// SavePersonField defines a field of the project's organization, or
+	// changes the label, options or place of the one with its key. A field's
+	// kind cannot change once defined.
 	SavePersonField(ctx context.Context, projectID uuid.UUID, field entities.PersonField, actor string) (entities.PersonField, error)
-	// DeletePersonField removes a field and everybody's value for it.
+	// SaveOrganizationPersonField is SavePersonField for an organization
+	// named directly.
+	SaveOrganizationPersonField(ctx context.Context, organizationID uuid.UUID, field entities.PersonField, actor string) (entities.PersonField, error)
+	// DeletePersonField removes a field of the project's organization and
+	// its people's values for it.
 	DeletePersonField(ctx context.Context, projectID uuid.UUID, key, actor string) error
+	// DeleteOrganizationPersonField is DeletePersonField for an organization
+	// named directly.
+	DeleteOrganizationPersonField(ctx context.Context, organizationID uuid.UUID, key, actor string) error
 	// SetWorkflowUserFields sets or clears a person's values — an empty value
 	// clears one — and returns all of them as they now are.
 	SetWorkflowUserFields(ctx context.Context, projectID, id uuid.UUID, values map[string]string, actor string) (map[string]string, error)

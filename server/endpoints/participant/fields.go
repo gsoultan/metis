@@ -15,8 +15,9 @@ import (
 	"github.com/gsoultan/metis/server/endpoints/principal"
 )
 
-// MakeListPersonFieldsEndpoint answers the fields a project keeps about its
-// people: the People page's columns and the designer's rule pickers.
+// MakeListPersonFieldsEndpoint answers the fields a project's organization
+// keeps about its people: the People page's columns and the designer's rule
+// pickers.
 func MakeListPersonFieldsEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 	return func(ctx context.Context, request any) (any, error) {
 		req, ok := request.(ListPersonFieldsRequest)
@@ -52,7 +53,11 @@ func MakeSavePersonFieldEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 			return PersonFieldResponse{Err: err}, nil
 		}
 		field := entities.PersonField{Key: req.Key, Label: req.Label, Kind: req.Kind, Options: req.Options, Position: req.Position}
-		visibility, err := visibilityToSave(ctx, s, projectID, req.Key, req.Visibility)
+		current, err := s.ListPersonFields(ctx, projectID)
+		if err != nil {
+			return PersonFieldResponse{Err: err}, nil
+		}
+		visibility, err := visibilityToSave(ctx, current, req.Key, req.Visibility)
 		if err != nil {
 			return PersonFieldResponse{Err: err}, nil
 		}
@@ -142,11 +147,7 @@ func MakePreviewPeopleMatchEndpoint(s services.ServiceFacade) endpoint.Endpoint 
 // the save leaves it out, or what the save says. Who may read a salary band
 // is an administrator's to decide, so anyone else saving a field must leave
 // it as it was.
-func visibilityToSave(ctx context.Context, s services.ServiceFacade, projectID uuid.UUID, key string, asked *entities.FieldVisibility) (entities.FieldVisibility, error) {
-	fields, err := s.ListPersonFields(ctx, projectID)
-	if err != nil {
-		return entities.FieldVisibility{}, err
-	}
+func visibilityToSave(ctx context.Context, fields []entities.PersonField, key string, asked *entities.FieldVisibility) (entities.FieldVisibility, error) {
 	var current entities.FieldVisibility
 	for _, field := range fields {
 		if field.Key == key {

@@ -25,18 +25,23 @@ const (
 	PersonFieldNo  = "no"
 )
 
-// PersonField is one fact a project keeps about its people: a department, a
-// location, a grade, a unit.
+// PersonField is one fact an organization keeps about its people: a
+// department, a location, a grade, a unit. Its projects share it: a key
+// means the same thing in every one.
 //
 // An administrator defines it; each person's value is in WorkflowUser.Fields
 // under Key. A process refers to a field by its key, so the key cannot change
 // once the field exists; the label can.
 type PersonField struct {
-	ID      uuid.UUID `json:"id"`
-	Project *Project  `json:"project,omitzero"`
-	Key     string    `json:"key"`
-	Label   string    `json:"label"`
-	Kind    string    `json:"kind"`
+	ID uuid.UUID `json:"id"`
+	// OrganizationID is the organization whose field it is.
+	OrganizationID uuid.UUID `json:"organization_id,omitzero"`
+	// Project is the project the field was made in, if it was made in one
+	// that still exists.
+	Project *Project `json:"project,omitzero"`
+	Key     string   `json:"key"`
+	Label   string   `json:"label"`
+	Kind    string   `json:"kind"`
 	// Options is what a choice field allows, in order. The order matters:
 	// "Grade is at or above Manager" reads it.
 	Options  []string `json:"options,omitzero"`

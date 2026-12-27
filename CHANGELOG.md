@@ -64,6 +64,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Person fields belong to the organization.** People are the
+  organization's, with one set of values, so the fields that describe them are
+  too: one list every project shares, a key unique in the organization. The
+  project calls keep working and act on the project's organization's fields;
+  `GET /api/v1/organizations/{id}/person-fields` and
+  `PUT`/`DELETE /api/v1/organizations/{id}/person-fields/{key}` act on them
+  directly. A field outlives the project it was made in. Upgrading merges
+  copies that several projects of one organization defined under one key: the
+  oldest copy keeps its label, kind and place, a choice offers every option
+  any copy of its kind offered, and the values are read only by whoever every
+  copy let read them.
+
 - **Cleaning up People nothing needs.** `GET /api/v1/participants/uses`
   lists a project's people, each with what still needs them: open tasks they
   hold, are offered or delegated; live process models and decision tables that
