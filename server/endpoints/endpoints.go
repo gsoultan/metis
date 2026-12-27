@@ -343,6 +343,9 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.ChangeWorkflowRole = designer("ChangeWorkflowRole")(participantEndpoints.ChangeWorkflowRole)
 	participantEndpoints.DeleteWorkflowRole = designer("DeleteWorkflowRole")(participantEndpoints.DeleteWorkflowRole)
 	participantEndpoints.SetPersonRoles = designer("SetPersonRoles")(participantEndpoints.SetPersonRoles)
+	// Forgetting a former name stops the processes naming it reaching whoever
+	// had it, as renaming them would have, so it takes the role a rename takes.
+	participantEndpoints.ForgetFormerName = designer("ForgetFormerName")(participantEndpoints.ForgetFormerName)
 	// Sharing crosses from one organization to another, so it is an
 	// administrator's to do on either side.
 	participantEndpoints.SharePerson = adminOnly("ShareOrganizationPeople")(participantEndpoints.SharePerson)

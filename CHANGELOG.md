@@ -64,6 +64,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Renamed units and people keep their former names.** A unit can now be
+  renamed (`PATCH /api/v1/organizations/{id}/people-groups/{group}` with
+  `{"name": "…"}`), and a person renamed by an import or a directory sync
+  keeps their old username in the same way. The old name answers for them:
+  a step that names it as assignee, candidate or candidate unit is offered to
+  them as they are called now, and a people-match rule that names it (as a
+  unit test, team, fallback team or username) finds them. The open tasks
+  waiting for a unit move to its new name with the rename. Units and people
+  list their `former_names`. Nobody else can be given a former name while it
+  is kept; `DELETE …/people-groups/{group}/former-names/{name}` and
+  `DELETE …/people/{person}/former-names/{name}` let one go, after which
+  processes naming it reach nobody. An import naming a unit's former name
+  puts people in that unit rather than making a new one. Merging people keeps
+  the merged records' former names on the person kept.
+
 - **Cleaning up People nothing needs.** `GET /api/v1/participants/uses`
   lists a project's people, each with what still needs them: open tasks they
   hold, are offered or delegated; live process models and decision tables that
@@ -503,6 +518,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   minutes, the shortest lease the worker accepts.
 
 ### Upgrading
+
+- **Migration 81 adds `former_names`**, an empty table. A replica on the
+  release before neither reads nor writes it: it cannot rename a unit, and an
+  import it runs that renames somebody keeps no former name, as before.
 
 - **`starter` is a name Metis keeps.** A start, message, signal, task
   completion or external task report that sends a variable named `starter`

@@ -64,6 +64,8 @@ var actionNouns = []struct{ noun, area string }{
 	{"WorkflowRole", areaPeople},
 	{"PersonRoles", areaPeople},
 	{"PeopleMatch", areaPeople},
+	// The names People and their units had before they were renamed.
+	{"FormerName", areaPeople},
 	// What a project's People lack before the switch-over, read and filled.
 	{"DirectoryGap", areaPeople},
 	// The open tasks whose person or group can no longer act, for handing over.

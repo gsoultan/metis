@@ -59,7 +59,8 @@ func newWorld(t *testing.T) world {
 			impl.WithPeopleScopes(pg.NewProjectPeopleScopeRepository(conn)),
 			impl.WithOrganizationGroups(pg.NewOrganizationGroupRepository(conn)),
 			impl.WithWorkflowRoles(pg.NewWorkflowRoleRepository(conn)),
-			impl.WithPersonShares(pg.NewPersonShareRepository(conn))), nil, nil,
+			impl.WithPersonShares(pg.NewPersonShareRepository(conn)),
+			impl.WithFormerNames(pg.NewFormerNameRepository(conn))), nil, nil,
 		services.WithPeopleSignIn(impl.NewPeopleSignInService(pg.NewPersonSignInRepository(conn), keys,
 			impl.WithPersonAPIKeys(pg.NewPersonAPIKeyRepository(conn)))),
 		services.WithPersonDevices(pg.NewPersonDeviceRepository(conn)))

@@ -33,6 +33,9 @@ type OrganizationGroup struct {
 	// Members counts the people in the group itself, not in groups inside it.
 	Members int         `json:"members"`
 	Heads   []PersonRef `json:"heads"`
+	// FormerNames are the names the group had before it was renamed, which
+	// a process may still name it by. Alphabetical.
+	FormerNames []string `json:"former_names"`
 }
 
 // MaxGroupNameLength bounds a group's name, the width of its column.
@@ -49,9 +52,12 @@ type NewGroup struct {
 	Parent *uuid.UUID `json:"parent_id,omitzero"`
 }
 
-// GroupChange is a change to where a group sits or what kind it is. A nil
-// field is left as it is.
+// GroupChange is a change to a group's name, where it sits or what kind it
+// is. A nil field is left as it is.
 type GroupChange struct {
+	// Name renames the group. The old name becomes a former name, so a
+	// process that names it still finds the group.
+	Name *string `json:"name,omitzero"`
 	// Kind sets the kind; an empty string clears it.
 	Kind *string `json:"kind,omitzero"`
 	// Parent moves the group: into the group named, or with ToTop to the top.
@@ -100,6 +106,9 @@ type OrganizationPerson struct {
 	// name, and Roles the names of the roles they hold, alphabetically.
 	Positions []PersonPosition `json:"positions"`
 	Roles     []string         `json:"roles"`
+	// FormerNames are the usernames the person had before they were renamed,
+	// which a process may still name them by. Alphabetical.
+	FormerNames []string `json:"former_names"`
 }
 
 // DuplicatePeople is a set of an organization's person records that are

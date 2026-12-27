@@ -186,3 +186,13 @@ func (unavailableWorkflowUsers) AcceptPersonShare(context.Context, uuid.UUID, uu
 func (unavailableWorkflowUsers) EndPersonShare(context.Context, uuid.UUID, uuid.UUID, bool) (entities.ShareEnding, error) {
 	return entities.ShareEnding{}, apierr.Invalidf("%s", unavailableReason)
 }
+
+// CurrentNames finds no former names: without a directory nobody was
+// renamed, and a task names whom its step names.
+func (unavailableWorkflowUsers) CurrentNames(context.Context, uuid.UUID, string, []string) (map[string]string, error) {
+	return map[string]string{}, nil
+}
+
+func (unavailableWorkflowUsers) ForgetFormerName(context.Context, uuid.UUID, uuid.UUID, string, string) error {
+	return apierr.Invalidf("%s", unavailableReason)
+}

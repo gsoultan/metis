@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
+	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/repositories/models"
 	"github.com/gsoultan/metis/server/repositories/store/task"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
@@ -51,6 +52,9 @@ func (r *workflowUserRepository) CountOpenTasksNaming(ctx context.Context, proje
 // Rename gives a project's participant a new username, and with
 // moveOpenTasks, carries the open tasks naming the old one over to it.
 //
+// The old username stays the person's as a former name, so the processes
+// that name it keep offering them work.
+//
 // One transaction: a rename that landed without its tasks would leave work
 // addressed to a name nobody has, and tasks moved to a name nobody has yet
 // would be the same thing the other way round. Completed tasks keep the name
@@ -82,6 +86,9 @@ func (r *workflowUserRepository) Rename(ctx context.Context, projectID, id uuid.
 		if from == to {
 			return nil
 		}
+		if err := keepUsername(ctx, ex, projectID, row, to); err != nil {
+			return err
+		}
 		if moveOpenTasks {
 			if moved, err = moveTasks(ctx, ex, projectID, from, to); err != nil {
 				return err
@@ -98,6 +105,24 @@ func (r *workflowUserRepository) Rename(ctx context.Context, projectID, id uuid.
 		return 0, err
 	}
 	return moved, nil
+}
+
+// keepUsername keeps the username a person is renamed from as a former
+// name of theirs, so a process that names it still offers them the work, and
+// refuses a new name that is a former name of somebody else.
+func keepUsername(ctx context.Context, ex runtime.Executor, projectID uuid.UUID, person workflowuser.Row, to string) error {
+	organizationID, ok := person.OrganizationID.Get()
+	if !ok {
+		found, err := organizationOf(ctx, ex, projectID)
+		if err != nil {
+			return err
+		}
+		organizationID = found
+	}
+	if err := claimName(ctx, ex, organizationID, entities.FormerNamePerson, to, person.ID); err != nil {
+		return err
+	}
+	return keepFormerName(ctx, ex, organizationID, entities.FormerNamePerson, person.Username, person.ID)
 }
 
 // moveTasks readdresses the open tasks naming from to name to instead.

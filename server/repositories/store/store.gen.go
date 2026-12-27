@@ -28,6 +28,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/externaltask"
 	"github.com/gsoultan/metis/server/repositories/store/externaltaskworker"
 	"github.com/gsoultan/metis/server/repositories/store/form"
+	"github.com/gsoultan/metis/server/repositories/store/formername"
 	"github.com/gsoultan/metis/server/repositories/store/group"
 	"github.com/gsoultan/metis/server/repositories/store/incident"
 	"github.com/gsoultan/metis/server/repositories/store/installationsetting"
@@ -150,17 +151,18 @@ var FlushOrder = map[string]int{
 	"deviation_requests":          62,
 	"event_subscriptions":         63,
 	"external_tasks":              64,
-	"instance_deviations":         65,
-	"jobs":                        66,
-	"notifications":               67,
-	"outgoing_webhook_deliveries": 68,
-	"person_api_keys":             69,
-	"person_devices":              70,
-	"person_shares":               71,
-	"project_people_members":      72,
-	"workflow_group_memberships":  73,
-	"workflow_user_roles":         74,
-	"incidents":                   75,
+	"former_names":                65,
+	"instance_deviations":         66,
+	"jobs":                        67,
+	"notifications":               68,
+	"outgoing_webhook_deliveries": 69,
+	"person_api_keys":             70,
+	"person_devices":              71,
+	"person_shares":               72,
+	"project_people_members":      73,
+	"workflow_group_memberships":  74,
+	"workflow_user_roles":         75,
+	"incidents":                   76,
 }
 
 // NewUnit stages writes across this context and flushes them in foreign-key
@@ -4031,6 +4033,373 @@ func (p FormWithProjectQuery) All(ctx context.Context, ex runtime.Executor) ([]F
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "forms", "projects")
 		}
 		out[i].Project = targets[j]
+	}
+	return out, nil
+}
+
+// FormerNameWithOrganizationRow is former_names with its Organization loaded.
+type FormerNameWithOrganizationRow struct {
+	formername.Row
+	Organization organization.Row
+}
+
+type FormerNameWithOrganizationQuery struct {
+	q formername.Query
+}
+
+// FormerNameWithOrganization starts the plan.
+func FormerNameWithOrganization() FormerNameWithOrganizationQuery {
+	return FormerNameWithOrganizationQuery{q: formername.New()}
+}
+
+func (p FormerNameWithOrganizationQuery) Where(ps ...formername.Pred) FormerNameWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p FormerNameWithOrganizationQuery) WhereIf(cond bool, pr formername.Pred) FormerNameWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p FormerNameWithOrganizationQuery) Any(ps ...formername.Pred) FormerNameWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p FormerNameWithOrganizationQuery) Not(pr formername.Pred) FormerNameWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p FormerNameWithOrganizationQuery) NotAny(ps ...formername.Pred) FormerNameWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p FormerNameWithOrganizationQuery) Order(ts ...formername.Sort) FormerNameWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p FormerNameWithOrganizationQuery) Limit(n int64) FormerNameWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p FormerNameWithOrganizationQuery) Offset(n int64) FormerNameWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p FormerNameWithOrganizationQuery) After(r FormerNameWithOrganizationRow) FormerNameWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p FormerNameWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p FormerNameWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]FormerNameWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]FormerNameWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = FormerNameWithOrganizationRow{Row: r}
+		key := r.OrganizationID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.OrganizationID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "former_names", "organizations")
+		}
+		out[i].Organization = targets[j]
+	}
+	return out, nil
+}
+
+// FormerNameWithWorkflowGroupRow is former_names with its WorkflowGroup loaded.
+type FormerNameWithWorkflowGroupRow struct {
+	formername.Row
+	// A pointer because the link is optional. nil means the row has no
+	// WorkflowGroup, which is different from having one that failed to load.
+	WorkflowGroup *workflowgroup.Row
+}
+
+type FormerNameWithWorkflowGroupQuery struct {
+	q formername.Query
+}
+
+// FormerNameWithWorkflowGroup starts the plan.
+func FormerNameWithWorkflowGroup() FormerNameWithWorkflowGroupQuery {
+	return FormerNameWithWorkflowGroupQuery{q: formername.New()}
+}
+
+func (p FormerNameWithWorkflowGroupQuery) Where(ps ...formername.Pred) FormerNameWithWorkflowGroupQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p FormerNameWithWorkflowGroupQuery) WhereIf(cond bool, pr formername.Pred) FormerNameWithWorkflowGroupQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p FormerNameWithWorkflowGroupQuery) Any(ps ...formername.Pred) FormerNameWithWorkflowGroupQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p FormerNameWithWorkflowGroupQuery) Not(pr formername.Pred) FormerNameWithWorkflowGroupQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p FormerNameWithWorkflowGroupQuery) NotAny(ps ...formername.Pred) FormerNameWithWorkflowGroupQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p FormerNameWithWorkflowGroupQuery) Order(ts ...formername.Sort) FormerNameWithWorkflowGroupQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p FormerNameWithWorkflowGroupQuery) Limit(n int64) FormerNameWithWorkflowGroupQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p FormerNameWithWorkflowGroupQuery) Offset(n int64) FormerNameWithWorkflowGroupQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p FormerNameWithWorkflowGroupQuery) After(r FormerNameWithWorkflowGroupRow) FormerNameWithWorkflowGroupQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p FormerNameWithWorkflowGroupQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p FormerNameWithWorkflowGroupQuery) All(ctx context.Context, ex runtime.Executor) ([]FormerNameWithWorkflowGroupRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]FormerNameWithWorkflowGroupRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = FormerNameWithWorkflowGroupRow{Row: r}
+		key, ok := r.WorkflowGroupID.Get()
+		if !ok {
+			continue
+		}
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := workflowgroup.New().Unordered().
+		Where(workflowgroup.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key, ok := out[i].Row.WorkflowGroupID.Get()
+		if !ok {
+			continue
+		}
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "former_names", "workflow_groups")
+		}
+		out[i].WorkflowGroup = &targets[j]
+	}
+	return out, nil
+}
+
+// FormerNameWithWorkflowUserRow is former_names with its WorkflowUser loaded.
+type FormerNameWithWorkflowUserRow struct {
+	formername.Row
+	// A pointer because the link is optional. nil means the row has no
+	// WorkflowUser, which is different from having one that failed to load.
+	WorkflowUser *workflowuser.Row
+}
+
+type FormerNameWithWorkflowUserQuery struct {
+	q formername.Query
+}
+
+// FormerNameWithWorkflowUser starts the plan.
+func FormerNameWithWorkflowUser() FormerNameWithWorkflowUserQuery {
+	return FormerNameWithWorkflowUserQuery{q: formername.New()}
+}
+
+func (p FormerNameWithWorkflowUserQuery) Where(ps ...formername.Pred) FormerNameWithWorkflowUserQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p FormerNameWithWorkflowUserQuery) WhereIf(cond bool, pr formername.Pred) FormerNameWithWorkflowUserQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p FormerNameWithWorkflowUserQuery) Any(ps ...formername.Pred) FormerNameWithWorkflowUserQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p FormerNameWithWorkflowUserQuery) Not(pr formername.Pred) FormerNameWithWorkflowUserQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p FormerNameWithWorkflowUserQuery) NotAny(ps ...formername.Pred) FormerNameWithWorkflowUserQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p FormerNameWithWorkflowUserQuery) Order(ts ...formername.Sort) FormerNameWithWorkflowUserQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p FormerNameWithWorkflowUserQuery) Limit(n int64) FormerNameWithWorkflowUserQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p FormerNameWithWorkflowUserQuery) Offset(n int64) FormerNameWithWorkflowUserQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p FormerNameWithWorkflowUserQuery) After(r FormerNameWithWorkflowUserRow) FormerNameWithWorkflowUserQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p FormerNameWithWorkflowUserQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p FormerNameWithWorkflowUserQuery) All(ctx context.Context, ex runtime.Executor) ([]FormerNameWithWorkflowUserRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]FormerNameWithWorkflowUserRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = FormerNameWithWorkflowUserRow{Row: r}
+		key, ok := r.WorkflowUserID.Get()
+		if !ok {
+			continue
+		}
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := workflowuser.New().Unordered().
+		Where(workflowuser.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key, ok := out[i].Row.WorkflowUserID.Get()
+		if !ok {
+			continue
+		}
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "former_names", "workflow_users")
+		}
+		out[i].WorkflowUser = &targets[j]
 	}
 	return out, nil
 }

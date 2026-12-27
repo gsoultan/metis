@@ -72,6 +72,7 @@ type Endpoints struct {
 	ChangeWorkflowRole            endpoint.Endpoint
 	DeleteWorkflowRole            endpoint.Endpoint
 	SetPersonRoles                endpoint.Endpoint
+	ForgetFormerName              endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
@@ -124,6 +125,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		ChangeWorkflowRole:            MakeChangeWorkflowRoleEndpoint(s),
 		DeleteWorkflowRole:            MakeDeleteWorkflowRoleEndpoint(s),
 		SetPersonRoles:                MakeSetPersonRolesEndpoint(s),
+		ForgetFormerName:              MakeForgetFormerNameEndpoint(s),
 	}
 }
 

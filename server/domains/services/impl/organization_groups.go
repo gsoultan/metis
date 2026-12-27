@@ -51,6 +51,15 @@ func (s *workflowUserService) ChangeOrganizationGroup(ctx context.Context, organ
 	if err != nil {
 		return group, err
 	}
+	if cleaned.Name != nil {
+		log.Info().
+			Str("organization_id", organizationID.String()).
+			Str("group_id", groupID.String()).
+			Str("name", group.Name).
+			Strs("former_names", group.FormerNames).
+			Str("changed_by", callerName(ctx)).
+			Msg("A unit was renamed; its former names still reach it")
+	}
 	parent := ""
 	if group.ParentID != nil {
 		parent = group.ParentID.String()
@@ -111,12 +120,24 @@ func (s *workflowUserService) RemoveOrganizationGroupMember(ctx context.Context,
 	return nil
 }
 
-// cleanGroupChange trims a kind and refuses one that is too long or carries
-// control characters, and refuses a change that asks for nothing or for two
+// cleanGroupChange trims a name and a kind and refuses one that is empty, too
+// long or carries control characters, and refuses a change that asks for nothing or for two
 // places at once.
 func cleanGroupChange(change entities.GroupChange) (entities.GroupChange, error) {
-	if change.Kind == nil && change.Parent == nil && !change.ToTop {
-		return change, apierr.Invalidf("say what to change: kind, parent_id or to_top")
+	if change.Name == nil && change.Kind == nil && change.Parent == nil && !change.ToTop {
+		return change, apierr.Invalidf("say what to change: name, kind, parent_id or to_top")
+	}
+	if change.Name != nil {
+		name := strings.TrimSpace(*change.Name)
+		switch {
+		case name == "":
+			return change, apierr.Invalidf("a unit needs a name")
+		case utf8.RuneCountInString(name) > entities.MaxGroupNameLength:
+			return change, apierr.Invalidf("a unit's name is at most %d characters", entities.MaxGroupNameLength)
+		case strings.IndexFunc(name, unicode.IsControl) >= 0:
+			return change, apierr.Invalidf("a unit's name cannot hold control characters")
+		}
+		change.Name = &name
 	}
 	if change.Parent != nil && change.ToTop {
 		return change, apierr.Invalidf("a group moves either into another group or to the top, not both")
