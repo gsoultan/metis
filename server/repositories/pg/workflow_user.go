@@ -338,6 +338,11 @@ func (r *workflowUserRepository) Upsert(ctx context.Context, participant entitie
 		if isShared {
 			return false, r.linkShared(ctx, participant, shared)
 		}
+		// Somebody new may not take a name a renamed person still answers
+		// to: the processes naming it would offer the new person their work.
+		if err := claimName(ctx, ex, organization, entities.FormerNamePerson, participant.Username, [16]byte{}); err != nil {
+			return false, err
+		}
 	}
 	ins := workflowuser.Create()
 	ins.SetProjectID(participant.Project.ID)
@@ -675,6 +680,12 @@ func (r *workflowUserRepository) EnsureGroup(ctx context.Context, projectID uuid
 	if err != nil {
 		return entities.WorkflowGroup{}, false, err
 	}
+	// A name the group had before it was renamed is still that group: an
+	// import naming the old team puts people in it, not in a new one.
+	renamed, isFormer, err := groupFormerlyNamed(ctx, ex, projectID, organization, name)
+	if err != nil || isFormer {
+		return renamed, false, err
+	}
 	ins := workflowgroup.Create()
 	ins.SetProjectID(projectID)
 	ins.SetOrganizationID(organization)
@@ -683,6 +694,28 @@ func (r *workflowUserRepository) EnsureGroup(ctx context.Context, projectID uuid
 	row, err := ins.Insert(ctx, ex)
 	if err != nil {
 		return entities.WorkflowGroup{}, false, fmt.Errorf("could not create group %q: %w", name, err)
+	}
+	return groupFrom(row), true, nil
+}
+
+// groupFormerlyNamed is the group a project can name that was called name
+// before it was renamed. A former name of a group the project cannot name is
+// refused, rather than made again beside it.
+func groupFormerlyNamed(ctx context.Context, ex runtime.Executor, projectID uuid.UUID, organization [16]byte, name string) (entities.WorkflowGroup, bool, error) {
+	former, found, err := formerNameOf(ctx, ex, organization, entities.FormerNameGroup, name)
+	if err != nil || !found {
+		return entities.WorkflowGroup{}, false, err
+	}
+	groups, err := projectGroups(ctx, ex, projectID, workflowgroup.New())
+	if err != nil {
+		return entities.WorkflowGroup{}, false, err
+	}
+	row, nameable, err := groups.Where(workflowgroup.ID.Eq(ownerOf(former))).One(ctx, ex)
+	if err != nil {
+		return entities.WorkflowGroup{}, false, fmt.Errorf("could not look up the unit once called %q: %w", name, err)
+	}
+	if !nameable {
+		return entities.WorkflowGroup{}, false, apierr.Invalidf("%q is a former name of a unit this project cannot use; forget that former name to make a new unit with it", name)
 	}
 	return groupFrom(row), true, nil
 }

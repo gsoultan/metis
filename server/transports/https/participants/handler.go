@@ -11,6 +11,7 @@ import (
 	"github.com/go-kit/kit/endpoint"
 	httptransport "github.com/go-kit/kit/transport/http"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
+	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/endpoints/participant"
 	"github.com/gsoultan/metis/server/transports/https/common"
 	"github.com/rs/zerolog/log"
@@ -248,12 +249,25 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		func(_ context.Context, r *http.Request) (any, error) {
 			req := participant.ChangeOrganizationGroupRequest{OrganizationGroupRequest: orgGroup(r)}
 			if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&req.GroupChange); err != nil {
-				return nil, apierr.Invalidf(`the body must be JSON like {"kind": "Department"}, {"parent_id": "…"} or {"to_top": true}: %v`, err)
+				return nil, apierr.Invalidf(`the body must be JSON like {"name": "Sales"}, {"kind": "Department"}, {"parent_id": "…"} or {"to_top": true}: %v`, err)
 			}
 			return req, nil
 		},
 		common.EncodeResponse,
 		options...,
+	))
+	// A former name is a path segment, escaped as one: a name may hold a
+	// slash.
+	forgetFormerName := func(kind string) func(context.Context, *http.Request) (any, error) {
+		return func(_ context.Context, r *http.Request) (any, error) {
+			return participant.ForgetFormerNameRequest{OrganizationGroupRequest: orgGroup(r), Kind: kind, Name: r.PathValue("name")}, nil
+		}
+	}
+	m.Handle("DELETE /api/v1/organizations/{id}/people-groups/{group}/former-names/{name}", httptransport.NewServer(
+		eps.ForgetFormerName, forgetFormerName(entities.FormerNameGroup), common.EncodeResponse, options...,
+	))
+	m.Handle("DELETE /api/v1/organizations/{id}/people/{person}/former-names/{name}", httptransport.NewServer(
+		eps.ForgetFormerName, forgetFormerName(entities.FormerNamePerson), common.EncodeResponse, options...,
 	))
 	m.Handle("PUT /api/v1/organizations/{id}/people-groups/{group}/members/{person}", httptransport.NewServer(
 		eps.SetOrganizationGroupMember,

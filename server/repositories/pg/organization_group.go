@@ -48,9 +48,15 @@ func (r *organizationGroupRepository) List(ctx context.Context, organizationID u
 	if err != nil {
 		return nil, err
 	}
+	formerNames, err := groupFormerNames(ctx, ex, organizationID, groups)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]entities.OrganizationGroup, 0, len(groups))
 	for _, g := range groups {
-		out = append(out, organizationGroupFrom(g, memberships, people))
+		group := organizationGroupFrom(g, memberships, people)
+		group.FormerNames = append(group.FormerNames, formerNames[g.ID]...)
+		out = append(out, group)
 	}
 	return out, nil
 }
@@ -92,7 +98,7 @@ func (r *organizationGroupRepository) Members(ctx context.Context, organizationI
 	return out, nil
 }
 
-// Change moves a group or sets its kind. A move holds the organization's row
+// Change renames a group, moves it or sets its kind. It holds the organization's row
 // for the length of the transaction, so two moves at once cannot each pass
 // the loop check against a tree the other is changing.
 func (r *organizationGroupRepository) Change(ctx context.Context, organizationID, groupID uuid.UUID, change entities.GroupChange) (entities.OrganizationGroup, error) {
@@ -108,10 +114,16 @@ func (r *organizationGroupRepository) Change(ctx context.Context, organizationID
 		if _, _, err := organization.New().Where(organization.ID.Eq(organizationID)).ForUpdate().One(txCtx, ex); err != nil {
 			return fmt.Errorf("could not hold the organization's groups: %w", err)
 		}
-		if _, err := groupOf(txCtx, ex, organizationID, groupID); err != nil {
+		current, err := groupOf(txCtx, ex, organizationID, groupID)
+		if err != nil {
 			return err
 		}
 		var m workflowgroup.Mut
+		if change.Name != nil {
+			if err := renameGroup(txCtx, ex, organizationID, current, *change.Name, &m); err != nil {
+				return err
+			}
+		}
 		if err := applyGroupChange(txCtx, ex, organizationID, groupID, change, &m); err != nil {
 			return err
 		}
@@ -126,7 +138,12 @@ func (r *organizationGroupRepository) Change(ctx context.Context, organizationID
 		if err != nil {
 			return err
 		}
+		formerNames, err := groupFormerNames(txCtx, ex, organizationID, []workflowgroup.Row{group})
+		if err != nil {
+			return err
+		}
 		changed = organizationGroupFrom(group, memberships, people)
+		changed.FormerNames = append(changed.FormerNames, formerNames[group.ID]...)
 		return nil
 	})
 	return changed, err
@@ -318,10 +335,19 @@ func membershipsOf(ctx context.Context, ex runtime.Executor, organizationID uuid
 	return memberships, people, nil
 }
 
+// groupFormerNames is the former names of groups, by group.
+func groupFormerNames(ctx context.Context, ex runtime.Executor, organizationID uuid.UUID, groups []workflowgroup.Row) (map[[16]byte][]string, error) {
+	ids := make([][16]byte, 0, len(groups))
+	for _, g := range groups {
+		ids = append(ids, g.ID)
+	}
+	return formerNamesOf(ctx, ex, organizationID, entities.FormerNameGroup, ids)
+}
+
 // organizationGroupFrom shapes a group row with its members and heads.
 func organizationGroupFrom(g workflowgroup.Row, memberships []workflowgroupmembership.Row, people map[[16]byte]entities.PersonRef) entities.OrganizationGroup {
 	out := entities.OrganizationGroup{
-		ID: g.ID, Name: g.Name, Kind: valueOr(g.Kind), Heads: []entities.PersonRef{},
+		ID: g.ID, Name: g.Name, Kind: valueOr(g.Kind), Heads: []entities.PersonRef{}, FormerNames: []string{},
 	}
 	if project, ok := g.ProjectID.Get(); ok {
 		id := uuid.UUID(project)
@@ -429,6 +455,12 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 	if err != nil {
 		return empty, err
 	}
+	// The organization's own former names: a shared person's are their
+	// home's.
+	formerNames, err := formerNamesOf(ctx, ex, organizationID, entities.FormerNamePerson, ids)
+	if err != nil {
+		return empty, err
+	}
 	scopes, err := readOrganizationScopes(ctx, ex, organizationID, ids)
 	if err != nil {
 		return empty, err
@@ -439,9 +471,10 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 		person := entities.OrganizationPerson{
 			ID: row.ID, Username: row.Username, DisplayName: valueOr(row.DisplayName), Email: valueOr(row.Email),
 			Active: row.Active, Groups: []uuid.UUID{},
-			Positions: emptyIfNil(places.positions[row.ID]),
-			Roles:     emptyIfNil(places.roles[row.ID]),
-			Projects:  scopes.projectsOf(row.ID, groupsOf[row.ID], tree),
+			Positions:   emptyIfNil(places.positions[row.ID]),
+			Roles:       emptyIfNil(places.roles[row.ID]),
+			Projects:    scopes.projectsOf(row.ID, groupsOf[row.ID], tree),
+			FormerNames: emptyIfNil(formerNames[row.ID]),
 		}
 		if main, ok := entities.MainPosition(person.Positions); ok {
 			person.ReportsTo = main.ReportsTo

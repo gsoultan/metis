@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/internal/pkg/apierr"
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/repositories/store/formername"
 	"github.com/gsoultan/metis/server/repositories/store/organization"
 	"github.com/gsoultan/metis/server/repositories/store/personapikey"
 	"github.com/gsoultan/metis/server/repositories/store/persondevice"
@@ -364,6 +365,15 @@ func (p *mergePlan) write(ctx context.Context, ex runtime.Executor) error {
 	key.SetParticipantID(p.keep.ID)
 	if _, err := personapikey.New().Where(personapikey.ParticipantID.In(ids...)).UpdateAll(ctx, ex, key); err != nil {
 		return fmt.Errorf("could not move the API keys: %w", err)
+	}
+
+	// What a merged record was called before stays the person's: the
+	// processes naming it mean the person kept.
+	var former formername.Mut
+	former.SetWorkflowUserID(p.keep.ID)
+	former.SetUpdatedAtNow()
+	if _, err := formername.New().Where(formername.WorkflowUserID.In(ids...)).UpdateAll(ctx, ex, former); err != nil {
+		return fmt.Errorf("could not move the former names: %w", err)
 	}
 
 	var gone workflowuser.Mut

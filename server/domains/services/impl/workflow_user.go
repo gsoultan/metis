@@ -37,6 +37,9 @@ type workflowUserService struct {
 	// placement is nil on a service built without WithDirectoryPlacement:
 	// an import or sync then leaves where people sit as it is.
 	placement repocontracts.DirectoryPlacementRepository
+	// formerNames is nil on a service built without WithFormerNames: a
+	// renamed person's or unit's old name then reaches nobody.
+	formerNames repocontracts.FormerNameRepository
 	// links is nil on a service built without WithSharedPersonLinks: an
 	// import then matches nobody shared from another organization, and the
 	// repository links a row of a shared person's username on its own.

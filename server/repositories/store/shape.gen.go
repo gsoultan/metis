@@ -337,6 +337,20 @@ func _assertFormShape(m m0.Form) {
 	}
 }
 
+// _assertFormerNameShape fails to compile if m0.FormerName gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertFormerNameShape(m m0.FormerName) {
+	type shape m0.FormerName
+	_ = shape{
+		m.Model,
+		m.Organization,
+		m.Kind,
+		m.Name,
+		m.WorkflowUser,
+		m.WorkflowGroup,
+	}
+}
+
 // _assertGroupShape fails to compile if m0.Group gains, loses, renames or
 // reorders a field. Regenerate: `storm generate`.
 func _assertGroupShape(m m0.Group) {
