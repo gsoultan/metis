@@ -560,6 +560,7 @@ already as Metis has it, with its outcome:
 | `update` | Their name, address or active flag changes. |
 | `linked` | Found by username with no external ID yet; it is set. |
 | `renamed` | Found by external ID under another username. `open_tasks` says how many open tasks name the old one. |
+| `shared` | Somebody another organization shares with this one. `detail` says which organization and how the row was matched. |
 | `conflict` | The username or external ID belongs to somebody else here. Not imported. |
 | `invalid` | No username, a bad address, or a value named twice in the source. Not imported. |
 
@@ -567,6 +568,21 @@ A rename that would leave open tasks addressed to the old username is applied
 only with `"move_open_tasks": true`, which readdresses those tasks, held and
 offered, to the new one in the same transaction. Without it the row is reported
 and nothing about that person changes.
+
+**People shared with your organization.** A row can name somebody another
+organization shares with yours and you accepted. The import then reaches that
+person instead of making a second one: it puts them on the project's list and
+in the groups the row names, and the summary counts them as `shared`. A row is
+matched to them first by your own external ID for them, which the import
+records the first time a row with one matches them; then by email; then by
+username. Your own people come first: a row whose external ID or username is
+one of theirs is theirs. Only people shared with your organization are
+matched, never anybody else's. Who a shared person is stays with their home
+organization, so a row's name, email, username, active flag and fields are not
+applied to them, and the summary's `notes` say where the row differed. A row
+whose email is one shared person's and whose username is another's, or that a
+second row already matched, is a `conflict`. A sync that stops naming a shared
+person does not deactivate them: their home organization decides that.
 
 To find the username for one of your ids:
 `GET /api/v1/participants?project_id=…&external_id=u-7` answers that person, or

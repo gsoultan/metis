@@ -26,6 +26,12 @@ type PersonShare struct {
 	SharedBy   string
 	AcceptedBy *string
 	AcceptedAt *time.Time
+
+	// ExternalID is the receiving organization's own id for the person: the
+	// id its directory gives them. Its import matches a row to the shared
+	// person by it, once a first import matched them by email or username,
+	// so a later rename in that directory still finds them.
+	ExternalID *string
 }
 
 func (s *PersonShare) Schema(t *storm.Table) {
@@ -37,4 +43,7 @@ func (s *PersonShare) Schema(t *storm.Table) {
 	t.Col(&s.AcceptedBy).Size(255)
 	// One share per person and organization: sharing again is the same share.
 	t.Index(&s.WorkflowUser, &s.ToOrganization).Unique().Named("ux_person_shares_person_to")
+	t.Col(&s.ExternalID).Size(255)
+	// One shared person per id in the receiving organization's directory.
+	t.Index(&s.ToOrganization, &s.ExternalID).Unique().Named("ux_person_shares_to_external_id")
 }

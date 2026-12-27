@@ -328,6 +328,16 @@ func (r *workflowUserRepository) Upsert(ctx context.Context, participant entitie
 		if elsewhere {
 			return false, r.linkFromElsewhere(ctx, participant, home)
 		}
+		// Somebody another organization shares with this one is the same
+		// person too: a second record of their name would leave a task
+		// naming them to whichever of the two a read found first.
+		shared, isShared, err := sharedNamed(ctx, ex, organization, participant.Username)
+		if err != nil {
+			return false, err
+		}
+		if isShared {
+			return false, r.linkShared(ctx, participant, shared)
+		}
 	}
 	ins := workflowuser.Create()
 	ins.SetProjectID(participant.Project.ID)

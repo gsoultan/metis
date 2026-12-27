@@ -132,6 +132,11 @@ type ImportSummary struct {
 	// Linked counts the people another project of the organization already
 	// had, put on this project's list rather than made a second time.
 	Linked int `json:"linked,omitzero"`
+	// Shared counts the rows that named somebody another organization
+	// shares with this one: put on the project's list and in its groups,
+	// never made again, and never changed, because their home organization
+	// decides who they are.
+	Shared int `json:"shared,omitzero"`
 	// Notes are rows that were imported but whose name, email or active flag
 	// was not applied, because the person's home project decides them.
 	Notes []ImportProblem `json:"notes,omitzero"`
@@ -201,7 +206,7 @@ type ImportCheck struct {
 	// Read is how many rows the source returned, usable or not.
 	Read int `json:"read"`
 	// Counts are the rows by outcome: new, unchanged, update, linked,
-	// renamed, conflict and invalid.
+	// renamed, shared, conflict and invalid.
 	Counts map[string]int `json:"counts"`
 	// Fields are the names the source used, for matching columns.
 	Fields []string `json:"fields"`

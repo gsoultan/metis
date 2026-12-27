@@ -193,10 +193,20 @@ func (s *participantSyncService) deactivateMissing(ctx context.Context, projectI
 	if err != nil {
 		return 0, err
 	}
+	shared, err := s.participants.sharedIDs(ctx, projectID)
+	if err != nil {
+		return 0, err
+	}
 
 	var deactivated int
 	for _, person := range existing {
 		if _, stillNamed := named[person.Username]; stillNamed || !person.Active {
+			continue
+		}
+		if shared[person.ID] {
+			// Somebody another organization shares with this one: their
+			// home organization decides whether they are active, and
+			// writing them here would make a second record of them.
 			continue
 		}
 		if person.Project == nil || person.Project.ID != projectID {

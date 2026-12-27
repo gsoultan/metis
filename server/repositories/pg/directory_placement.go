@@ -179,7 +179,9 @@ func (r *directoryPlacementRepository) MarkSynced(ctx context.Context, projectID
 	m.SetSyncedFromID(sourceID)
 	m.SetSyncedAt(at)
 	for chunk := range slices.Chunk(usernames, groupNamesChunk) {
-		if _, err := people.reachable(workflowuser.New()).Where(workflowuser.Username.In(chunk...)).UpdateAll(ctx, ex, m); err != nil {
+		// people, not reachable: a person another organization shares is
+		// that organization's to sync, and this source did not write them.
+		if _, err := people.people(workflowuser.New()).Where(workflowuser.Username.In(chunk...)).UpdateAll(ctx, ex, m); err != nil {
 			return fmt.Errorf("could not record the sync: %w", err)
 		}
 	}
