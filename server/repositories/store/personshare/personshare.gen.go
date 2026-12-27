@@ -31,9 +31,10 @@ type Row struct {
 	SharedBy           string
 	AcceptedBy         runtime.Null[string]
 	AcceptedAt         runtime.Null[time.Time]
+	Fields             runtime.JSON
 }
 
-const nCols = 9
+const nCols = 10
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -43,10 +44,11 @@ type Query struct {
 	nt   uint8
 	top  uint8 // top-level conjuncts, ANDed at compile time
 
-	strs        [6]string
-	raws        [4][16]byte
-	tims        [4]time.Time
-	ns, nr, ntm uint8
+	strs             [6]string
+	raws             [4][16]byte
+	tims             [4]time.Time
+	jsns             [2]runtime.JSON
+	ns, nr, ntm, njs uint8
 
 	anyRaw   [3][][16]byte
 	anyStr   [3][]string
@@ -252,6 +254,7 @@ type Pred struct {
 	str    string
 	raw    [16]byte
 	tim    time.Time
+	jsn    runtime.JSON
 	anyRaw [][16]byte
 	anyStr []string
 }
@@ -271,6 +274,7 @@ var (
 	SharedBy           = TextCol{6}
 	AcceptedBy         = NullTextCol{7}
 	AcceptedAt         = NullTimeCol{8}
+	Fields             = JSONCol{9}
 )
 
 // UUIDCol addresses a uuid column.
@@ -397,6 +401,36 @@ func (h NullTimeCol) Lte(v time.Time) Pred   { return Pred{col: h.c, op: runtime
 func (h NullTimeCol) IsNull() Pred           { return Pred{col: h.c, op: runtime.OpIsNull} }
 func (h NullTimeCol) IsNotNull() Pred        { return Pred{col: h.c, op: runtime.OpIsNotNull} }
 
+// JSONCol addresses a jsonb column.
+type JSONCol struct{ c uint8 }
+
+func (h JSONCol) Asc() Sort           { return ord(runtime.Asc, h.c) }
+func (h JSONCol) Desc() Sort          { return ord(runtime.Desc, h.c) }
+func (h JSONCol) AscNullsFirst() Sort { return ord(runtime.AscNullsFirst, h.c) }
+func (h JSONCol) DescNullsLast() Sort { return ord(runtime.DescNullsLast, h.c) }
+
+func (h JSONCol) Contains(v runtime.JSON) Pred {
+	return Pred{col: h.c, op: runtime.OpJSONContains, jsn: v}
+}
+func (h JSONCol) ContainedBy(v runtime.JSON) Pred {
+	return Pred{col: h.c, op: runtime.OpJSONContainedBy, jsn: v}
+}
+func (h JSONCol) HasAnyKey(v ...string) Pred {
+	return Pred{col: h.c, op: runtime.OpHasAnyKey, anyStr: runtime.List(v)}
+}
+func (h JSONCol) HasAllKeys(v ...string) Pred {
+	return Pred{col: h.c, op: runtime.OpHasAllKeys, anyStr: runtime.List(v)}
+}
+
+// TextLikeAny matches the document's text against each LIKE
+// pattern in v. A NULL document reads as the empty string.
+// The patterns are the caller's: escape % and _ in what they
+// quote.
+func (h JSONCol) TextLikeAny(v ...string) Pred {
+	return Pred{col: h.c, op: runtime.OpJSONTextLikeAny, anyStr: runtime.List(v)}
+}
+func (h JSONCol) IsEmpty() Pred { return Pred{col: h.c, op: runtime.OpJSONIsEmpty} }
+
 // Where applies predicates, ANDed together.
 func (q Query) Where(ps ...Pred) Query {
 	for i := range ps {
@@ -517,7 +551,7 @@ func (q *Query) leaf(p Pred) {
 		switch p.col {
 		case 0, 3, 4, 5:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 6, 7:
+		case 6, 7, 9:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
 		}
 	default:
@@ -528,6 +562,8 @@ func (q *Query) leaf(p Pred) {
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
 		case 6, 7:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
+		case 9:
+			ok = runtime.Stash(q.jsns[:], &q.njs, p.jsn)
 		}
 	}
 	if !ok {
@@ -570,47 +606,53 @@ func (q Query) ToOrganizationIDIn(v ...[16]byte) Query { return q.Where(ToOrgani
 func (q Query) ToOrganizationIDNotIn(v ...[16]byte) Query {
 	return q.Where(ToOrganizationID.NotIn(v...))
 }
-func (q Query) SharedByEq(v string) Query          { return q.Where(SharedBy.Eq(v)) }
-func (q Query) SharedByNotEq(v string) Query       { return q.Where(SharedBy.NotEq(v)) }
-func (q Query) SharedByGt(v string) Query          { return q.Where(SharedBy.Gt(v)) }
-func (q Query) SharedByGte(v string) Query         { return q.Where(SharedBy.Gte(v)) }
-func (q Query) SharedByLt(v string) Query          { return q.Where(SharedBy.Lt(v)) }
-func (q Query) SharedByLte(v string) Query         { return q.Where(SharedBy.Lte(v)) }
-func (q Query) SharedByEqLower(v string) Query     { return q.Where(SharedBy.EqLower(v)) }
-func (q Query) SharedByLike(v string) Query        { return q.Where(SharedBy.Like(v)) }
-func (q Query) SharedByILike(v string) Query       { return q.Where(SharedBy.ILike(v)) }
-func (q Query) SharedByIn(v ...string) Query       { return q.Where(SharedBy.In(v...)) }
-func (q Query) SharedByNotIn(v ...string) Query    { return q.Where(SharedBy.NotIn(v...)) }
-func (q Query) SharedByHasPrefix(v string) Query   { return q.Where(SharedBy.HasPrefix(v)) }
-func (q Query) SharedByHasSuffix(v string) Query   { return q.Where(SharedBy.HasSuffix(v)) }
-func (q Query) SharedByContains(v string) Query    { return q.Where(SharedBy.Contains(v)) }
-func (q Query) AcceptedByEq(v string) Query        { return q.Where(AcceptedBy.Eq(v)) }
-func (q Query) AcceptedByNotEq(v string) Query     { return q.Where(AcceptedBy.NotEq(v)) }
-func (q Query) AcceptedByGt(v string) Query        { return q.Where(AcceptedBy.Gt(v)) }
-func (q Query) AcceptedByGte(v string) Query       { return q.Where(AcceptedBy.Gte(v)) }
-func (q Query) AcceptedByLt(v string) Query        { return q.Where(AcceptedBy.Lt(v)) }
-func (q Query) AcceptedByLte(v string) Query       { return q.Where(AcceptedBy.Lte(v)) }
-func (q Query) AcceptedByEqLower(v string) Query   { return q.Where(AcceptedBy.EqLower(v)) }
-func (q Query) AcceptedByLike(v string) Query      { return q.Where(AcceptedBy.Like(v)) }
-func (q Query) AcceptedByILike(v string) Query     { return q.Where(AcceptedBy.ILike(v)) }
-func (q Query) AcceptedByIn(v ...string) Query     { return q.Where(AcceptedBy.In(v...)) }
-func (q Query) AcceptedByNotIn(v ...string) Query  { return q.Where(AcceptedBy.NotIn(v...)) }
-func (q Query) AcceptedByHasPrefix(v string) Query { return q.Where(AcceptedBy.HasPrefix(v)) }
-func (q Query) AcceptedByHasSuffix(v string) Query { return q.Where(AcceptedBy.HasSuffix(v)) }
-func (q Query) AcceptedByContains(v string) Query  { return q.Where(AcceptedBy.Contains(v)) }
-func (q Query) AcceptedByIsNull() Query            { return q.Where(AcceptedBy.IsNull()) }
-func (q Query) AcceptedByIsNotNull() Query         { return q.Where(AcceptedBy.IsNotNull()) }
-func (q Query) AcceptedByIsNullOrEmpty() Query     { return q.Where(AcceptedBy.IsNullOrEmpty()) }
-func (q Query) AcceptedAtEq(v time.Time) Query     { return q.Where(AcceptedAt.Eq(v)) }
-func (q Query) AcceptedAtNotEq(v time.Time) Query  { return q.Where(AcceptedAt.NotEq(v)) }
-func (q Query) AcceptedAtGt(v time.Time) Query     { return q.Where(AcceptedAt.Gt(v)) }
-func (q Query) AcceptedAtGte(v time.Time) Query    { return q.Where(AcceptedAt.Gte(v)) }
-func (q Query) AcceptedAtLt(v time.Time) Query     { return q.Where(AcceptedAt.Lt(v)) }
-func (q Query) AcceptedAtLte(v time.Time) Query    { return q.Where(AcceptedAt.Lte(v)) }
-func (q Query) AcceptedAtIsNull() Query            { return q.Where(AcceptedAt.IsNull()) }
-func (q Query) AcceptedAtIsNotNull() Query         { return q.Where(AcceptedAt.IsNotNull()) }
+func (q Query) SharedByEq(v string) Query              { return q.Where(SharedBy.Eq(v)) }
+func (q Query) SharedByNotEq(v string) Query           { return q.Where(SharedBy.NotEq(v)) }
+func (q Query) SharedByGt(v string) Query              { return q.Where(SharedBy.Gt(v)) }
+func (q Query) SharedByGte(v string) Query             { return q.Where(SharedBy.Gte(v)) }
+func (q Query) SharedByLt(v string) Query              { return q.Where(SharedBy.Lt(v)) }
+func (q Query) SharedByLte(v string) Query             { return q.Where(SharedBy.Lte(v)) }
+func (q Query) SharedByEqLower(v string) Query         { return q.Where(SharedBy.EqLower(v)) }
+func (q Query) SharedByLike(v string) Query            { return q.Where(SharedBy.Like(v)) }
+func (q Query) SharedByILike(v string) Query           { return q.Where(SharedBy.ILike(v)) }
+func (q Query) SharedByIn(v ...string) Query           { return q.Where(SharedBy.In(v...)) }
+func (q Query) SharedByNotIn(v ...string) Query        { return q.Where(SharedBy.NotIn(v...)) }
+func (q Query) SharedByHasPrefix(v string) Query       { return q.Where(SharedBy.HasPrefix(v)) }
+func (q Query) SharedByHasSuffix(v string) Query       { return q.Where(SharedBy.HasSuffix(v)) }
+func (q Query) SharedByContains(v string) Query        { return q.Where(SharedBy.Contains(v)) }
+func (q Query) AcceptedByEq(v string) Query            { return q.Where(AcceptedBy.Eq(v)) }
+func (q Query) AcceptedByNotEq(v string) Query         { return q.Where(AcceptedBy.NotEq(v)) }
+func (q Query) AcceptedByGt(v string) Query            { return q.Where(AcceptedBy.Gt(v)) }
+func (q Query) AcceptedByGte(v string) Query           { return q.Where(AcceptedBy.Gte(v)) }
+func (q Query) AcceptedByLt(v string) Query            { return q.Where(AcceptedBy.Lt(v)) }
+func (q Query) AcceptedByLte(v string) Query           { return q.Where(AcceptedBy.Lte(v)) }
+func (q Query) AcceptedByEqLower(v string) Query       { return q.Where(AcceptedBy.EqLower(v)) }
+func (q Query) AcceptedByLike(v string) Query          { return q.Where(AcceptedBy.Like(v)) }
+func (q Query) AcceptedByILike(v string) Query         { return q.Where(AcceptedBy.ILike(v)) }
+func (q Query) AcceptedByIn(v ...string) Query         { return q.Where(AcceptedBy.In(v...)) }
+func (q Query) AcceptedByNotIn(v ...string) Query      { return q.Where(AcceptedBy.NotIn(v...)) }
+func (q Query) AcceptedByHasPrefix(v string) Query     { return q.Where(AcceptedBy.HasPrefix(v)) }
+func (q Query) AcceptedByHasSuffix(v string) Query     { return q.Where(AcceptedBy.HasSuffix(v)) }
+func (q Query) AcceptedByContains(v string) Query      { return q.Where(AcceptedBy.Contains(v)) }
+func (q Query) AcceptedByIsNull() Query                { return q.Where(AcceptedBy.IsNull()) }
+func (q Query) AcceptedByIsNotNull() Query             { return q.Where(AcceptedBy.IsNotNull()) }
+func (q Query) AcceptedByIsNullOrEmpty() Query         { return q.Where(AcceptedBy.IsNullOrEmpty()) }
+func (q Query) AcceptedAtEq(v time.Time) Query         { return q.Where(AcceptedAt.Eq(v)) }
+func (q Query) AcceptedAtNotEq(v time.Time) Query      { return q.Where(AcceptedAt.NotEq(v)) }
+func (q Query) AcceptedAtGt(v time.Time) Query         { return q.Where(AcceptedAt.Gt(v)) }
+func (q Query) AcceptedAtGte(v time.Time) Query        { return q.Where(AcceptedAt.Gte(v)) }
+func (q Query) AcceptedAtLt(v time.Time) Query         { return q.Where(AcceptedAt.Lt(v)) }
+func (q Query) AcceptedAtLte(v time.Time) Query        { return q.Where(AcceptedAt.Lte(v)) }
+func (q Query) AcceptedAtIsNull() Query                { return q.Where(AcceptedAt.IsNull()) }
+func (q Query) AcceptedAtIsNotNull() Query             { return q.Where(AcceptedAt.IsNotNull()) }
+func (q Query) FieldsContains(v runtime.JSON) Query    { return q.Where(Fields.Contains(v)) }
+func (q Query) FieldsContainedBy(v runtime.JSON) Query { return q.Where(Fields.ContainedBy(v)) }
+func (q Query) FieldsHasAnyKey(v ...string) Query      { return q.Where(Fields.HasAnyKey(v...)) }
+func (q Query) FieldsHasAllKeys(v ...string) Query     { return q.Where(Fields.HasAllKeys(v...)) }
+func (q Query) FieldsTextLikeAny(v ...string) Query    { return q.Where(Fields.TextLikeAny(v...)) }
+func (q Query) FieldsIsEmpty() Query                   { return q.Where(Fields.IsEmpty()) }
 
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at" FROM "person_shares"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "fields" FROM "person_shares"`
 const countPrefix = `SELECT count(*) FROM "person_shares"`
 const existsPrefix = `SELECT 1 FROM "person_shares"`
 const existsSuffix = ` LIMIT 1`
@@ -654,6 +696,7 @@ var orderTable = [nCols][4]string{
 	{"\"shared_by\"", "\"shared_by\" DESC", "\"shared_by\" ASC NULLS FIRST", "\"shared_by\" DESC NULLS LAST"},
 	{"\"accepted_by\"", "\"accepted_by\" DESC", "\"accepted_by\" ASC NULLS FIRST", "\"accepted_by\" DESC NULLS LAST"},
 	{"\"accepted_at\"", "\"accepted_at\" DESC", "\"accepted_at\" ASC NULLS FIRST", "\"accepted_at\" DESC NULLS LAST"},
+	{"\"fields\"", "\"fields\" DESC", "\"fields\" ASC NULLS FIRST", "\"fields\" DESC NULLS LAST"},
 }
 
 // identTable is each column's bare quoted name, for the left side of a
@@ -668,6 +711,7 @@ var identTable = [nCols]string{
 	"\"shared_by\"",
 	"\"accepted_by\"",
 	"\"accepted_at\"",
+	"\"fields\"",
 }
 
 var lowering = runtime.Lowering{
@@ -690,7 +734,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [9][34]runtime.Frag{
+var fragTable = [10][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -776,6 +820,14 @@ var fragTable = [9][34]runtime.Frag{
 		runtime.OpIsNull:    {A: "\"accepted_at\" IS NULL"},
 		runtime.OpIsNotNull: {A: "\"accepted_at\" IS NOT NULL"},
 	},
+	{ // fields
+		runtime.OpJSONContains:    {A: "\"fields\" @> $"},
+		runtime.OpJSONContainedBy: {A: "\"fields\" <@ $"},
+		runtime.OpHasAnyKey:       {A: "\"fields\" ?| $"},
+		runtime.OpHasAllKeys:      {A: "\"fields\" ?& $"},
+		runtime.OpJSONTextLikeAny: {A: "COALESCE(\"fields\"::text, '') LIKE ANY($", B: ")"},
+		runtime.OpJSONIsEmpty:     {A: "COALESCE(\"fields\"::text, '') IN ('', 'null', '[]', '{}')"},
+	},
 }
 
 func fragOf(op, col uint32) runtime.Frag {
@@ -857,7 +909,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\" FROM \"person_shares\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"fields\" FROM \"person_shares\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1044,6 +1096,7 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("accepted_at", "timestamptz", 8, b)
 	}
 	r.AcceptedAt = runtime.Nullable(rv[8], runtime.Timestamptz)
+	r.Fields = runtime.JSON(runtime.JSONB(rv[9], sl))
 	return nil
 }
 
@@ -1052,6 +1105,7 @@ type binder struct {
 	strs   [6]string
 	raws   [4][16]byte
 	tims   [4]time.Time
+	jsns   [2]runtime.JSON
 	anyRaw [3][][16]byte
 	anyStr [3][]string
 	limit  int64
@@ -1080,7 +1134,7 @@ func putBinder(b *binder) {
 // own copies. Count and Exists stop here: they have no LIMIT or OFFSET.
 func (q Query) bindPreds(b *binder) []any {
 	v := b.vals[:0]
-	var ns, nr, ntm, nar, nas uint8
+	var ns, nr, ntm, njs, nar, nas uint8
 	for i := uint8(0); i < q.nt; i++ {
 		t := q.toks[i]
 		// A predicate's value or a keyset cursor's: both use the arenas.
@@ -1094,7 +1148,7 @@ func (q Query) bindPreds(b *binder) []any {
 			switch t.Col() {
 			case 0, 3, 4, 5:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 6, 7:
+			case 6, 7, 9:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
 			}
 			continue
@@ -1106,6 +1160,8 @@ func (q Query) bindPreds(b *binder) []any {
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
 		case 6, 7:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
+		case 9:
+			v = runtime.Bind(v, b.jsns[:], q.jsns[:], &njs)
 		}
 	}
 	b.vals = v
@@ -1313,7 +1369,7 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "person_shares" ("id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at"`
+const insertSQL = `INSERT INTO "person_shares" ("id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "fields") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "fields"`
 
 const updatePrefix = `UPDATE "person_shares" SET `
 const deletePrefix = `DELETE FROM "person_shares"`
@@ -1328,9 +1384,10 @@ const (
 	dSharedBy           uint64 = 1 << 4
 	dAcceptedBy         uint64 = 1 << 5
 	dAcceptedAt         uint64 = 1 << 6
+	dFields             uint64 = 1 << 7
 )
 
-const nUpdatable = 7
+const nUpdatable = 8
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
@@ -1341,6 +1398,7 @@ var setFrags = [nUpdatable]runtime.Frag{
 	{A: "\"shared_by\" = $", B: ""},            // shared_by
 	{A: "\"accepted_by\" = $", B: ""},          // accepted_by
 	{A: "\"accepted_at\" = $", B: ""},          // accepted_at
+	{A: "\"fields\" = $", B: ""},               // fields
 }
 
 // exprFrags is the SERVER-side assignment each column may take instead
@@ -1354,6 +1412,7 @@ var exprFrags = [nUpdatable]runtime.Frag{
 	{},                                    // shared_by has no server-side form
 	{},                                    // accepted_by has no server-side form
 	{A: "\"accepted_at\" = now()", B: ""}, // accepted_at = the database's clock
+	{},                                    // fields has no server-side form
 }
 
 // pkFrags addresses one row.
@@ -1374,9 +1433,10 @@ const (
 	iSharedBy           uint64 = 1 << 6
 	iAcceptedBy         uint64 = 1 << 7
 	iAcceptedAt         uint64 = 1 << 8
+	iFields             uint64 = 1 << 9
 )
 
-const nInsertable = 9
+const nInsertable = 10
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1389,6 +1449,7 @@ var insCols = [nInsertable]string{
 	"\"shared_by\"",
 	"\"accepted_by\"",
 	"\"accepted_at\"",
+	"\"fields\"",
 }
 
 // insParts and insPlaceholder come from the back end at build time; the
@@ -1397,7 +1458,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"person_shares\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"fields\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1416,7 +1477,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"fields\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1539,6 +1600,12 @@ func (m *Mut) SetAcceptedAtNull() {
 	m.expr &^= dAcceptedAt
 }
 
+func (m *Mut) SetFields(v runtime.JSON) {
+	m.row.Fields = v
+	m.dirty |= dFields
+	m.expr &^= dFields
+}
+
 // Ins stages a new row, with a setter for every insertable column. A column
 // left unset is absent from the statement, so the database default applies;
 // a zero value that was set is written.
@@ -1584,6 +1651,8 @@ func (n *Ins) insertArgs(args []any) []any {
 			args = append(args, n.row.AcceptedBy.Arg())
 		case 8:
 			args = append(args, n.row.AcceptedAt.Arg())
+		case 9:
+			args = append(args, n.row.Fields.OrNull())
 		}
 	}
 	return args
@@ -1648,6 +1717,11 @@ func (n *Ins) SetAcceptedAtNull() {
 	n.set |= iAcceptedAt
 }
 
+func (n *Ins) SetFields(v runtime.JSON) {
+	n.row.Fields = v
+	n.set |= iFields
+}
+
 // The conflict encoding: 0 none, 1 DO NOTHING on any unique index,
 // 2+2*i target i DO UPDATE, 3+2*i target i DO NOTHING.
 const conflictAny = 1
@@ -1680,7 +1754,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 7)
+	set := make([]string, 0, 8)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -1693,13 +1767,13 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [2][]uint8{
-	{2, 3, 4, 5, 6, 7, 8},
-	{2, 4, 6, 7, 8},
+	{2, 3, 4, 5, 6, 7, 8, 9},
+	{2, 4, 6, 7, 8, 9},
 }
 
 var assignNames = [2][]string{
-	{"updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at"},
-	{"updated_at", "from_organization_id", "shared_by", "accepted_by", "accepted_at"},
+	{"updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "fields"},
+	{"updated_at", "from_organization_id", "shared_by", "accepted_by", "accepted_at", "fields"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -1749,6 +1823,7 @@ var assignFor = map[string]string{
 	"shared_by":            "\"shared_by\" = EXCLUDED.\"shared_by\"",
 	"accepted_by":          "\"accepted_by\" = EXCLUDED.\"accepted_by\"",
 	"accepted_at":          "\"accepted_at\" = EXCLUDED.\"accepted_at\"",
+	"fields":               "\"fields\" = EXCLUDED.\"fields\"",
 }
 
 func assignExcluded(c string) string { return assignFor[c] }
@@ -1829,7 +1904,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x1ff}
+		n := Ins{row: *r, set: 0x3ff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -1842,7 +1917,7 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 9)
+	args := make([]any, 0, 10)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -1852,6 +1927,7 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 	args = append(args, r.SharedBy)
 	args = append(args, r.AcceptedBy.Arg())
 	args = append(args, r.AcceptedAt.Arg())
+	args = append(args, r.Fields.OrNull())
 	rows, err := ex.Query(ctx, insertSQL, args)
 	if err != nil {
 		return err
@@ -1887,13 +1963,14 @@ var copyCols = []string{
 	"shared_by",
 	"accepted_by",
 	"accepted_at",
+	"fields",
 }
 
 // rowSource walks a []Row for CopyFrom without copying any of it.
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [9]any
+	buf  [10]any
 }
 
 func (s *rowSource) Next() bool {
@@ -1914,6 +1991,7 @@ func (s *rowSource) Values() []any {
 	s.buf[6] = &r.SharedBy
 	s.buf[7] = r.AcceptedBy.Ptr()
 	s.buf[8] = r.AcceptedAt.Ptr()
+	s.buf[9] = &r.Fields
 	return s.buf[:]
 }
 
@@ -1934,7 +2012,7 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 9)
+	args := make([]any, 0, 10)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -1944,6 +2022,7 @@ func InsertOp(r Row) runtime.BatchOp {
 	args = append(args, r.SharedBy)
 	args = append(args, r.AcceptedBy.Arg())
 	args = append(args, r.AcceptedAt.Arg())
+	args = append(args, r.Fields.OrNull())
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
 }
 
@@ -2186,6 +2265,8 @@ func (m Mut) updateArgs(args []any) []any {
 			args = append(args, m.row.AcceptedBy.Arg())
 		case 6:
 			args = append(args, m.row.AcceptedAt.Arg())
+		case 7:
+			args = append(args, m.row.Fields.OrNull())
 		}
 	}
 	return args

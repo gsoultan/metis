@@ -26,6 +26,12 @@ type PersonShare struct {
 	SharedBy   string
 	AcceptedBy *string
 	AcceptedAt *time.Time
+
+	// Fields is what the other organization records about them under its
+	// own person fields, a JSON object keyed by the field's key like
+	// WorkflowUser.Fields. Their home never sees it, and it ends with the
+	// share.
+	Fields storm.JSON
 }
 
 func (s *PersonShare) Schema(t *storm.Table) {
@@ -35,6 +41,7 @@ func (s *PersonShare) Schema(t *storm.Table) {
 	t.Col(&s.ToOrganization).OnDelete(storm.Cascade).Index()
 	t.Col(&s.SharedBy).Size(255)
 	t.Col(&s.AcceptedBy).Size(255)
+	t.Col(&s.Fields).Default(emptyJSONObject)
 	// One share per person and organization: sharing again is the same share.
 	t.Index(&s.WorkflowUser, &s.ToOrganization).Unique().Named("ux_person_shares_person_to")
 }

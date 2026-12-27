@@ -2254,9 +2254,13 @@ groups with none marked main finds nobody, and says why.
 somebody another organization shares with it, its groups can hold them with
 a role of its own, its project scopes can pick them, and an `everyone` scope
 includes them. Rules reach them through the receiving organization's groups
-only: their home organization's groups and person fields never cross, so a
-field condition passes a shared person by. Their name, password, fields and
-time away change only at home.
+and the values it keeps about them under its own person fields: their home
+organization's groups and field values never cross, and the receiving
+organization's values are never shown to their home. It sets those values as
+for its own people, with `PUT /api/v1/participants/{id}/fields?project_id=…`
+from a project that can reach them; they are kept with the share, so deleting
+one of its fields clears them too, and they end when the share ends. Their
+name, password and time away change only at home.
 
 **Who is above and below somebody.**
 `GET /api/v1/participants/{id}/managers?project_id=…&field=reports_to` lists

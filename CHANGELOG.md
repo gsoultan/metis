@@ -64,6 +64,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **An organization keeps its own field values for people shared with it.**
+  `PUT /api/v1/participants/{id}/fields?project_id=…` on somebody another
+  organization shares, from a project that can reach them, sets the values the
+  receiving organization keeps under its own fields, and its projects list
+  them and route by them. Their home organization never sees those values, and
+  its own values for them never cross. They are kept with the share
+  (migration 83 adds `person_shares.fields`), so they end when the share ends,
+  and deleting one of the organization's fields clears them too.
+
 - **Person fields belong to the organization.** People are the
   organization's, with one set of values, so the fields that describe them are
   too: one list every project shares, a key unique in the organization. The

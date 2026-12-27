@@ -661,6 +661,7 @@ func _assertPersonShareShape(m m0.PersonShare) {
 		m.SharedBy,
 		m.AcceptedBy,
 		m.AcceptedAt,
+		m.Fields,
 	}
 }
 
