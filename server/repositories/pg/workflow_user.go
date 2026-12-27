@@ -328,6 +328,16 @@ func (r *workflowUserRepository) Upsert(ctx context.Context, participant entitie
 		if elsewhere {
 			return false, r.linkFromElsewhere(ctx, participant, home)
 		}
+		// Somebody another organization shares with this one is the same
+		// person too: a second record of their name would leave a task
+		// naming them to whichever of the two a read found first.
+		shared, isShared, err := sharedNamed(ctx, ex, organization, participant.Username)
+		if err != nil {
+			return false, err
+		}
+		if isShared {
+			return false, r.linkShared(ctx, participant, shared)
+		}
 		// Somebody new may not take a name a renamed person still answers
 		// to: the processes naming it would offer the new person their work.
 		if err := claimName(ctx, ex, organization, entities.FormerNamePerson, participant.Username, [16]byte{}); err != nil {

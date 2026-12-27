@@ -86,6 +86,9 @@ type ImportParticipantsRequest struct {
 	// MoveOpenTasks lets a rename carry the open tasks naming the old
 	// username over to the new one.
 	MoveOpenTasks bool `json:"move_open_tasks,omitzero"`
+	// Confirmations answer whether rows a check asked about are the shared
+	// people it offered: {"username": "budi.s", "person_id": "…", "same": true}.
+	Confirmations []entities.SharedConfirmation `json:"confirmations,omitzero"`
 }
 
 // directoryImport is the request as the service takes it.
@@ -95,6 +98,7 @@ func (r ImportParticipantsRequest) directoryImport() entities.DirectoryImport {
 		URL: r.URL, Method: r.Method, Headers: r.Headers,
 		DSN: r.DSN, Query: r.Query,
 		Mapping: r.Mapping, MoveOpenTasks: r.MoveOpenTasks,
+		Confirmations: r.Confirmations,
 	}
 }
 
@@ -107,6 +111,9 @@ type ImportParticipantsResponse struct {
 	Renamed    int                      `json:"renamed"`
 	TasksMoved int                      `json:"tasks_moved"`
 	Groups     int                      `json:"groups"`
+	Linked     int                      `json:"linked,omitzero"`
+	Shared     int                      `json:"shared,omitzero"`
+	Confirm    int                      `json:"confirm,omitzero"`
 	Moved      int                      `json:"moved,omitzero"`
 	Changes    []entities.ImportChange  `json:"changes,omitzero"`
 	ChangesCut bool                     `json:"changes_cut,omitzero"`

@@ -40,6 +40,10 @@ type workflowUserService struct {
 	// formerNames is nil on a service built without WithFormerNames: a
 	// renamed person's or unit's old name then reaches nobody.
 	formerNames repocontracts.FormerNameRepository
+	// links is nil on a service built without WithSharedPersonLinks: an
+	// import then matches nobody shared from another organization, and the
+	// repository links a row of a shared person's username on its own.
+	links repocontracts.SharedPersonLinkRepository
 }
 
 // WorkflowUserOption configures the participant service.
@@ -79,6 +83,12 @@ func WithWorkflowRoles(roles repocontracts.WorkflowRoleRepository) WorkflowUserO
 // title, manager and roles their source names.
 func WithDirectoryPlacement(placement repocontracts.DirectoryPlacementRepository) WorkflowUserOption {
 	return func(s *workflowUserService) { s.placement = placement }
+}
+
+// WithSharedPersonLinks lets an import match its rows to the people other
+// organizations share with the project's organization.
+func WithSharedPersonLinks(links repocontracts.SharedPersonLinkRepository) WorkflowUserOption {
+	return func(s *workflowUserService) { s.links = links }
 }
 
 // NewWorkflowUserService returns the service that manages participants.
@@ -174,7 +184,19 @@ func (s *workflowUserService) joinGroups(
 	if err != nil {
 		return err
 	}
-	for _, name := range row.Groups {
+	return s.joinGroupsOf(ctx, projectID, participant.ID, row.Groups, groups, summary)
+}
+
+// joinGroupsOf puts one person in the groups a row names, making the groups
+// the project does not have yet.
+func (s *workflowUserService) joinGroupsOf(
+	ctx context.Context,
+	projectID, personID uuid.UUID,
+	names []string,
+	groups map[string]uuid.UUID,
+	summary *entities.ImportSummary,
+) error {
+	for _, name := range names {
 		groupID, known := groups[name]
 		if !known {
 			group, created, err := s.participants.EnsureGroup(ctx, projectID, name)
@@ -187,7 +209,7 @@ func (s *workflowUserService) joinGroups(
 			groupID = group.ID
 			groups[name] = groupID
 		}
-		if err := s.participants.AddToGroup(ctx, participant.ID, groupID); err != nil {
+		if err := s.participants.AddToGroup(ctx, personID, groupID); err != nil {
 			return err
 		}
 	}

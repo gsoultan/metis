@@ -192,6 +192,7 @@ func (a *App) participantService() servicecontracts.WorkflowUserService {
 			serviceimpl.WithPeopleScopes(pg.NewProjectPeopleScopeRepository(a.storm)),
 			serviceimpl.WithOrganizationGroups(pg.NewOrganizationGroupRepository(a.storm)),
 			serviceimpl.WithPersonShares(pg.NewPersonShareRepository(a.storm)),
+			serviceimpl.WithSharedPersonLinks(pg.NewSharedPersonLinkRepository(a.storm)),
 			serviceimpl.WithWorkflowRoles(pg.NewWorkflowRoleRepository(a.storm)),
 			serviceimpl.WithDirectoryPlacement(pg.NewDirectoryPlacementRepository(a.storm)),
 			serviceimpl.WithFormerNames(pg.NewFormerNameRepository(a.storm)))

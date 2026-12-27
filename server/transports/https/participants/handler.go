@@ -459,5 +459,11 @@ func decodeUpload(r *http.Request) (any, error) {
 			return nil, apierr.Invalidf("the mapping is not a JSON object of field names: %v", err)
 		}
 	}
+	// So do the answers to "is this one of the people shared with you?".
+	if raw := r.FormValue("confirmations"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &req.Confirmations); err != nil {
+			return nil, apierr.Invalidf("the confirmations are not a JSON list of {username, person_id, same}: %v", err)
+		}
+	}
 	return req, nil
 }
