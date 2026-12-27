@@ -531,7 +531,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Upgrading
 
-- **Migration 82 adds `former_names`**, an empty table. A replica on the
+- **Migration 84 adds `former_names`**, an empty table. A replica on the
   release before neither reads nor writes it: it cannot rename a unit, and an
   import it runs that renames somebody keeps no former name, as before.
 

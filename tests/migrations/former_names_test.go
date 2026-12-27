@@ -11,7 +11,7 @@ import (
 )
 
 // A database from before renamed people and groups kept their former names
-// comes out of step 82 in the model's shape, with no former names.
+// comes out of step 84 in the model's shape, with no former names.
 func TestTheFormerNamesStepAddsAnEmptyTable(t *testing.T) {
 	pool := testutils.EmptySchema(t)
 	ctx := t.Context()
@@ -25,15 +25,15 @@ func TestTheFormerNamesStepAddsAnEmptyTable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run the shipped steps: %v", err)
 	}
-	if !slices.Contains(result.Applied, 82) {
-		t.Fatalf("result %+v; want step 82 applied", result)
+	if !slices.Contains(result.Applied, 84) {
+		t.Fatalf("result %+v; want step 84 applied", result)
 	}
 	want, err := storm.Build(model.All()...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if drift := driftFrom(t, pool, want); len(drift) != 0 {
-		t.Fatalf("after step 82 the schema differs from the model: %v", drift)
+		t.Fatalf("after step 84 the schema differs from the model: %v", drift)
 	}
 	var names int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM former_names").Scan(&names); err != nil || names != 0 {
