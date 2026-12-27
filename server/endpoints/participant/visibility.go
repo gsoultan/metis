@@ -45,6 +45,27 @@ func redactPeople(ctx context.Context, s services.ServiceFacade, projectID uuid.
 	return out
 }
 
+// redactOrganizationPeople leaves out of each of an organization's people
+// the field values the caller may not read, by the organization's fields.
+// When the fields cannot be read, every value is left out.
+func redactOrganizationPeople(ctx context.Context, s services.ServiceFacade, organizationID uuid.UUID, people []entities.OrganizationPerson) []entities.OrganizationPerson {
+	fields, err := s.ListOrganizationPersonFields(ctx, organizationID)
+	hidden := entities.HiddenFrom(fields, principal.Roles(ctx))
+	if err == nil && len(hidden) == 0 {
+		return people
+	}
+	out := make([]entities.OrganizationPerson, len(people))
+	for i, person := range people {
+		if err != nil {
+			person.Fields = nil
+		} else {
+			person.Fields = redactValues(person.Fields, hidden)
+		}
+		out[i] = person
+	}
+	return out
+}
+
 func redactValues(values map[string]string, hidden []string) map[string]string {
 	if len(values) == 0 || len(hidden) == 0 {
 		return values
