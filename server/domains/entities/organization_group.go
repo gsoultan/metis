@@ -82,8 +82,8 @@ type GroupMember struct {
 }
 
 // OrganizationPerson is one of an organization's people as the
-// organization's People page lists them: who they are and which groups they
-// are in. Person field values are a project's and are not listed here.
+// organization's People page lists them: who they are, which groups they are
+// in and their person field values.
 type OrganizationPerson struct {
 	ID          uuid.UUID `json:"id"`
 	Username    string    `json:"username"`
@@ -109,6 +109,18 @@ type OrganizationPerson struct {
 	// FormerNames are the usernames the person had before they were renamed,
 	// which a process may still name them by. Alphabetical.
 	FormerNames []string `json:"former_names"`
+	// ReportsTo is who they report to in their main position: the manager
+	// a rule means by "the starter's manager". Nil for nobody.
+	ReportsTo *PersonRef `json:"reports_to,omitzero"`
+	// Projects are the organization's projects that can give them work, by
+	// name: what each project's people scope lets in, not where the record
+	// was made.
+	Projects []ProjectRef `json:"projects"`
+	// Fields are the person's values for the organization's person fields,
+	// keyed by the field's key: grade, location. Only the values the caller
+	// may read are listed, and none for somebody another organization
+	// shares: those are their home's.
+	Fields map[string]string `json:"fields,omitzero"`
 }
 
 // DuplicatePeople is a set of an organization's person records that are

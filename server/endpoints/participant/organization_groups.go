@@ -200,7 +200,7 @@ func MakeListOrganizationPeopleEndpoint(s services.ServiceFacade) endpoint.Endpo
 			return empty, nil
 		}
 		return ListOrganizationPeopleResponse{
-			People: page.Items,
+			People: redactOrganizationPeople(ctx, s, organizationID, page.Items),
 			PageInfo: PageInfo{
 				Total: page.Total, Page: page.Page, PageSize: page.PageSize,
 				HasMore: page.HasMore(),
