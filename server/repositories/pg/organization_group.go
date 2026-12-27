@@ -429,6 +429,11 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 	if err != nil {
 		return empty, err
 	}
+	scopes, err := readOrganizationScopes(ctx, ex, organizationID, ids)
+	if err != nil {
+		return empty, err
+	}
+	tree, groupsOf := treeOf(groups), membershipGroups(memberships, inOrganization)
 	out := make([]entities.OrganizationPerson, 0, len(rows))
 	for _, row := range rows {
 		person := entities.OrganizationPerson{
@@ -436,6 +441,10 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 			Active: row.Active, Groups: []uuid.UUID{},
 			Positions: emptyIfNil(places.positions[row.ID]),
 			Roles:     emptyIfNil(places.roles[row.ID]),
+			Projects:  scopes.projectsOf(row.ID, groupsOf[row.ID], tree),
+		}
+		if main, ok := entities.MainPosition(person.Positions); ok {
+			person.ReportsTo = main.ReportsTo
 		}
 		if from, isShared := shared[row.ID]; isShared {
 			// Only who they are crosses: not where their home keeps them or
@@ -445,6 +454,7 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 			home := uuid.UUID(row.ProjectID)
 			person.ProjectID = &home
 			person.ExternalID = valueOr(row.ExternalID)
+			person.Fields = participantFrom(row).Fields
 		}
 		for _, m := range memberships {
 			if m.WorkflowUserID != row.ID || !inOrganization[m.WorkflowGroupID] {
