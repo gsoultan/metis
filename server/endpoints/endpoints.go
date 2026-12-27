@@ -373,6 +373,11 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.ListPersonFields = protected("ListPersonFields")(participantEndpoints.ListPersonFields)
 	participantEndpoints.SavePersonField = designer("SavePersonField")(participantEndpoints.SavePersonField)
 	participantEndpoints.DeletePersonField = designer("DeletePersonField")(participantEndpoints.DeletePersonField)
+	// The fields are the organization's, so the organization's own routes
+	// take the same roles as a project's.
+	participantEndpoints.ListOrganizationPersonFields = protected("ListOrganizationPersonFields")(participantEndpoints.ListOrganizationPersonFields)
+	participantEndpoints.SaveOrganizationPersonField = designer("SaveOrganizationPersonField")(participantEndpoints.SaveOrganizationPersonField)
+	participantEndpoints.DeleteOrganizationPersonField = designer("DeleteOrganizationPersonField")(participantEndpoints.DeleteOrganizationPersonField)
 	participantEndpoints.PreviewPeopleMatch = designer("PreviewPeopleMatch")(participantEndpoints.PreviewPeopleMatch)
 	participantEndpoints.SetParticipantFields = designer("SetParticipantFields")(participantEndpoints.SetParticipantFields)
 

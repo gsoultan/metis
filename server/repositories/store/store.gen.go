@@ -8202,9 +8202,7 @@ func (p PersonDeviceWithProjectQuery) All(ctx context.Context, ex runtime.Execut
 // PersonFieldWithOrganizationRow is person_fields with its Organization loaded.
 type PersonFieldWithOrganizationRow struct {
 	personfield.Row
-	// A pointer because the link is optional. nil means the row has no
-	// Organization, which is different from having one that failed to load.
-	Organization *organization.Row
+	Organization organization.Row
 }
 
 type PersonFieldWithOrganizationQuery struct {
@@ -8285,10 +8283,7 @@ func (p PersonFieldWithOrganizationQuery) All(ctx context.Context, ex runtime.Ex
 	ids := make([][16]byte, 0, len(parents))
 	for i, r := range parents {
 		out[i] = PersonFieldWithOrganizationRow{Row: r}
-		key, ok := r.OrganizationID.Get()
-		if !ok {
-			continue
-		}
+		key := r.OrganizationID
 		if !seen[key] {
 			seen[key] = true
 			ids = append(ids, key)
@@ -8309,17 +8304,14 @@ func (p PersonFieldWithOrganizationQuery) All(ctx context.Context, ex runtime.Ex
 		by[targets[i].ID] = i
 	}
 	for i := range out {
-		key, ok := out[i].Row.OrganizationID.Get()
-		if !ok {
-			continue
-		}
+		key := out[i].Row.OrganizationID
 		j, ok := by[key]
 		if !ok {
 			// A foreign key pointing at a row that is not there. The database
 			// forbids it, so reaching this means the constraint was dropped.
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "person_fields", "organizations")
 		}
-		out[i].Organization = &targets[j]
+		out[i].Organization = targets[j]
 	}
 	return out, nil
 }
@@ -8327,7 +8319,9 @@ func (p PersonFieldWithOrganizationQuery) All(ctx context.Context, ex runtime.Ex
 // PersonFieldWithProjectRow is person_fields with its Project loaded.
 type PersonFieldWithProjectRow struct {
 	personfield.Row
-	Project project.Row
+	// A pointer because the link is optional. nil means the row has no
+	// Project, which is different from having one that failed to load.
+	Project *project.Row
 }
 
 type PersonFieldWithProjectQuery struct {
@@ -8408,7 +8402,10 @@ func (p PersonFieldWithProjectQuery) All(ctx context.Context, ex runtime.Executo
 	ids := make([][16]byte, 0, len(parents))
 	for i, r := range parents {
 		out[i] = PersonFieldWithProjectRow{Row: r}
-		key := r.ProjectID
+		key, ok := r.ProjectID.Get()
+		if !ok {
+			continue
+		}
 		if !seen[key] {
 			seen[key] = true
 			ids = append(ids, key)
@@ -8429,14 +8426,17 @@ func (p PersonFieldWithProjectQuery) All(ctx context.Context, ex runtime.Executo
 		by[targets[i].ID] = i
 	}
 	for i := range out {
-		key := out[i].Row.ProjectID
+		key, ok := out[i].Row.ProjectID.Get()
+		if !ok {
+			continue
+		}
 		j, ok := by[key]
 		if !ok {
 			// A foreign key pointing at a row that is not there. The database
 			// forbids it, so reaching this means the constraint was dropped.
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "person_fields", "projects")
 		}
-		out[i].Project = targets[j]
+		out[i].Project = &targets[j]
 	}
 	return out, nil
 }

@@ -47,10 +47,15 @@ type Endpoints struct {
 	ListPersonFields        endpoint.Endpoint
 	SavePersonField         endpoint.Endpoint
 	DeletePersonField       endpoint.Endpoint
-	SetParticipantFields    endpoint.Endpoint
-	PreviewPeopleMatch      endpoint.Endpoint
-	GetPeopleScope          endpoint.Endpoint
-	SetPeopleScope          endpoint.Endpoint
+
+	ListOrganizationPersonFields  endpoint.Endpoint
+	SaveOrganizationPersonField   endpoint.Endpoint
+	DeleteOrganizationPersonField endpoint.Endpoint
+
+	SetParticipantFields endpoint.Endpoint
+	PreviewPeopleMatch   endpoint.Endpoint
+	GetPeopleScope       endpoint.Endpoint
+	SetPeopleScope       endpoint.Endpoint
 
 	ListOrganizationGroups        endpoint.Endpoint
 	OrganizationGroupMembers      endpoint.Endpoint
@@ -100,9 +105,14 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		ListPersonFields:        MakeListPersonFieldsEndpoint(s),
 		SavePersonField:         MakeSavePersonFieldEndpoint(s),
 		DeletePersonField:       MakeDeletePersonFieldEndpoint(s),
-		SetParticipantFields:    MakeSetParticipantFieldsEndpoint(s),
-		GetPeopleScope:          MakeGetPeopleScopeEndpoint(s),
-		SetPeopleScope:          MakeSetPeopleScopeEndpoint(s),
+
+		ListOrganizationPersonFields:  MakeListOrganizationPersonFieldsEndpoint(s),
+		SaveOrganizationPersonField:   MakeSaveOrganizationPersonFieldEndpoint(s),
+		DeleteOrganizationPersonField: MakeDeleteOrganizationPersonFieldEndpoint(s),
+
+		SetParticipantFields: MakeSetParticipantFieldsEndpoint(s),
+		GetPeopleScope:       MakeGetPeopleScopeEndpoint(s),
+		SetPeopleScope:       MakeSetPeopleScopeEndpoint(s),
 
 		ListOrganizationGroups:        MakeListOrganizationGroupsEndpoint(s),
 		OrganizationGroupMembers:      MakeOrganizationGroupMembersEndpoint(s),

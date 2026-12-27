@@ -9,7 +9,7 @@ import (
 
 // formerNamesVersion adds the table of the names people and groups had
 // before they were renamed.
-const formerNamesVersion = 81
+const formerNamesVersion = 82
 
 // formerNamesDDL makes a new, empty table. A replica on the release before
 // neither reads nor writes it: it renames nobody's group, and a username it
