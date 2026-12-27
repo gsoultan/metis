@@ -2,8 +2,11 @@ package participant
 
 import "github.com/gsoultan/metis/server/domains/entities"
 
+// ListPersonFieldsRequest names the project, or the organization, whose
+// fields to list.
 type ListPersonFieldsRequest struct {
-	ProjectID string `json:"-"`
+	ProjectID      string `json:"-"`
+	OrganizationID string `json:"-"`
 }
 
 type ListPersonFieldsResponse struct {
@@ -14,21 +17,24 @@ type ListPersonFieldsResponse struct {
 func (r ListPersonFieldsResponse) Failed() error { return r.Err }
 
 // SavePersonFieldRequest defines or changes the field the path names.
+// It names the project it is saved from, or the organization.
 type SavePersonFieldRequest struct {
-	ProjectID string   `json:"-"`
-	Key       string   `json:"-"`
-	Label     string   `json:"label"`
-	Kind      string   `json:"kind"`
-	Options   []string `json:"options"`
-	Position  int      `json:"position"`
+	ProjectID      string   `json:"-"`
+	OrganizationID string   `json:"-"`
+	Key            string   `json:"-"`
+	Label          string   `json:"label"`
+	Kind           string   `json:"kind"`
+	Options        []string `json:"options"`
+	Position       int      `json:"position"`
 	// Visibility is who may read people's values. Left out, the field keeps
 	// what it had. Only an administrator changes it.
 	Visibility *entities.FieldVisibility `json:"visibility,omitzero"`
 }
 
 type DeletePersonFieldRequest struct {
-	ProjectID string `json:"-"`
-	Key       string `json:"-"`
+	ProjectID      string `json:"-"`
+	OrganizationID string `json:"-"`
+	Key            string `json:"-"`
 }
 
 type PersonFieldResponse struct {

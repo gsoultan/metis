@@ -15,7 +15,7 @@ import (
 	"github.com/gsoultan/metis/server/domains/logic/personfields"
 )
 
-// What the server's log says of a change to a project's person fields. The
+// What the server's log says of a change to an organization's person fields. The
 // values are not said: they are facts about people. Who changed what, and
 // whose, is.
 const (
@@ -37,15 +37,44 @@ func (s *workflowUserService) ListPersonFields(ctx context.Context, projectID uu
 	return s.fields.ListByProject(ctx, projectID)
 }
 
-// SavePersonField defines a field or changes one. A new field goes after the
-// others unless it says where; a changed one keeps its kind, because every
-// person's value was checked against the kind it had.
+func (s *workflowUserService) ListOrganizationPersonFields(ctx context.Context, organizationID uuid.UUID) ([]entities.PersonField, error) {
+	if s.fields == nil {
+		return nil, errNoPersonFields
+	}
+	if organizationID == uuid.Nil {
+		return nil, apierr.Invalidf("an organization is required")
+	}
+	return s.fields.ListByOrganization(ctx, organizationID)
+}
+
+// SavePersonField defines a field of the project's organization or changes
+// one, from the project.
 func (s *workflowUserService) SavePersonField(ctx context.Context, projectID uuid.UUID, field entities.PersonField, actor string) (entities.PersonField, error) {
 	existing, err := s.ListPersonFields(ctx, projectID)
 	if err != nil {
 		return entities.PersonField{}, err
 	}
-	field, err = personfields.Normalize(field)
+	field.Project = &entities.Project{ID: projectID}
+	field.OrganizationID = uuid.Nil
+	return s.savePersonField(ctx, existing, field, actor)
+}
+
+func (s *workflowUserService) SaveOrganizationPersonField(ctx context.Context, organizationID uuid.UUID, field entities.PersonField, actor string) (entities.PersonField, error) {
+	existing, err := s.ListOrganizationPersonFields(ctx, organizationID)
+	if err != nil {
+		return entities.PersonField{}, err
+	}
+	field.Project = nil
+	field.OrganizationID = organizationID
+	return s.savePersonField(ctx, existing, field, actor)
+}
+
+// savePersonField defines a field or changes one, among the organization's
+// existing fields. A new field goes after the others unless it says where;
+// a changed one keeps its kind, because every person's value was checked
+// against the kind it had.
+func (s *workflowUserService) savePersonField(ctx context.Context, existing []entities.PersonField, field entities.PersonField, actor string) (entities.PersonField, error) {
+	field, err := personfields.Normalize(field)
 	if err != nil {
 		return entities.PersonField{}, apierr.Invalidf("%s", err.Error())
 	}
@@ -55,21 +84,24 @@ func (s *workflowUserService) SavePersonField(ctx context.Context, projectID uui
 		return entities.PersonField{}, apierr.Invalidf("%s is a %s field and stays one; to keep another kind of value, add a new field",
 			existing[index].Label, existing[index].Kind)
 	case index < 0 && len(existing) >= personfields.MaxFields:
-		return entities.PersonField{}, apierr.Invalidf("a project keeps at most %d person fields", personfields.MaxFields)
+		return entities.PersonField{}, apierr.Invalidf("an organization keeps at most %d person fields", personfields.MaxFields)
 	case index < 0 && field.Position == 0:
 		field.Position = len(existing) + 1
 	}
-	field.Project = &entities.Project{ID: projectID}
 	saved, err := s.fields.Save(ctx, field)
 	if err != nil {
 		return entities.PersonField{}, err
 	}
-	log.Info().Str("actor", actor).Str("project", projectID.String()).Str("field", saved.Key).
-		Str("visibility", saved.Visibility.Who).Strs("visibility_roles", saved.Visibility.Roles).Msg(personFieldSaved)
+	event := log.Info().Str("actor", actor).Str("organization", saved.OrganizationID.String())
+	if field.Project != nil {
+		event = event.Str("project", field.Project.ID.String())
+	}
+	event.Str("field", saved.Key).Str("visibility", saved.Visibility.Who).Strs("visibility_roles", saved.Visibility.Roles).Msg(personFieldSaved)
 	return saved, nil
 }
 
-// DeletePersonField removes a field and everybody's value for it, together.
+// DeletePersonField removes a field of the project's organization and its
+// people's values for it, together.
 func (s *workflowUserService) DeletePersonField(ctx context.Context, projectID uuid.UUID, key, actor string) error {
 	if s.fields == nil {
 		return errNoPersonFields
@@ -77,10 +109,24 @@ func (s *workflowUserService) DeletePersonField(ctx context.Context, projectID u
 	if projectID == uuid.Nil {
 		return apierr.Invalidf("a project is required")
 	}
-	if err := s.fields.Delete(ctx, projectID, key); err != nil {
+	if err := s.fields.DeleteInProject(ctx, projectID, key); err != nil {
 		return err
 	}
 	log.Info().Str("actor", actor).Str("project", projectID.String()).Str("field", key).Msg(personFieldDeleted)
+	return nil
+}
+
+func (s *workflowUserService) DeleteOrganizationPersonField(ctx context.Context, organizationID uuid.UUID, key, actor string) error {
+	if s.fields == nil {
+		return errNoPersonFields
+	}
+	if organizationID == uuid.Nil {
+		return apierr.Invalidf("an organization is required")
+	}
+	if err := s.fields.DeleteInOrganization(ctx, organizationID, key); err != nil {
+		return err
+	}
+	log.Info().Str("actor", actor).Str("organization", organizationID.String()).Str("field", key).Msg(personFieldDeleted)
 	return nil
 }
 

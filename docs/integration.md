@@ -2155,16 +2155,23 @@ about approvals more than any other.
 
 ## Offering a step to the people who match
 
-A project keeps its own facts about its people: department, location, grade,
+An organization keeps facts about its people: department, location, grade,
 unit. Define them once, then a step can be offered to "the managers in the
-starter's department" without a team for every grade and place.
+starter's department" without a team for every grade and place. The fields
+are the organization's, shared by all its projects: a person has one set of
+values, so a key means the same thing in every project.
 
 **Fields.** `PUT /api/v1/person-fields/{key}?project_id=…` defines one, with a
 `label` and a `kind`: `text`, `choice` (with `options`, in order, so "at or
 above Manager" means something), `yes_no` or `person` (a username, such as
 Reports to) or `number` (tested with `above`, `below` and `between`, such as
 an approval limit). `GET /api/v1/person-fields` lists them and `DELETE` removes one
-with everybody's value for it. A person's values are set with
+with everybody's value for it. Each of these acts on the fields of the
+project's organization; the same calls on the organization itself are
+`GET /api/v1/organizations/{id}/person-fields` and
+`PUT`/`DELETE /api/v1/organizations/{id}/person-fields/{key}`, with the same
+bodies and roles. A key is one field in the organization: saving `grade` from
+another project changes that field, and cannot change its kind. A person's values are set with
 `PUT /api/v1/participants/{id}/fields` (`{"fields": {"department": "Finance"}}`,
 an empty value clears one), or by an import or sync that maps a column as
 `field.<key>`. Defining fields and setting values take the Designer role; a
