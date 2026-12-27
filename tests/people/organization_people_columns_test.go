@@ -13,7 +13,13 @@ import (
 // orgPeople lists the organization's people, by username.
 func (w world) orgPeople(t *testing.T) map[string]entities.OrganizationPerson {
 	t.Helper()
-	code, raw := w.do(t, http.MethodGet, "/api/v1/organizations/"+w.org.String()+"/people", w.userToken, nil)
+	return w.orgPeopleAs(t, w.userToken)
+}
+
+// orgPeopleAs lists the organization's people as the holder of token.
+func (w world) orgPeopleAs(t *testing.T, token string) map[string]entities.OrganizationPerson {
+	t.Helper()
+	code, raw := w.do(t, http.MethodGet, "/api/v1/organizations/"+w.org.String()+"/people", token, nil)
 	var out struct {
 		People []entities.OrganizationPerson `json:"people"`
 	}
@@ -85,4 +91,33 @@ func TestAnOrganizationsPeopleShowWhoTheyReportToAndWhereTheyWork(t *testing.T) 
 			t.Fatalf("ada still works in hiring: %v", got)
 		}
 	})
+}
+
+// TestAnOrganizationsPeopleShowTheFieldValuesTheCallerMayRead: the People
+// list carries each person's field values, such as their grade, and leaves
+// out the values of a field the caller may not read.
+func TestAnOrganizationsPeopleShowTheFieldValuesTheCallerMayRead(t *testing.T) {
+	w := newWorld(t)
+	ada := w.personID(t, "ada")
+	if code, body := w.defineField(t, "grade", map[string]any{"label": "Grade", "kind": "choice", "options": []string{"Staff", "Manager"}}); code != http.StatusOK {
+		t.Fatalf("define grade: %d %s", code, body)
+	}
+	if code, body := w.defineField(t, "salary_band", map[string]any{"label": "Salary band", "kind": "text", "visibility": map[string]any{"who": "admins"}}); code != http.StatusOK {
+		t.Fatalf("define salary band: %d %s", code, body)
+	}
+	if code, body := w.setFields(t, w.userToken, ada, map[string]string{"grade": "Manager", "salary_band": "C"}); code != http.StatusOK {
+		t.Fatalf("set ada's fields: %d %s", code, body)
+	}
+
+	if got := w.orgPeople(t)["ada"].Fields; got["grade"] != "Manager" || got["salary_band"] != "C" {
+		t.Fatalf("an administrator reads ada's fields as %v, want her grade and salary band", got)
+	}
+	designer := w.tokenFor(t, "dewi", entities.RoleDesigner)
+	got := w.orgPeopleAs(t, designer)["ada"].Fields
+	if got["grade"] != "Manager" {
+		t.Fatalf("a designer reads ada's fields as %v, want her grade", got)
+	}
+	if _, ok := got["salary_band"]; ok {
+		t.Fatalf("a designer read ada's salary band, which only administrators may: %v", got)
+	}
 }

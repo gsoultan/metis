@@ -454,6 +454,7 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 			home := uuid.UUID(row.ProjectID)
 			person.ProjectID = &home
 			person.ExternalID = valueOr(row.ExternalID)
+			person.Fields = participantFrom(row).Fields
 		}
 		for _, m := range memberships {
 			if m.WorkflowUserID != row.ID || !inOrganization[m.WorkflowGroupID] {

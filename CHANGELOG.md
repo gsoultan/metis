@@ -70,7 +70,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   "the starter's manager"), and `projects`, the organization's projects that
   can give them work as each project's people scope says: picked by name, in a
   chosen group or a group inside it, or everyone. The page reads every scope
-  once, however many projects there are.
+  once, however many projects there are. Each person also carries `fields`, their
+  values for the organization's person fields (such as `grade`), without the
+  values of a field the caller may not read, and without any for somebody
+  another organization shares.
 
 - **Person fields belong to the organization.** People are the
   organization's, with one set of values, so the fields that describe them are
