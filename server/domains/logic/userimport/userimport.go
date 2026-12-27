@@ -18,8 +18,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/mail"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -71,6 +74,9 @@ type Row struct {
 	// Place is where the source says the person sits, when its mapping
 	// names their unit or roles.
 	Place Place
+	// Lines are every line that named the person, when the source lists
+	// them once per position; Line is the first.
+	Lines []int
 }
 
 // Problem is one row that could not be imported, and why.
@@ -293,13 +299,22 @@ func personFieldsOf(record Record) map[string]string {
 // The half of Parse that is not about commas. A source that speaks JSON or SQL
 // produces records and calls this; nothing about duplicate names, addresses or
 // the active column is decided twice.
+//
+// One person can hold several positions, and an HR export commonly lists them
+// once per position. Rows with the same external ID, or the same username when
+// they have none, are one person: their positions, teams and roles are joined,
+// and the first row's position is their main one. Everything else about them
+// must agree, or every one of their rows is refused, because nothing says which
+// row is right.
 func FromRecords(records []Record) Result {
 	var result Result
-	seen := map[string]int{}
-	seenExternal := map[string]int{}
+	type person struct{ rows []Row }
+	var people []*person
+	byExternal := map[string]*person{}
+	byUsername := map[string]*person{}
 
 	for _, record := range records {
-		if len(result.Rows) >= MaxRows {
+		if len(people) >= MaxRows {
 			result.Problems = append(result.Problems, Problem{
 				Line:   record.Line,
 				Reason: fmt.Sprintf("more than %d participants; the rest were not read", MaxRows),
@@ -311,32 +326,148 @@ func FromRecords(records []Record) Result {
 			result.Problems = append(result.Problems, *problem)
 			continue
 		}
-		if first, duplicate := seen[strings.ToLower(row.Username)]; duplicate {
+		username := strings.ToLower(row.Username)
+		// An external ID is compared exactly: it is the application's, and
+		// "A1" and "a1" may well be two people there.
+		var same *person
+		if row.ExternalID != "" {
+			same = byExternal[row.ExternalID]
+		} else if named := byUsername[username]; named != nil && named.rows[0].ExternalID == "" {
+			same = named
+		}
+		if same != nil {
+			same.rows = append(same.rows, row)
+			continue
+		}
+		if named := byUsername[username]; named != nil {
+			// The same username with another external ID, or one row with
+			// an ID and one without: two people of one name, or one named
+			// two ways. Neither can be guessed.
 			result.Problems = append(result.Problems, Problem{
 				Line:     record.Line,
 				Username: row.Username,
-				Reason:   fmt.Sprintf("already named on line %d", first),
+				Reason:   fmt.Sprintf("already named on line %d", named.rows[0].Line),
 			})
 			continue
 		}
-		// An external ID twice is one person named twice, which says nothing
-		// about which of the two rows is right. Compared exactly: an id is the
-		// application's, and "A1" and "a1" may well be two people there.
+		p := &person{rows: []Row{row}}
+		people = append(people, p)
+		byUsername[username] = p
 		if row.ExternalID != "" {
-			if first, duplicate := seenExternal[row.ExternalID]; duplicate {
-				result.Problems = append(result.Problems, Problem{
-					Line:     record.Line,
-					Username: row.Username,
-					Reason:   fmt.Sprintf("external ID %q is already named on line %d", row.ExternalID, first),
-				})
-				continue
-			}
-			seenExternal[row.ExternalID] = record.Line
+			byExternal[row.ExternalID] = p
 		}
-		seen[strings.ToLower(row.Username)] = record.Line
-		result.Rows = append(result.Rows, row)
 	}
+	for _, p := range people {
+		row, reason := joinRows(p.rows)
+		if reason == "" {
+			result.Rows = append(result.Rows, row)
+			continue
+		}
+		for _, refused := range p.rows {
+			result.Problems = append(result.Problems, Problem{Line: refused.Line, Username: refused.Username, Reason: reason})
+		}
+	}
+	sortProblems(result.Problems)
 	return result
+}
+
+// joinRows makes one person of the rows that name them, one per position, or
+// says why they cannot be: the rows disagree about who the person is, or put
+// them in one unit twice.
+func joinRows(rows []Row) (Row, string) {
+	joined := rows[0]
+	if len(rows) == 1 {
+		return joined, ""
+	}
+	units := map[string]int{}
+	if joined.Place.Placed && joined.Place.Unit != "" {
+		units[strings.ToLower(joined.Place.Unit)] = joined.Line
+	}
+	joined.Lines = []int{joined.Line}
+	for _, row := range rows[1:] {
+		joined.Lines = append(joined.Lines, row.Line)
+		if differs := disagreement(joined, row); differs != "" {
+			return Row{}, fmt.Sprintf("lines %s name one person, but disagree on the %s; one person's rows may differ only in their position, teams and roles",
+				lineList(rowLines(rows)), differs)
+		}
+		joined.Groups = union(joined.Groups, row.Groups)
+		if row.Place.RolesSet {
+			joined.Place.RolesSet = true
+			joined.Place.Roles = union(joined.Place.Roles, row.Place.Roles)
+		}
+		if !row.Place.Placed || row.Place.Unit == "" {
+			continue
+		}
+		key := strings.ToLower(row.Place.Unit)
+		if first, twice := units[key]; twice {
+			return Row{}, fmt.Sprintf("lines %d and %d both put them in %s; one person holds one position in a unit", first, row.Line, row.Place.Unit)
+		}
+		units[key] = row.Line
+		position := Position{Unit: row.Place.Unit, Title: row.Place.Title, ReportsTo: row.Place.ReportsTo}
+		if !joined.Place.Placed || joined.Place.Unit == "" {
+			// The first row named no unit: the first that does is the
+			// main position.
+			joined.Place.Placed, joined.Place.Unit, joined.Place.Title, joined.Place.ReportsTo = true, position.Unit, position.Title, position.ReportsTo
+			continue
+		}
+		joined.Place.Also = append(joined.Place.Also, position)
+	}
+	return joined, ""
+}
+
+// disagreement names what two rows of one person say differently about who
+// they are, or is empty.
+func disagreement(a, b Row) string {
+	var differs []string
+	if !strings.EqualFold(a.Username, b.Username) {
+		differs = append(differs, "username")
+	}
+	if a.DisplayName != b.DisplayName {
+		differs = append(differs, "name")
+	}
+	if !strings.EqualFold(a.Email, b.Email) {
+		differs = append(differs, "email")
+	}
+	if a.Active != b.Active {
+		differs = append(differs, "active")
+	}
+	if !maps.Equal(a.Fields, b.Fields) {
+		differs = append(differs, "fields")
+	}
+	return strings.Join(differs, ", ")
+}
+
+func rowLines(rows []Row) []int {
+	lines := make([]int, len(rows))
+	for i, row := range rows {
+		lines[i] = row.Line
+	}
+	return lines
+}
+
+// lineList is "4, 9 and 12".
+func lineList(lines []int) string {
+	words := make([]string, len(lines))
+	for i, line := range lines {
+		words[i] = strconv.Itoa(line)
+	}
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+}
+
+// union is a's names, then b's not already there, compared without case.
+func union(a, b []string) []string {
+	seen := make(map[string]bool, len(a)+len(b))
+	out := make([]string, 0, len(a)+len(b))
+	for _, name := range append(slices.Clone(a), b...) {
+		if key := strings.ToLower(name); !seen[key] {
+			seen[key] = true
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // readActive reads the active column, which is absent far more often than not.

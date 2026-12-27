@@ -65,14 +65,18 @@ func TestAConflictingRowIsRefusedAndTheRestImports(t *testing.T) {
 			"1003,ada\n"+ // ada already belongs to 1001
 			"1001,bob\n"+ // 1001 renamed to bob, but bob is 1002
 			"1004,carol\n"+
-			"1004,dan\n")) // the same id twice
+			"1004,dan\n"+ // the same id twice, under another name
+			"1005,eve\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if summary.Created != 1 {
-		t.Fatalf("only carol is new: %+v", summary)
+		t.Fatalf("only eve is new: %+v", summary)
 	}
-	for line, want := range map[int]string{2: "already belongs to external ID", 3: "already belongs to somebody else", 5: "already named on line 4"} {
+	// One ID is one person, whose rows may differ only in their position:
+	// nothing says whether carol or dan is right, so neither is written.
+	for line, want := range map[int]string{2: "already belongs to external ID", 3: "already belongs to somebody else",
+		4: "lines 4 and 5 name one person, but disagree on the username", 5: "lines 4 and 5 name one person, but disagree on the username"} {
 		if reason := problemFor(summary, line); !strings.Contains(reason, want) {
 			t.Errorf("line %d: want %q, got %q", line, want, reason)
 		}

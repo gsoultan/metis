@@ -563,7 +563,18 @@ already as Metis has it, with its outcome:
 | `shared` | Somebody another organization shares with this one. `detail` says which organization and how the row was matched. |
 | `confirm` | May be somebody another organization shares with this one: same username or home email, but nothing your organization recorded for them. `candidate` says who. Not imported until you answer. |
 | `conflict` | The username or external ID belongs to somebody else here. Not imported. |
-| `invalid` | No username, a bad address, or a value named twice in the source. Not imported. |
+| `invalid` | No username, a bad address, a username named with two external IDs, or one person's rows disagreeing (see below). Not imported. |
+
+**One person, several positions.** An HR export often lists somebody once per
+position. Rows with the same external ID, or the same username when they have
+none, are one person: the first row's unit, title and manager are their main
+position, every other row's unit is one more position, and their teams and
+roles are joined. A check lists them once, with `lines` (every line that named
+them) and `positions` (`unit`, `title`, `reports_to`, `main`). Their rows must
+agree on everything else (username, name, email, active and fields), and may
+not put them in one unit twice; otherwise every one of their rows is
+`invalid`, because nothing says which row is right. A sync ends a position it
+gave before and no longer lists, and leaves positions given by hand alone.
 
 A rename that would leave open tasks addressed to the old username is applied
 only with `"move_open_tasks": true`, which readdresses those tasks, held and
