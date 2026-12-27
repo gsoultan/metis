@@ -100,6 +100,13 @@ type OrganizationPerson struct {
 	// name, and Roles the names of the roles they hold, alphabetically.
 	Positions []PersonPosition `json:"positions"`
 	Roles     []string         `json:"roles"`
+	// ReportsTo is who they report to in their main position: the manager
+	// a rule means by "the starter's manager". Nil for nobody.
+	ReportsTo *PersonRef `json:"reports_to,omitzero"`
+	// Projects are the organization's projects that can give them work, by
+	// name: what each project's people scope lets in, not where the record
+	// was made.
+	Projects []ProjectRef `json:"projects"`
 }
 
 // DuplicatePeople is a set of an organization's person records that are

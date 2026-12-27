@@ -64,6 +64,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **The organization's People list says who each person reports to and where
+  they work.** `GET /api/v1/organizations/{id}/people` gives each person
+  `reports_to`, the manager of their main position (the one a rule means by
+  "the starter's manager"), and `projects`, the organization's projects that
+  can give them work as each project's people scope says: picked by name, in a
+  chosen group or a group inside it, or everyone. The page reads every scope
+  once, however many projects there are.
+
 - **Cleaning up People nothing needs.** `GET /api/v1/participants/uses`
   lists a project's people, each with what still needs them: open tasks they
   hold, are offered or delegated; live process models and decision tables that
