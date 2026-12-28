@@ -72,6 +72,14 @@ type UnclaimTaskRequest struct {
 	Reason string `json:"reason,omitzero"`
 }
 
+// ForwardTaskRequest offers a task to the people and units named, with why.
+type ForwardTaskRequest struct {
+	ID     string   `json:"id"`
+	People []string `json:"people,omitzero"`
+	Units  []string `json:"units,omitzero"`
+	Reason string   `json:"reason,omitzero"`
+}
+
 // RematchTaskResponse is who the task is offered to now, and why.
 type RematchTaskResponse struct {
 	Outcome *entities.MatchOutcome `json:"outcome,omitzero"`

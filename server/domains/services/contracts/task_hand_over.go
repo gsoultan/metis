@@ -18,3 +18,23 @@ type HandOver struct {
 	// whose work it is must.
 	Reason string
 }
+
+// MaxForwardTargets bounds how many people and units one forward names
+// together: a task offered to more is a broadcast, which a unit says better.
+const MaxForwardTargets = 50
+
+// Forward says who is forwarding a task, to which people and units, and why.
+// The task is offered to them in place of whoever it was held by or offered
+// to, and the first of them to claim it holds it.
+type Forward struct {
+	// Actor is the signed-in caller, from the verified token.
+	Actor string
+	// People are usernames: accounts of the organization, or active people
+	// of the task's project.
+	People []string
+	// Units are the names of groups that have somebody who can take work.
+	Units []string
+	// Reason is why. Always required: a forward changes who the process
+	// offered the task to.
+	Reason string
+}

@@ -67,6 +67,12 @@ func RegisterHandlers(m *http.ServeMux, eps task.Endpoints, options []httptransp
 		common.EncodeResponse,
 		options...,
 	))
+	m.Handle("POST /api/v1/tasks/{id}/forward", httptransport.NewServer(
+		eps.ForwardTask,
+		decodeForwardTaskRequest,
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("POST /api/v1/tasks/{id}/delegate", httptransport.NewServer(
 		eps.DelegateTask,
 		decodeDelegateTaskRequest,
@@ -146,6 +152,15 @@ func decodeClaimTaskRequest(_ context.Context, r *http.Request) (any, error) {
 
 func decodeUnclaimTaskRequest(_ context.Context, r *http.Request) (any, error) {
 	var req task.UnclaimTaskRequest
+	if err := decodeBody(r, &req); err != nil {
+		return nil, err
+	}
+	req.ID = r.PathValue("id")
+	return req, nil
+}
+
+func decodeForwardTaskRequest(_ context.Context, r *http.Request) (any, error) {
+	var req task.ForwardTaskRequest
 	if err := decodeBody(r, &req); err != nil {
 		return nil, err
 	}

@@ -19,6 +19,9 @@ const (
 	// HeldWorkOfferAgain offers each to whoever its step's rule finds now,
 	// for a step that names its people by a rule; any other is released.
 	HeldWorkOfferAgain = "offer_again"
+	// HeldWorkForward offers each to the people and units named, any of whom
+	// may then claim it.
+	HeldWorkForward = "forward"
 )
 
 // HeldWork is what to do with the open tasks a person holds when they are
@@ -28,17 +31,25 @@ type HeldWork struct {
 	Do string `json:"do,omitzero"`
 	// To is the account the tasks go to, for HeldWorkHandOver.
 	To string `json:"to,omitzero"`
+	// People and Units are who the tasks are offered to, for HeldWorkForward.
+	People []string `json:"people,omitzero"`
+	Units  []string `json:"units,omitzero"`
 	// Reason is why, kept on each task's history. Required to move a task:
 	// whoever deactivates somebody does not hold their work.
 	Reason string `json:"reason,omitzero"`
 }
 
-// HeldTask is one open task a person holds.
+// HeldTask is one open task a person holds, or one only they could take.
 type HeldTask struct {
 	TaskID     uuid.UUID `json:"task_id"`
 	Name       string    `json:"name"`
 	InstanceID uuid.UUID `json:"instance_id,omitzero"`
 	Since      time.Time `json:"since,omitzero"`
+	// OfferedOnly says nobody holds the task: it is offered to the person,
+	// and to nobody else who can still take it. Deactivating them would leave
+	// it waiting for ever, so it is moved with the work they hold. Releasing
+	// such a task changes nothing; it needs a hand-over or an offer again.
+	OfferedOnly bool `json:"offered_only,omitzero"`
 }
 
 // ActivationResult is what changing whether somebody is active did.
