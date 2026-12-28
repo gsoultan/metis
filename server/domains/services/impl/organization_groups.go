@@ -14,7 +14,7 @@ import (
 	repocontracts "github.com/gsoultan/metis/server/repositories/contracts"
 )
 
-var errNoOrganizationGroups = apierr.Invalidf("this server does not manage an organization's groups")
+var errNoOrganizationGroups = apierr.Invalidf("this server does not manage an organization's units")
 
 func (s *workflowUserService) ListOrganizationGroups(ctx context.Context, organizationID uuid.UUID) ([]entities.OrganizationGroup, error) {
 	if s.groups == nil {
@@ -31,7 +31,7 @@ func (s *workflowUserService) OrganizationGroupMembers(ctx context.Context, orga
 		return nil, errNoOrganizationGroups
 	}
 	if organizationID == uuid.Nil || groupID == uuid.Nil {
-		return nil, apierr.Invalidf("an organization and a group are required")
+		return nil, apierr.Invalidf("an organization and a unit are required")
 	}
 	return s.groups.Members(ctx, organizationID, groupID)
 }
@@ -41,7 +41,7 @@ func (s *workflowUserService) ChangeOrganizationGroup(ctx context.Context, organ
 		return entities.OrganizationGroup{}, errNoOrganizationGroups
 	}
 	if organizationID == uuid.Nil || groupID == uuid.Nil {
-		return entities.OrganizationGroup{}, apierr.Invalidf("an organization and a group are required")
+		return entities.OrganizationGroup{}, apierr.Invalidf("an organization and a unit are required")
 	}
 	cleaned, err := cleanGroupChange(change)
 	if err != nil {
@@ -79,7 +79,7 @@ func (s *workflowUserService) SetOrganizationGroupMember(ctx context.Context, or
 		return errNoOrganizationGroups
 	}
 	if organizationID == uuid.Nil || groupID == uuid.Nil || personID == uuid.Nil {
-		return apierr.Invalidf("an organization, a group and a person are required")
+		return apierr.Invalidf("an organization, a unit and a person are required")
 	}
 	cleaned, err := cleanPosition(position)
 	if err != nil {
@@ -106,7 +106,7 @@ func (s *workflowUserService) RemoveOrganizationGroupMember(ctx context.Context,
 		return errNoOrganizationGroups
 	}
 	if organizationID == uuid.Nil || groupID == uuid.Nil || personID == uuid.Nil {
-		return apierr.Invalidf("an organization, a group and a person are required")
+		return apierr.Invalidf("an organization, a unit and a person are required")
 	}
 	if err := s.groups.RemoveMember(ctx, organizationID, groupID, personID); err != nil {
 		return err
@@ -140,10 +140,10 @@ func cleanGroupChange(change entities.GroupChange) (entities.GroupChange, error)
 		change.Name = &name
 	}
 	if change.Parent != nil && change.ToTop {
-		return change, apierr.Invalidf("a group moves either into another group or to the top, not both")
+		return change, apierr.Invalidf("a unit moves either into another unit or to the top, not both")
 	}
 	if change.Parent != nil && *change.Parent == uuid.Nil {
-		return change, apierr.Invalidf("parent_id has no id; use to_top to move a group to the top")
+		return change, apierr.Invalidf("parent_id has no id; use to_top to move a unit to the top")
 	}
 	if change.Kind != nil {
 		kind := strings.TrimSpace(*change.Kind)

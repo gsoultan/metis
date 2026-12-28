@@ -303,7 +303,7 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 			q := r.URL.Query()
 			req := participant.SetPeopleScopeRequest{ProjectID: q.Get("project_id"), DryRun: q.Get("dry_run") == "true"}
 			if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
-				return nil, apierr.Invalidf(`the body must be JSON like {"mode": "groups", "groups": ["…"], "people": []}: %v`, err)
+				return nil, apierr.Invalidf(`the body must be JSON like {"mode": "units", "units": ["…"], "people": []}: %v`, err)
 			}
 			return req, nil
 		},
