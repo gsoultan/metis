@@ -10,6 +10,9 @@ const (
 	// PeopleScopeGroups is the people in the chosen groups and in the groups
 	// inside them, and the people chosen by name.
 	PeopleScopeGroups = "groups"
+	// PeopleScopeUnits is PeopleScopeGroups by the name people see: a request
+	// may say it, and it is kept as PeopleScopeGroups.
+	PeopleScopeUnits = "units"
 	// PeopleScopePicked is the people chosen by name. A person made in the
 	// project is chosen when they are made.
 	PeopleScopePicked = "picked"
