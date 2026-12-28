@@ -40,6 +40,8 @@ type ServiceFacade interface {
 	serviceContracts.TaskLinkService
 	// PersonAPIKeyService is the keys People give their own systems.
 	serviceContracts.PersonAPIKeyService
+	// InboxAppService is the keys organizations give third-party apps.
+	serviceContracts.InboxAppService
 	// DeviceService is the phones and browsers People registered for push.
 	serviceContracts.DeviceService
 	// PushSender sends pushes to People's devices through the project's push connection.

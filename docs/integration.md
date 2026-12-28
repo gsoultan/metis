@@ -477,7 +477,7 @@ err = client.UnclaimTask(ctx, task.ID)                // or give it back
 **Who acts is the token.** Claiming and completing take no user argument: the
 server reads the acting user from the `Authorization` header and ignores any
 override, so an application acting for many people needs a client per person
-rather than one client passing user IDs around. To hand a task to somebody
+rather than one client passing user IDs around, or an inbox app key (below). To hand a task to somebody
 specific there is `AssignTask` (`POST /api/v1/tasks/{id}/assign`), allowed for
 an administrator or for whoever currently holds the task — and, for a task
 nobody was named for, for an operator. The person it goes to must be an account
@@ -518,6 +518,48 @@ completes with none. So the approver of a refund can answer the approval and
 cannot rewrite the amount on the way past. To set something new from a step,
 give its form the field. `METIS_ALLOW_UNDECLARED_TASK_VARIABLES=true` brings
 back the old rule for a migration window.
+
+### Inbox apps: one key that acts for the organization's people
+
+A third-party app that shows people their inbox (a portal, a chat bot, a
+mobile app) does not need a key per person. An organization's administrator
+makes one key for the app, and each call names the person it acts for:
+
+```
+POST /api/v1/inbox-apps          {"name": "Approvals portal", "units": ["Finance"],
+                                  "include_inside": true, "can_claim": true,
+                                  "can_complete": true, "expires_at": "2027-12-31T00:00:00Z"}
+GET  /api/v1/inbox-apps          the organization's apps, never their keys
+POST /api/v1/inbox-apps/{id}/rotate   a second key with the same settings
+DELETE /api/v1/inbox-apps/{id}   revoke it
+```
+
+The key, `mib_…`, is shown once, when it is made. The app then calls the
+People routes with it and names the person in the `Metis-Act-As` header, by
+person id, username or email:
+
+```
+GET  /api/v1/people/tasks              Authorization: Bearer mib_…   Metis-Act-As: ada@example.com
+POST /api/v1/people/tasks/{id}/complete
+```
+
+Metis signs the call in as that person, as the directory has them now, so it
+sees their inbox and may do no more than they may: claim and complete only
+what is theirs, and only what the app was allowed (`can_claim`,
+`can_complete`). An app reads `me`, `tasks`, `tasks/{id}` and `projects`, and
+claims, releases and completes; every other People route, and every route
+outside them, refuses its key. A call is refused with a 403 and the reason
+when it names nobody, somebody of another organization, somebody deactivated,
+or somebody outside the app's units (`all_people` lifts that limit; with
+`include_inside` the units inside a named unit count too). A name two people
+share is refused too: name them by their person id. A revoked or expired key
+is a 401.
+
+Every step the app takes is recorded as the person's, and says through what:
+the audit entry's `data` carries `via` (`inbox app Approvals portal`) and
+`via_id` (the app's id), and its sentence ends *…, through inbox app
+Approvals portal*. A step taken with a person's own API key says *through
+their personal API key*.
 
 The instance's story is readable as plain language:
 

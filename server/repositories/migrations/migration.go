@@ -118,5 +118,6 @@ func Steps() []Migration {
 		{Version: personShareExternalIDVersion, Name: "person share external id", Run: addPersonShareExternalID},
 		{Version: personShareFieldsVersion, Name: "person share fields", Run: addPersonShareFields},
 		{Version: formerNamesVersion, Name: "former names", Run: addFormerNames},
+		{Version: inboxAppsVersion, Name: "inbox apps", Run: addInboxApps},
 	}
 }

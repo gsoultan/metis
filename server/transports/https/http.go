@@ -27,6 +27,7 @@ import (
 	"github.com/gsoultan/metis/server/transports/https/environments"
 	"github.com/gsoultan/metis/server/transports/https/external_tasks"
 	"github.com/gsoultan/metis/server/transports/https/group"
+	"github.com/gsoultan/metis/server/transports/https/inboxapps"
 	"github.com/gsoultan/metis/server/transports/https/incidents"
 	"github.com/gsoultan/metis/server/transports/https/machines"
 	"github.com/gsoultan/metis/server/transports/https/notification"
@@ -98,6 +99,7 @@ func NewHTTPHandler(svc services.ServiceFacade, eps endpoints.Endpoints, sseObse
 	incidents.RegisterHandlers(m, eps.Incident, options)
 	deviations.RegisterHandlers(m, eps.Deviation, options)
 	retentionholds.RegisterHandlers(m, eps.RetentionHold, options)
+	inboxapps.RegisterHandlers(m, eps.InboxApp, options)
 	batchoperations.RegisterHandlers(m, eps.BatchOperation, options)
 	operationlog.RegisterHandlers(m, eps.OperationLog, options)
 	retentionperiods.RegisterHandlers(m, eps.RetentionPeriod, options)

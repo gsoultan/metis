@@ -19,6 +19,10 @@ const (
 	auditReason            = "reason"
 	auditCandidateOverride = "candidate_override"
 	auditChanges           = "changes"
+	// auditVia is what a person's request came through: an inbox app or
+	// their API key. Absent for a sign-in.
+	auditVia   = "via"
+	auditViaID = "via_id"
 )
 
 // editedFields are the fields an edit can change, in the order a sentence

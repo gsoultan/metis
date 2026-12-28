@@ -39,10 +39,20 @@ const Prefix = "v4.local."
 // so it is told apart, and refused on the platform's routes, by this.
 const APIKeyPrefix = "mpk_"
 
+// InboxAppPrefix starts an organization's inbox app key, which a third-party
+// app presents on the People routes with the person it acts for named in
+// ActAsHeader. Refused on the platform's routes, as a person's key is.
+const InboxAppPrefix = "mib_"
+
+// ActAsHeader names the person an inbox app acts for: their person id,
+// username or email.
+const ActAsHeader = "Metis-Act-As"
+
 // IsPeopleCredential reports whether token is one the People routes take: a
-// sign-in token or an API key.
+// sign-in token, a person's API key or an inbox app key.
 func IsPeopleCredential(token string) bool {
-	return strings.HasPrefix(token, Prefix) || strings.HasPrefix(token, APIKeyPrefix)
+	return strings.HasPrefix(token, Prefix) || strings.HasPrefix(token, APIKeyPrefix) ||
+		strings.HasPrefix(token, InboxAppPrefix)
 }
 
 // Audience is the one audience a People token names.

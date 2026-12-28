@@ -233,7 +233,8 @@ func (a *App) peopleSignInService() servicecontracts.PeopleSignInService {
 			"people cannot sign in: set " + peopletoken.EnvKey + " to enable it")
 	}
 	return serviceimpl.NewPeopleSignInService(pg.NewPersonSignInRepository(a.storm), a.peopleKeys,
-		serviceimpl.WithPersonAPIKeys(pg.NewPersonAPIKeyRepository(a.storm)))
+		serviceimpl.WithPersonAPIKeys(pg.NewPersonAPIKeyRepository(a.storm)),
+		serviceimpl.WithInboxApps(pg.NewInboxAppRepository(a.storm), a.repo))
 }
 
 // personDevices is the push device registry, or nothing on an

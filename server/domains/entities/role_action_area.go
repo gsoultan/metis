@@ -70,6 +70,8 @@ var actionNouns = []struct{ noun, area string }{
 	{"DirectoryGap", areaPeople},
 	// The open tasks whose person or group can no longer act, for handing over.
 	{"StrandedTask", areaPeople},
+	// The keys third-party apps hold to work the organization's people's inboxes.
+	{"InboxApp", areaPeople},
 	{"Connector", areaConnectors},
 	{"Environment", areaEnvironments},
 	// A release moves a project's models from one environment to the next.

@@ -76,6 +76,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Inbox apps: one key per organization that acts for its people.** An
+  administrator makes a key for a third-party app with `POST /api/v1/inbox-apps`
+  (list, rotate and revoke beside it), limits it to chosen units or lets it
+  act for everyone, and says whether it may claim and complete. Each call
+  names the person in the `Metis-Act-As` header and works that person's inbox
+  with their rights and no more. The audit trail records the person and the
+  app (`via`, `via_id`). Migration 85 adds the `inbox_apps` table. See
+  docs/integration.md.
+
 - **An organization keeps its own field values for people shared with it.**
   `PUT /api/v1/participants/{id}/fields?project_id=…` on somebody another
   organization shares, from a project that can reach them, sets the values the

@@ -18,6 +18,13 @@ type Person struct {
 	// rather than their sign-in. A key works their tasks; it does not make or
 	// revoke keys.
 	ViaAPIKey bool `json:"-"`
+	// APIKeyID is the person's key the request was made with, when ViaAPIKey.
+	APIKeyID uuid.UUID `json:"-"`
+	// ViaApp is the organization's inbox app the request came through, acting
+	// for this person; nil for anything else. An app works the person's inbox
+	// and nothing more: no keys, no devices, and claims and completions only
+	// when its administrators allowed them.
+	ViaApp *ActingApp `json:"-"`
 }
 
 // PersonFrom is the signed-in view of a directory entry.

@@ -26,6 +26,9 @@ type peopleSignInService struct {
 	// apiKeys keeps the keys People give their systems. Nil, keys are not
 	// offered and none is accepted.
 	apiKeys repocontracts.PersonAPIKeyRepository
+	// inboxApps keeps the keys organizations give third-party apps. Nil,
+	// none is offered or accepted.
+	inboxApps *inboxApps
 }
 
 // PeopleSignInOption adjusts the People sign-in.
@@ -104,6 +107,9 @@ func (s *peopleSignInService) SignInPerson(ctx context.Context, projectID uuid.U
 func (s *peopleSignInService) AuthenticatePerson(ctx context.Context, token string) (entities.Person, error) {
 	if strings.HasPrefix(token, PersonAPIKeyPrefix) {
 		return s.authenticateKey(ctx, token)
+	}
+	if strings.HasPrefix(token, peopletoken.InboxAppPrefix) {
+		return s.authenticateApp(ctx, token)
 	}
 	claims, err := s.keys.Read(token)
 	if err != nil {

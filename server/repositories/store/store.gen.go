@@ -30,6 +30,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/form"
 	"github.com/gsoultan/metis/server/repositories/store/formername"
 	"github.com/gsoultan/metis/server/repositories/store/group"
+	"github.com/gsoultan/metis/server/repositories/store/inboxapp"
 	"github.com/gsoultan/metis/server/repositories/store/incident"
 	"github.com/gsoultan/metis/server/repositories/store/installationsetting"
 	"github.com/gsoultan/metis/server/repositories/store/instancedeviation"
@@ -124,45 +125,46 @@ var FlushOrder = map[string]int{
 	"external_task_workers":       35,
 	"forms":                       36,
 	"groups":                      37,
-	"memberships":                 38,
-	"outgoing_webhooks":           39,
-	"participant_sources":         40,
-	"person_fields":               41,
-	"platform_assignments":        42,
-	"platform_role_assignments":   43,
-	"platform_team":               44,
-	"process_definition_releases": 45,
-	"process_definitions":         46,
-	"process_instances":           47,
-	"project_people_groups":       48,
-	"project_people_scopes":       49,
-	"service_calls":               50,
-	"tasks":                       51,
-	"user_organizations":          52,
-	"user_projects":               53,
-	"user_second_factors":         54,
-	"variable_snapshots":          55,
-	"webhook_deliveries":          56,
-	"workflow_users":              57,
-	"batch_operation_items":       58,
-	"broadcast_events":            59,
-	"compensatable_activities":    60,
-	"deployment_resources":        61,
-	"deviation_requests":          62,
-	"event_subscriptions":         63,
-	"external_tasks":              64,
-	"former_names":                65,
-	"instance_deviations":         66,
-	"jobs":                        67,
-	"notifications":               68,
-	"outgoing_webhook_deliveries": 69,
-	"person_api_keys":             70,
-	"person_devices":              71,
-	"person_shares":               72,
-	"project_people_members":      73,
-	"workflow_group_memberships":  74,
-	"workflow_user_roles":         75,
-	"incidents":                   76,
+	"inbox_apps":                  38,
+	"memberships":                 39,
+	"outgoing_webhooks":           40,
+	"participant_sources":         41,
+	"person_fields":               42,
+	"platform_assignments":        43,
+	"platform_role_assignments":   44,
+	"platform_team":               45,
+	"process_definition_releases": 46,
+	"process_definitions":         47,
+	"process_instances":           48,
+	"project_people_groups":       49,
+	"project_people_scopes":       50,
+	"service_calls":               51,
+	"tasks":                       52,
+	"user_organizations":          53,
+	"user_projects":               54,
+	"user_second_factors":         55,
+	"variable_snapshots":          56,
+	"webhook_deliveries":          57,
+	"workflow_users":              58,
+	"batch_operation_items":       59,
+	"broadcast_events":            60,
+	"compensatable_activities":    61,
+	"deployment_resources":        62,
+	"deviation_requests":          63,
+	"event_subscriptions":         64,
+	"external_tasks":              65,
+	"former_names":                66,
+	"instance_deviations":         67,
+	"jobs":                        68,
+	"notifications":               69,
+	"outgoing_webhook_deliveries": 70,
+	"person_api_keys":             71,
+	"person_devices":              72,
+	"person_shares":               73,
+	"project_people_members":      74,
+	"workflow_group_memberships":  75,
+	"workflow_user_roles":         76,
+	"incidents":                   77,
 }
 
 // NewUnit stages writes across this context and flushes them in foreign-key
@@ -4698,6 +4700,123 @@ func (p GroupWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor
 			// A foreign key pointing at a row that is not there. The database
 			// forbids it, so reaching this means the constraint was dropped.
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "groups", "organizations")
+		}
+		out[i].Organization = targets[j]
+	}
+	return out, nil
+}
+
+// InboxAppWithOrganizationRow is inbox_apps with its Organization loaded.
+type InboxAppWithOrganizationRow struct {
+	inboxapp.Row
+	Organization organization.Row
+}
+
+type InboxAppWithOrganizationQuery struct {
+	q inboxapp.Query
+}
+
+// InboxAppWithOrganization starts the plan.
+func InboxAppWithOrganization() InboxAppWithOrganizationQuery {
+	return InboxAppWithOrganizationQuery{q: inboxapp.New()}
+}
+
+func (p InboxAppWithOrganizationQuery) Where(ps ...inboxapp.Pred) InboxAppWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p InboxAppWithOrganizationQuery) WhereIf(cond bool, pr inboxapp.Pred) InboxAppWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p InboxAppWithOrganizationQuery) Any(ps ...inboxapp.Pred) InboxAppWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p InboxAppWithOrganizationQuery) Not(pr inboxapp.Pred) InboxAppWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p InboxAppWithOrganizationQuery) NotAny(ps ...inboxapp.Pred) InboxAppWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p InboxAppWithOrganizationQuery) Order(ts ...inboxapp.Sort) InboxAppWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p InboxAppWithOrganizationQuery) Limit(n int64) InboxAppWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p InboxAppWithOrganizationQuery) Offset(n int64) InboxAppWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p InboxAppWithOrganizationQuery) After(r InboxAppWithOrganizationRow) InboxAppWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p InboxAppWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p InboxAppWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]InboxAppWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]InboxAppWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = InboxAppWithOrganizationRow{Row: r}
+		key := r.OrganizationID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.OrganizationID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "inbox_apps", "organizations")
 		}
 		out[i].Organization = targets[j]
 	}

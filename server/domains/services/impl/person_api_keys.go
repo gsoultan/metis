@@ -84,6 +84,7 @@ func (s *peopleSignInService) authenticateKey(ctx context.Context, token string)
 	}
 	person := entities.PersonFrom(participant)
 	person.ViaAPIKey = true
+	person.APIKeyID = key.ID
 	return person, nil
 }
 

@@ -382,6 +382,28 @@ func _assertIdempotencyRecordShape(m m0.IdempotencyRecord) {
 	}
 }
 
+// _assertInboxAppShape fails to compile if m0.InboxApp gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertInboxAppShape(m m0.InboxApp) {
+	type shape m0.InboxApp
+	_ = shape{
+		m.Model,
+		m.Organization,
+		m.Name,
+		m.Prefix,
+		m.TokenHash,
+		m.AllPeople,
+		m.Units,
+		m.IncludeInside,
+		m.CanClaim,
+		m.CanComplete,
+		m.CreatedBy,
+		m.ExpiresAt,
+		m.LastUsedAt,
+		m.RevokedAt,
+	}
+}
+
 // _assertIncidentShape fails to compile if m0.Incident gains, loses, renames or
 // reorders a field. Regenerate: `storm generate`.
 func _assertIncidentShape(m m0.Incident) {
