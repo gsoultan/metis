@@ -24,6 +24,9 @@ type Endpoints struct {
 	CreateInboxApp endpoint.Endpoint
 	RotateInboxApp endpoint.Endpoint
 	RevokeInboxApp endpoint.Endpoint
+
+	GetPersonalKeyPolicy endpoint.Endpoint
+	SetPersonalKeyPolicy endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
@@ -32,6 +35,9 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		CreateInboxApp: makeCreate(s),
 		RotateInboxApp: makeRotate(s),
 		RevokeInboxApp: makeRevoke(s),
+
+		GetPersonalKeyPolicy: makeGetPolicy(s),
+		SetPersonalKeyPolicy: makeSetPolicy(s),
 	}
 }
 
@@ -131,5 +137,44 @@ func makeRevoke(s services.ServiceFacade) endpoint.Endpoint {
 			return RevokeResponse{Err: apierr.Invalidf("id %q is not a valid identifier", req.ID)}, nil
 		}
 		return RevokeResponse{Err: s.RevokeInboxApp(ctx, org, id)}, nil
+	}
+}
+
+func makeGetPolicy(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		if _, ok := request.(PolicyRequest); !ok {
+			return nil, fmt.Errorf("inbox app: expected a PolicyRequest, got %T", request)
+		}
+		org, err := organization(ctx)
+		if err != nil {
+			return PolicyResponse{Err: err}, nil
+		}
+		policy, err := s.GetPersonalKeyPolicy(ctx, org)
+		if err != nil {
+			return PolicyResponse{Err: err}, nil
+		}
+		return PolicyResponse{Policy: &policy}, nil
+	}
+}
+
+func makeSetPolicy(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(SetPolicyRequest)
+		if !ok {
+			return nil, fmt.Errorf("inbox app: expected a SetPolicyRequest, got %T", request)
+		}
+		org, err := organization(ctx)
+		if err != nil {
+			return PolicyResponse{Err: err}, nil
+		}
+		actor, err := principal.Username(ctx)
+		if err != nil {
+			return PolicyResponse{Err: err}, nil
+		}
+		policy, err := s.SetPersonalKeyPolicy(ctx, org, actor, req.KeysOn, req.MaxDays)
+		if err != nil {
+			return PolicyResponse{Err: err}, nil
+		}
+		return PolicyResponse{Policy: &policy}, nil
 	}
 }

@@ -54,3 +54,20 @@ type RevokeResponse struct {
 }
 
 func (r RevokeResponse) Failed() error { return r.Err }
+
+// PolicyRequest asks for the organization's rule for its people's own keys.
+type PolicyRequest struct{}
+
+// SetPolicyRequest changes it.
+type SetPolicyRequest struct {
+	KeysOn  bool `json:"keys_on"`
+	MaxDays int  `json:"max_days"`
+}
+
+// PolicyResponse is the rule as it stands.
+type PolicyResponse struct {
+	Policy *entities.PersonalKeyPolicy `json:"policy,omitzero"`
+	Err    error                       `json:"err,omitzero"`
+}
+
+func (r PolicyResponse) Failed() error { return r.Err }

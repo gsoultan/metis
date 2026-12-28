@@ -16,4 +16,8 @@ type PersonAPIKey struct {
 	CreatedAt     time.Time  `json:"created_at"`
 	LastUsedAt    *time.Time `json:"last_used_at,omitzero"`
 	RevokedAt     *time.Time `json:"revoked_at,omitzero"`
+	// ExpiresAt is when the key stops working: the end date it was made
+	// with, or sooner when the organization later shortened how long a key
+	// may live.
+	ExpiresAt *time.Time `json:"expires_at,omitzero"`
 }

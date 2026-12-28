@@ -221,6 +221,13 @@ func (i *mandatoryHTTPAuthInterceptor) servePerson(w http.ResponseWriter, r *htt
 			}
 			ctx = entities.WithVia(ctx, entities.Via{Label: "inbox app " + p.ViaApp.Name, ID: p.ViaApp.ID})
 		} else if p.ViaAPIKey {
+			// A person's own key works their inbox and nothing else: what an
+			// inbox app allowed everything reaches, and the devices the
+			// person's app registers to be told of new work.
+			if why := inboxRefusal(true, true, true, "a personal API key", r.Method, r.URL.Path); why != "" {
+				refuse(w, apierr.Forbiddenf("%s", why))
+				return
+			}
 			ctx = entities.WithVia(ctx, entities.Via{Label: "their personal API key", ID: p.APIKeyID})
 		}
 	}
@@ -234,28 +241,38 @@ func (i *mandatoryHTTPAuthInterceptor) servePerson(w http.ResponseWriter, r *htt
 // completing only as its administrators allowed. Nothing else on the People
 // routes is its to reach: not the person's keys, devices or links.
 func appRefusal(app entities.ActingApp, method, path string) string {
+	return inboxRefusal(app.CanClaim, app.CanComplete, false, "an inbox app", method, path)
+}
+
+// inboxRefusal says why a credential that works one person's inbox, called
+// what in the reason, may not make a request, or "" when it may. devices lets
+// it register, list and remove the person's push devices too.
+func inboxRefusal(canClaim, canComplete, devices bool, what, method, path string) string {
 	rest, ok := strings.CutPrefix(path, PeoplePathPrefix)
 	if !ok {
-		return "an inbox app reaches only the People inbox"
+		return what + " reaches only the People inbox"
 	}
 	parts := strings.Split(rest, "/")
 	switch {
 	case method == http.MethodGet && (rest == "me" || rest == "tasks" || rest == "projects"):
 		return ""
+	case devices && parts[0] == "devices" && (len(parts) == 1 && (method == http.MethodGet || method == http.MethodPost) ||
+		len(parts) == 2 && method == http.MethodDelete):
+		return ""
 	case len(parts) == 2 && parts[0] == "tasks" && method == http.MethodGet:
 		return ""
 	case len(parts) == 3 && parts[0] == "tasks" && method == http.MethodPost && (parts[2] == "claim" || parts[2] == "release"):
-		if !app.CanClaim {
+		if !canClaim {
 			return "this inbox app may not claim or release tasks; an administrator can allow it"
 		}
 		return ""
 	case len(parts) == 3 && parts[0] == "tasks" && method == http.MethodPost && parts[2] == "complete":
-		if !app.CanComplete {
+		if !canComplete {
 			return "this inbox app may not complete tasks; an administrator can allow it"
 		}
 		return ""
 	}
-	return "an inbox app reaches only the person's inbox: their tasks, and claiming, releasing and completing them"
+	return what + " reaches only the person's inbox: their tasks, and claiming, releasing and completing them; sign in for the rest"
 }
 
 // refuse answers a request its token did not admit.

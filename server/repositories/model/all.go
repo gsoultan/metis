@@ -107,6 +107,7 @@ func All() []any {
 		// Keys an organization gives third-party apps to act on people's
 		// inboxes for them.
 		&InboxApp{},
+		&PersonalKeyPolicy{},
 		// Phones and browsers People registered for push.
 		&PersonDevice{},
 		// Staff accounts' authenticator apps, for the second factor.

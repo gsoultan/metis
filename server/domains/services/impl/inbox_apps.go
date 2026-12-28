@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -351,6 +352,52 @@ func (unavailableInboxApps) RotateInboxApp(context.Context, uuid.UUID, uuid.UUID
 
 func (unavailableInboxApps) RevokeInboxApp(context.Context, uuid.UUID, uuid.UUID) error {
 	return errInboxAppsUnavailable
+}
+
+func (unavailableInboxApps) GetPersonalKeyPolicy(context.Context, uuid.UUID) (entities.PersonalKeyPolicy, error) {
+	return entities.PersonalKeyPolicy{}, errInboxAppsUnavailable
+}
+
+func (unavailableInboxApps) SetPersonalKeyPolicy(context.Context, uuid.UUID, string, bool, int) (entities.PersonalKeyPolicy, error) {
+	return entities.PersonalKeyPolicy{}, errInboxAppsUnavailable
+}
+
+// GetPersonalKeyPolicy is the organization's rule for its people's own keys.
+func (s *peopleSignInService) GetPersonalKeyPolicy(ctx context.Context, organizationID uuid.UUID) (entities.PersonalKeyPolicy, error) {
+	if s.keyPolicies == nil {
+		return entities.PersonalKeyPolicy{}, errAPIKeysUnavailable
+	}
+	return s.keyPolicies.Get(entities.WithSystemContext(ctx), organizationID)
+}
+
+// SetPersonalKeyPolicy records the organization's rule for its people's own
+// keys. Shortening the longest life caps every key already made at that long
+// from now, so no key outlives what the organization allows today.
+func (s *peopleSignInService) SetPersonalKeyPolicy(ctx context.Context, organizationID uuid.UUID, actor string, keysOn bool, maxDays int) (entities.PersonalKeyPolicy, error) {
+	if s.keyPolicies == nil {
+		return entities.PersonalKeyPolicy{}, errAPIKeysUnavailable
+	}
+	if !slices.Contains(entities.PersonalKeyDayChoices, maxDays) {
+		return entities.PersonalKeyPolicy{}, apierr.Invalidf("a personal key may live at most 7, 14 or 30 days")
+	}
+	system := entities.WithSystemContext(ctx)
+	policy, err := s.keyPolicies.Get(system, organizationID)
+	if err != nil {
+		return entities.PersonalKeyPolicy{}, err
+	}
+	if maxDays < policy.MaxDays {
+		now := s.now().UTC()
+		capped := now.Add(time.Duration(maxDays) * 24 * time.Hour)
+		policy.CapFrom, policy.CappedAt = &now, &capped
+	}
+	policy.OrganizationID = organizationID
+	policy.KeysOn = keysOn
+	policy.MaxDays = maxDays
+	policy.UpdatedBy = actor
+	if err := s.keyPolicies.Put(system, policy); err != nil {
+		return entities.PersonalKeyPolicy{}, err
+	}
+	return s.keyPolicies.Get(system, organizationID)
 }
 
 // distinctUnits trims unit names and drops empty and repeated ones, ignoring

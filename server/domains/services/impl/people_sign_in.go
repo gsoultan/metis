@@ -29,6 +29,9 @@ type peopleSignInService struct {
 	// inboxApps keeps the keys organizations give third-party apps. Nil,
 	// none is offered or accepted.
 	inboxApps *inboxApps
+	// keyPolicies keeps whether each organization lets its people make their
+	// own keys, and for how long. Nil, every organization has the default.
+	keyPolicies repocontracts.PersonalKeyPolicyRepository
 }
 
 // PeopleSignInOption adjusts the People sign-in.
@@ -38,6 +41,12 @@ type PeopleSignInOption func(*peopleSignInService)
 // keys, and accepts those keys on the People routes.
 func WithPersonAPIKeys(keys repocontracts.PersonAPIKeyRepository) PeopleSignInOption {
 	return func(s *peopleSignInService) { s.apiKeys = keys }
+}
+
+// WithPersonalKeyPolicies reads each organization's rules for its people's
+// own keys from policies.
+func WithPersonalKeyPolicies(policies repocontracts.PersonalKeyPolicyRepository) PeopleSignInOption {
+	return func(s *peopleSignInService) { s.keyPolicies = policies }
 }
 
 // NewPeopleSignInService signs People in against a project's directory, with

@@ -561,6 +561,28 @@ the audit entry's `data` carries `via` (`inbox app Approvals portal`) and
 Approvals portal*. A step taken with a person's own API key says *through
 their personal API key*.
 
+### A person's own keys: short-lived, and the organization's to allow
+
+A person can still make keys for their own systems (`POST /api/v1/people/keys`
+with a `name`, and `days` for how long it lives). Every key now ends: at most
+30 days after it is made by default, or 7 or 14 when the organization says
+so. A key works the person's inbox (`me`, `tasks`, `projects`, claiming,
+releasing and completing) and their push devices, and nothing else. A key
+past its end is a 401; make a new one.
+
+An administrator sets the rule for the organization:
+
+```
+GET /api/v1/inbox-apps/personal-keys
+PUT /api/v1/inbox-apps/personal-keys   {"keys_on": true, "max_days": 14}
+```
+
+Shortening the longest life brings forward the end of every key already
+made, so none lives longer than the organization now allows; raising it again
+gives none its days back. Turning keys off stops every key of the
+organization's people at once; turned on again, each works until its own end.
+Keys made before this release were given an end 30 days after the upgrade.
+
 The instance's story is readable as plain language:
 
 ```go

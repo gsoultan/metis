@@ -492,6 +492,8 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	inboxAppEndpoints.CreateInboxApp = adminOnly("CreateInboxApp")(inboxAppEndpoints.CreateInboxApp)
 	inboxAppEndpoints.RotateInboxApp = adminOnly("RotateInboxApp")(inboxAppEndpoints.RotateInboxApp)
 	inboxAppEndpoints.RevokeInboxApp = adminOnly("RevokeInboxApp")(inboxAppEndpoints.RevokeInboxApp)
+	inboxAppEndpoints.GetPersonalKeyPolicy = adminOnly("GetPersonalKeyPolicy")(inboxAppEndpoints.GetPersonalKeyPolicy)
+	inboxAppEndpoints.SetPersonalKeyPolicy = adminOnly("SetPersonalKeyPolicy")(inboxAppEndpoints.SetPersonalKeyPolicy)
 
 	holdEndpoints := retentionhold.MakeEndpoints(s)
 	holdEndpoints.GetInstanceHold = protected("GetInstanceHold")(holdEndpoints.GetInstanceHold)

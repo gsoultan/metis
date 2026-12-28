@@ -44,7 +44,37 @@ const (
 var (
 	errAPIKeysUnavailable = apierr.Invalidf("personal API keys are not available on this server")
 	errKeyMakesNoKeys     = apierr.Forbiddenf("an API key works tasks; sign in to make or revoke keys")
+	errKeysTurnedOff      = apierr.Forbiddenf("your organization has turned personal API keys off; ask an administrator for an inbox app instead")
 )
+
+// keyPolicyFor is the policy of the organization the project belongs to: the
+// default when no policies are kept, or the project names no organization.
+func (s *peopleSignInService) keyPolicyFor(ctx context.Context, projectID uuid.UUID) (entities.PersonalKeyPolicy, error) {
+	if s.keyPolicies == nil {
+		return entities.DefaultPersonalKeyPolicy(uuid.Nil), nil
+	}
+	system := entities.WithSystemContext(ctx)
+	org, err := s.keyPolicies.OrganizationOf(system, projectID)
+	if errors.Is(err, apierr.ErrNotFound) {
+		return entities.DefaultPersonalKeyPolicy(uuid.Nil), nil
+	}
+	if err != nil {
+		return entities.PersonalKeyPolicy{}, err
+	}
+	return s.keyPolicies.Get(system, org)
+}
+
+// keyEnds is when a key stops under the policy. A key with no end date of its
+// own, which only a replica on the release before could have made, ends the
+// policy's longest life after it was made.
+func keyEnds(policy entities.PersonalKeyPolicy, key entities.PersonAPIKey) time.Time {
+	ends := key.ExpiresAt
+	if ends == nil {
+		at := key.CreatedAt.Add(time.Duration(policy.MaxDays) * 24 * time.Hour)
+		ends = &at
+	}
+	return *policy.EndOf(key.CreatedAt, ends)
+}
 
 func hashPersonAPIKey(token string) string {
 	sum := sha256.Sum256([]byte(token))
@@ -75,6 +105,19 @@ func (s *peopleSignInService) authenticateKey(ctx context.Context, token string)
 		return entities.Person{}, fmt.Errorf("%w: this person is deactivated", auth.ErrUnauthorized)
 	}
 	now := s.now()
+	if participant.Project == nil {
+		return entities.Person{}, fmt.Errorf("%w: this person has no project to work in", auth.ErrUnauthorized)
+	}
+	policy, err := s.keyPolicyFor(ctx, participant.Project.ID)
+	if err != nil {
+		return entities.Person{}, fmt.Errorf("authenticate a key: %w", err)
+	}
+	if !policy.KeysOn {
+		return entities.Person{}, fmt.Errorf("%w: this person's organization has turned personal API keys off", auth.ErrUnauthorized)
+	}
+	if !now.Before(keyEnds(policy, key)) {
+		return entities.Person{}, fmt.Errorf("%w: this key has expired", auth.ErrUnauthorized)
+	}
 	if key.LastUsedAt == nil || now.Sub(*key.LastUsedAt) >= keyUseGranularity {
 		if err := s.apiKeys.MarkUsed(ctx, key.ID, now); err != nil {
 			// The request is the person's either way; the last-used time is
@@ -88,14 +131,28 @@ func (s *peopleSignInService) authenticateKey(ctx context.Context, token string)
 	return person, nil
 }
 
-// CreatePersonAPIKey makes a key for one of the person's systems and returns
-// it, the only time it is ever shown.
-func (s *peopleSignInService) CreatePersonAPIKey(ctx context.Context, person entities.Person, name string) (entities.PersonAPIKey, string, error) {
+// CreatePersonAPIKey makes a key for one of the person's systems that lives
+// days, or as long as the organization allows when days is 0, and returns it,
+// the only time it is ever shown.
+func (s *peopleSignInService) CreatePersonAPIKey(ctx context.Context, person entities.Person, name string, days int) (entities.PersonAPIKey, string, error) {
 	if s.apiKeys == nil {
 		return entities.PersonAPIKey{}, "", errAPIKeysUnavailable
 	}
-	if person.ViaAPIKey {
+	if person.ViaAPIKey || person.ViaApp != nil {
 		return entities.PersonAPIKey{}, "", errKeyMakesNoKeys
+	}
+	policy, err := s.keyPolicyFor(ctx, person.ProjectID)
+	if err != nil {
+		return entities.PersonAPIKey{}, "", err
+	}
+	if !policy.KeysOn {
+		return entities.PersonAPIKey{}, "", errKeysTurnedOff
+	}
+	if days == 0 {
+		days = policy.MaxDays
+	}
+	if days < 1 || days > policy.MaxDays {
+		return entities.PersonAPIKey{}, "", apierr.Invalidf("a key lives 1 to %d days in your organization", policy.MaxDays)
 	}
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > maxPersonAPIKeyName {
@@ -124,12 +181,15 @@ func (s *peopleSignInService) CreatePersonAPIKey(ctx context.Context, person ent
 		return entities.PersonAPIKey{}, "", fmt.Errorf("could not make a key: %w", err)
 	}
 	token := PersonAPIKeyPrefix + base64.RawURLEncoding.EncodeToString(raw)
+	now := s.now().UTC()
+	ends := now.Add(time.Duration(days) * 24 * time.Hour)
 	key := entities.PersonAPIKey{
 		ID:            uuid.Must(uuid.NewV7()),
 		ParticipantID: person.ID,
 		Name:          name,
 		Prefix:        token[:personAPIKeyPrefixLen],
-		CreatedAt:     s.now().UTC(),
+		CreatedAt:     now,
+		ExpiresAt:     &ends,
 	}
 	if err := s.apiKeys.Create(ctx, key, hashPersonAPIKey(token)); err != nil {
 		return entities.PersonAPIKey{}, "", err
@@ -142,10 +202,24 @@ func (s *peopleSignInService) ListPersonAPIKeys(ctx context.Context, person enti
 	if s.apiKeys == nil {
 		return nil, errAPIKeysUnavailable
 	}
-	if person.ViaAPIKey {
+	if person.ViaAPIKey || person.ViaApp != nil {
 		return nil, errKeyMakesNoKeys
 	}
-	return s.apiKeys.ListByParticipant(ctx, person.ID)
+	keys, err := s.apiKeys.ListByParticipant(ctx, person.ID)
+	if err != nil {
+		return nil, err
+	}
+	policy, err := s.keyPolicyFor(ctx, person.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	// Each key with the end it has now, which a shortened limit may have
+	// brought forward.
+	for i := range keys {
+		ends := keyEnds(policy, keys[i])
+		keys[i].ExpiresAt = &ends
+	}
+	return keys, nil
 }
 
 // RevokePersonAPIKey stops one of the person's keys at once.
@@ -153,7 +227,7 @@ func (s *peopleSignInService) RevokePersonAPIKey(ctx context.Context, person ent
 	if s.apiKeys == nil {
 		return errAPIKeysUnavailable
 	}
-	if person.ViaAPIKey {
+	if person.ViaAPIKey || person.ViaApp != nil {
 		return errKeyMakesNoKeys
 	}
 	return s.apiKeys.Revoke(ctx, person.ID, id, s.now())
@@ -170,7 +244,7 @@ func PersonAPIKeysOf(signIn servicecontracts.PeopleSignInService) servicecontrac
 
 type unavailablePersonAPIKeys struct{}
 
-func (unavailablePersonAPIKeys) CreatePersonAPIKey(context.Context, entities.Person, string) (entities.PersonAPIKey, string, error) {
+func (unavailablePersonAPIKeys) CreatePersonAPIKey(context.Context, entities.Person, string, int) (entities.PersonAPIKey, string, error) {
 	return entities.PersonAPIKey{}, "", errAPIKeysUnavailable
 }
 

@@ -37,6 +37,26 @@ func RegisterHandlers(m *http.ServeMux, eps inboxapp.Endpoints, options []httptr
 		common.EncodeResponse,
 		options...,
 	))
+	// People's own keys are set beside the apps: both are how an
+	// organization's people's inboxes are reached from outside.
+	m.Handle("GET /api/v1/inbox-apps/personal-keys", httptransport.NewServer(
+		eps.GetPersonalKeyPolicy,
+		func(context.Context, *http.Request) (any, error) { return inboxapp.PolicyRequest{}, nil },
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("PUT /api/v1/inbox-apps/personal-keys", httptransport.NewServer(
+		eps.SetPersonalKeyPolicy,
+		func(_ context.Context, r *http.Request) (any, error) {
+			var req inboxapp.SetPolicyRequest
+			if err := decodeBody(r, &req); err != nil {
+				return nil, err
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("DELETE /api/v1/inbox-apps/{id}", httptransport.NewServer(
 		eps.RevokeInboxApp,
 		func(_ context.Context, r *http.Request) (any, error) {
