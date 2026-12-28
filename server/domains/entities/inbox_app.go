@@ -86,6 +86,8 @@ func WithActAs(ctx context.Context, who string) context.Context {
 
 // ActAsFrom is what WithActAs carried, or "".
 func ActAsFrom(ctx context.Context) string {
-	who, _ := ctx.Value(actAsKey{}).(string)
-	return who
+	if who, ok := ctx.Value(actAsKey{}).(string); ok {
+		return who
+	}
+	return ""
 }

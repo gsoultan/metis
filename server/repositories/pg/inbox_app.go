@@ -15,6 +15,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/inboxapp"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
 	"github.com/gsoultan/storm/v2/runtime"
+	"github.com/rs/zerolog/log"
 )
 
 type inboxAppRepository struct {
@@ -207,7 +208,10 @@ func inboxAppFrom(row inboxapp.Row) entities.InboxApp {
 	}
 	// A column this repository wrote; one that will not read is an empty
 	// list, which limits the app to nobody rather than to everybody.
-	_ = json.Unmarshal(row.Units, &app.Units)
+	if err := json.Unmarshal(row.Units, &app.Units); err != nil {
+		app.Units = nil
+		log.Warn().Err(err).Str("app_id", app.ID.String()).Msg("an inbox app's units could not be read; it acts for nobody until they are set again")
+	}
 	if at, ok := row.ExpiresAt.Get(); ok {
 		app.ExpiresAt = &at
 	}
