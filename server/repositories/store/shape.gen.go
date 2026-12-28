@@ -678,6 +678,7 @@ func _assertPersonShareShape(m m0.PersonShare) {
 		m.ExternalID,
 		m.Email,
 		m.Fields,
+		m.UnitShare,
 	}
 }
 
@@ -1097,6 +1098,21 @@ func _assertTaskLinkShape(m m0.TaskLink) {
 		m.ExpiresAt,
 		m.UsedAt,
 		m.VoidedAt,
+	}
+}
+
+// _assertUnitShareShape fails to compile if m0.UnitShare gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertUnitShareShape(m m0.UnitShare) {
+	type shape m0.UnitShare
+	_ = shape{
+		m.Model,
+		m.WorkflowGroup,
+		m.FromOrganization,
+		m.ToOrganization,
+		m.SharedBy,
+		m.AcceptedBy,
+		m.AcceptedAt,
 	}
 }
 

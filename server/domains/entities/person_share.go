@@ -29,6 +29,10 @@ type PersonShare struct {
 	AcceptedBy string          `json:"accepted_by,omitzero"`
 	// AcceptedAt is nil while the share waits for the other organization.
 	AcceptedAt *time.Time `json:"accepted_at,omitzero"`
+	// Unit is the unit the person is shared through, nil for a share of
+	// the person alone. Such a share ends when they leave the unit, or with
+	// the unit's share, and not on its own.
+	Unit *UnitRef `json:"unit,omitzero"`
 }
 
 // Accepted reports whether the other organization took the share.

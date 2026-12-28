@@ -130,6 +130,12 @@ func (r *organizationGroupRepository) Change(ctx context.Context, organizationID
 		if _, err := workflowgroup.New().Where(workflowgroup.ID.Eq(groupID)).UpdateAll(txCtx, ex, m); err != nil {
 			return fmt.Errorf("could not change the group: %w", err)
 		}
+		// A unit moved into or out of a shared unit takes its people with it.
+		if change.ToTop || change.Parent != nil {
+			if err := syncEveryUnitShare(txCtx, ex, organizationID); err != nil {
+				return err
+			}
+		}
 		group, err := groupOf(txCtx, ex, organizationID, groupID)
 		if err != nil {
 			return err
@@ -224,7 +230,7 @@ func (r *organizationGroupRepository) SetMember(ctx context.Context, organizatio
 		if _, err := ins.Insert(txCtx, ex); err != nil {
 			return fmt.Errorf("could not put the person in the group: %w", err)
 		}
-		return nil
+		return syncUnitSharesOf(txCtx, ex, organizationID, personID)
 	})
 }
 
@@ -255,20 +261,23 @@ func (r *organizationGroupRepository) RemoveMember(ctx context.Context, organiza
 	if err := r.scope.requireOwnOrganization(ctx, organizationID); err != nil {
 		return err
 	}
-	ex, err := r.conn.Executor(ctx)
-	if err != nil {
-		return err
-	}
-	if _, err := groupOf(ctx, ex, organizationID, groupID); err != nil {
-		return err
-	}
-	if _, err := workflowgroupmembership.New().Where(
-		workflowgroupmembership.WorkflowGroupID.Eq(groupID),
-		workflowgroupmembership.WorkflowUserID.Eq(personID),
-	).DeleteAll(ctx, ex); err != nil {
-		return fmt.Errorf("could not take the person out of the group: %w", err)
-	}
-	return nil
+	return r.conn.Transact(ctx, func(txCtx context.Context) error {
+		ex, err := r.conn.Executor(txCtx)
+		if err != nil {
+			return err
+		}
+		if _, err := groupOf(txCtx, ex, organizationID, groupID); err != nil {
+			return err
+		}
+		if _, err := workflowgroupmembership.New().Where(
+			workflowgroupmembership.WorkflowGroupID.Eq(groupID),
+			workflowgroupmembership.WorkflowUserID.Eq(personID),
+		).DeleteAll(txCtx, ex); err != nil {
+			return fmt.Errorf("could not take the person out of the group: %w", err)
+		}
+		// Leaving a shared unit ends the share it made.
+		return syncUnitSharesOf(txCtx, ex, organizationID, personID)
+	})
 }
 
 // organizationGroups reads every live group of the organization, by name.

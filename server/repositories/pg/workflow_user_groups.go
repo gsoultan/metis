@@ -155,7 +155,9 @@ func (r *workflowUserRepository) SetGroups(ctx context.Context, projectID, parti
 				return err
 			}
 		}
-		return nil
+		// Leaving a shared unit ends the share it made; joining one is
+		// AddToGroup's to share.
+		return syncUnitSharesOf(ctx, ex, people.organization, participantID)
 	})
 	if err != nil {
 		return 0, err

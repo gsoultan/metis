@@ -59,6 +59,8 @@ func All() []any {
 		&ProjectPeopleScope{},
 		&ProjectPeopleGroup{},
 		&ProjectPeopleMember{},
+		// Units one organization shares with another.
+		&UnitShare{},
 		// People another organization shares with this one.
 		&PersonShare{},
 		// The names people and groups had before they were renamed.

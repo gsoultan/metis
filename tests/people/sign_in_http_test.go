@@ -60,6 +60,7 @@ func newWorld(t *testing.T) world {
 			impl.WithOrganizationGroups(pg.NewOrganizationGroupRepository(conn)),
 			impl.WithWorkflowRoles(pg.NewWorkflowRoleRepository(conn)),
 			impl.WithPersonShares(pg.NewPersonShareRepository(conn)),
+			impl.WithUnitShares(pg.NewUnitShareRepository(conn)),
 			impl.WithFormerNames(pg.NewFormerNameRepository(conn)),
 			impl.WithSharedPersonLinks(pg.NewSharedPersonLinkRepository(conn))), nil, nil,
 		services.WithPeopleSignIn(impl.NewPeopleSignInService(pg.NewPersonSignInRepository(conn), keys,

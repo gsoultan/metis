@@ -83,6 +83,9 @@ func (r *directoryPlacementRepository) Place(ctx context.Context, projectID uuid
 				if err := p.placePosition(txCtx, tx, person, place, &outcome); err != nil {
 					return err
 				}
+				if err := syncUnitSharesOf(txCtx, tx, people.organization, person.ID); err != nil {
+					return err
+				}
 			}
 			if place.RolesSet {
 				return p.placeRoles(txCtx, tx, person.ID, place.Roles, &outcome)

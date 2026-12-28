@@ -64,6 +64,9 @@ func (r *organizationGroupRepository) MergePeople(ctx context.Context, organizat
 		if err := plan.write(txCtx, ex); err != nil {
 			return err
 		}
+		if err := syncUnitSharesOf(txCtx, ex, organizationID, append(plan.mergedIDs(), keep.ID)...); err != nil {
+			return err
+		}
 		result.Applied = true
 		return nil
 	})

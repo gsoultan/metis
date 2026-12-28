@@ -784,10 +784,13 @@ func (r *workflowUserRepository) AddToGroup(ctx context.Context, participantID, 
 	// ErrConflict is what a DO NOTHING insert returns when the row was already
 	// there: DO NOTHING suppresses RETURNING, so there is no row to hand back.
 	// It is the success case here — being in a group twice is being in it once.
-	if _, err := ins.Insert(ctx, ex); err != nil && !errors.Is(err, runtime.ErrConflict) {
+	if _, err := ins.Insert(ctx, ex); err != nil {
+		if errors.Is(err, runtime.ErrConflict) {
+			return nil
+		}
 		return fmt.Errorf("could not add a participant to a group: %w", err)
 	}
-	return nil
+	return syncUnitSharesOfUnit(ctx, ex, groupID, participantID)
 }
 
 func participantFrom(row workflowuser.Row) entities.WorkflowUser {
