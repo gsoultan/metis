@@ -23,6 +23,9 @@ type TaskHandOverService interface {
 	// RematchTask reads the rule of an open task's step again and offers
 	// the task to whoever it finds now, releasing any claim.
 	RematchTask(ctx context.Context, id uuid.UUID, change HandOver) (entities.MatchOutcome, error)
+	// ForwardTask offers the task to the people and units forward names, in
+	// place of whoever held it or was offered it. Administrators only.
+	ForwardTask(ctx context.Context, id uuid.UUID, forward Forward) error
 	// UpdateTask changes the fields of the task that edit carries, and no
 	// others.
 	UpdateTask(ctx context.Context, id uuid.UUID, edit TaskEdit) error

@@ -23,6 +23,7 @@ type Endpoints struct {
 	ClaimTask             endpoint.Endpoint
 	UnclaimTask           endpoint.Endpoint
 	RematchTask           endpoint.Endpoint
+	ForwardTask           endpoint.Endpoint
 	DelegateTask          endpoint.Endpoint
 	CompleteTask          endpoint.Endpoint
 	UpdateTask            endpoint.Endpoint
@@ -40,6 +41,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		ClaimTask:             MakeClaimTaskEndpoint(s),
 		UnclaimTask:           MakeUnclaimTaskEndpoint(s),
 		RematchTask:           MakeRematchTaskEndpoint(s),
+		ForwardTask:           MakeForwardTaskEndpoint(s),
 		DelegateTask:          MakeDelegateTaskEndpoint(s),
 		CompleteTask:          MakeCompleteTaskEndpoint(s),
 		UpdateTask:            MakeUpdateTaskEndpoint(s),
@@ -195,6 +197,28 @@ func MakeRematchTaskEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 			return RematchTaskResponse{Err: err}, nil
 		}
 		return RematchTaskResponse{Outcome: &outcome}, nil
+	}
+}
+
+// MakeForwardTaskEndpoint offers an open task to the people and units named,
+// in place of whoever had it. Who may is the service's to decide, holding the
+// task's row; the caller is whoever the token says.
+func MakeForwardTaskEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(ForwardTaskRequest)
+		if !ok {
+			return nil, fmt.Errorf("task: expected a ForwardTaskRequest, got %T", request)
+		}
+		id, err := uuid.Parse(req.ID)
+		if err != nil {
+			return CompleteTaskResponse{Err: apierr.Invalidf("id %q is not a valid identifier: %v", req.ID, err)}, nil
+		}
+		actor, err := principal.Username(ctx)
+		if err != nil {
+			return CompleteTaskResponse{Err: err}, nil
+		}
+		err = s.ForwardTask(ctx, id, servicecontracts.Forward{Actor: actor, People: req.People, Units: req.Units, Reason: req.Reason})
+		return CompleteTaskResponse{Err: err}, nil
 	}
 }
 

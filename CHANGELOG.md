@@ -8,6 +8,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- **Forward a task to several people or units.** `POST /api/v1/tasks/{id}/forward`
+  offers an open task to the people and units an administrator names, with a
+  reason, in place of whoever had it; any of them may claim it. Deactivating
+  someone takes `"do": "forward"` with the same `people` and `units`.
+
+### Fixed
+
+- **Deactivating someone moves the tasks only they could take.** A task nobody
+  held, offered to the person and to nobody else who could still take it, was
+  left waiting for ever when they were deactivated, because only the tasks they
+  held were moved. Those tasks are now listed in `held-tasks` with
+  `offered_only` and moved with the rest.
+
 ### Security
 
 - **An import or sync no longer makes a second record of a shared person.**

@@ -36,13 +36,92 @@ func (s *peopleSwitchOverService) participantIn(ctx context.Context, projectID, 
 	return entities.WorkflowUser{}, fmt.Errorf("%w: no such participant in this project", apierr.ErrNotFound)
 }
 
-// HeldTasks lists the project's open tasks the person holds.
+// HeldTasks lists the project's open tasks the person holds, and the ones
+// offered only to them, which nobody could take once they are deactivated.
 func (s *peopleSwitchOverService) HeldTasks(ctx context.Context, projectID, participantID uuid.UUID) ([]entities.HeldTask, error) {
 	person, err := s.participantIn(ctx, projectID, participantID)
 	if err != nil {
 		return nil, err
 	}
-	return s.heldBy(ctx, projectID, person.Username)
+	return s.workOf(ctx, projectID, person.Username)
+}
+
+// workOf is what deactivating somebody leaves waiting on them: the tasks they
+// hold, then the ones only they could take.
+func (s *peopleSwitchOverService) workOf(ctx context.Context, projectID uuid.UUID, username string) ([]entities.HeldTask, error) {
+	held, err := s.heldBy(ctx, projectID, username)
+	if err != nil {
+		return nil, err
+	}
+	offered, err := s.offeredOnlyTo(ctx, projectID, username)
+	if err != nil {
+		return nil, err
+	}
+	return append(held, offered...), nil
+}
+
+// offeredOnlyTo lists the open tasks nobody holds that are offered to the
+// person and to nobody else who can still take them: every other person and
+// group the task names has left, been deactivated or emptied. Those are the
+// tasks that would be stranded once the person is not active, whether or not
+// they are now, so the list reads the same before and after deactivating.
+func (s *peopleSwitchOverService) offeredOnlyTo(ctx context.Context, projectID uuid.UUID, username string) ([]entities.HeldTask, error) {
+	rows, err := s.repo.Task().ListOpenByProject(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("read the project's open tasks: %w", err)
+	}
+	var offered []entities.Task
+	for _, m := range rows {
+		t := adapters.TaskEntityAdapter{Model: m}.ToEntity()
+		if t.AssigneeUsername() != "" || !namesCandidate(t, username) {
+			continue
+		}
+		offered = append(offered, t)
+	}
+	if len(offered) == 0 {
+		return nil, nil
+	}
+	dir, err := s.read(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.reachFor(ctx, projectID, dir, offered)
+	if err != nil {
+		return nil, err
+	}
+	// Judge each task as if the person had gone: an account of the
+	// organization by the same name still acts, which reach already says.
+	if p, ok := r.people[username]; ok {
+		p.Active = false
+		people := make(map[string]entities.WorkflowUser, len(r.people))
+		for k, v := range r.people {
+			people[k] = v
+		}
+		people[username] = p
+		r.people = people
+	}
+	var out []entities.HeldTask
+	for _, t := range offered {
+		if _, stranded := r.strand(t); !stranded {
+			continue
+		}
+		h := entities.HeldTask{TaskID: t.ID, Name: t.Name, Since: t.CreatedAt, OfferedOnly: true}
+		if t.Instance != nil {
+			h.InstanceID = t.Instance.ID
+		}
+		out = append(out, h)
+	}
+	return out, nil
+}
+
+// namesCandidate says whether the task is offered to username by name.
+func namesCandidate(t entities.Task, username string) bool {
+	for _, u := range t.CandidateUsers {
+		if u != nil && u.Username == username {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *peopleSwitchOverService) heldBy(ctx context.Context, projectID uuid.UUID, username string) ([]entities.HeldTask, error) {
@@ -97,7 +176,7 @@ func (s *peopleSwitchOverService) SetParticipantActive(ctx context.Context, proj
 		return result, nil
 	}
 
-	held, err := s.heldBy(ctx, projectID, person.Username)
+	held, err := s.workOf(ctx, projectID, person.Username)
 	if err != nil {
 		return result, err
 	}
@@ -112,6 +191,10 @@ func (s *peopleSwitchOverService) moveHeld(ctx context.Context, held []entities.
 	var kept []entities.KeptTask
 	for _, h := range held {
 		var moveErr error
+		if h.OfferedOnly && work.Do != entities.HeldWorkHandOver && work.Do != entities.HeldWorkForward {
+			kept = append(kept, entities.KeptTask{HeldTask: h, Why: s.offerOnly(ctx, h, work, actor, &moved)})
+			continue
+		}
 		switch work.Do {
 		case entities.HeldWorkHandOver:
 			moveErr = s.tasks.AssignTask(ctx, h.TaskID, servicecontracts.HandOver{Actor: actor, Target: work.To, Reason: work.Reason})
@@ -119,6 +202,8 @@ func (s *peopleSwitchOverService) moveHeld(ctx context.Context, held []entities.
 			moveErr = s.tasks.UnclaimTask(ctx, h.TaskID, servicecontracts.HandOver{Actor: actor, Reason: work.Reason})
 		case entities.HeldWorkOfferAgain:
 			moveErr = s.offerAgain(ctx, h.TaskID, actor, work.Reason)
+		case entities.HeldWorkForward:
+			moveErr = s.tasks.ForwardTask(ctx, h.TaskID, servicecontracts.Forward{Actor: actor, People: work.People, Units: work.Units, Reason: work.Reason})
 		default:
 			kept = append(kept, entities.KeptTask{HeldTask: h})
 			continue
@@ -130,6 +215,31 @@ func (s *peopleSwitchOverService) moveHeld(ctx context.Context, held []entities.
 		moved++
 	}
 	return moved, kept
+}
+
+// offerOnly does what work says with a task offered only to the person, other
+// than a hand-over, which moves it the way it moves a held one. It returns why
+// the task is still waiting, or "" when it moved, counting the move.
+//
+// Releasing changes nothing for a task nobody holds, and a step with no rule
+// has nobody to offer it to again: both leave it, saying what would move it.
+func (s *peopleSwitchOverService) offerOnly(ctx context.Context, h entities.HeldTask, work entities.HeldWork, actor string, moved *int) string {
+	const handIt = "nobody else can take it; hand it over to somebody"
+	switch work.Do {
+	case entities.HeldWorkOfferAgain:
+		_, err := s.tasks.RematchTask(ctx, h.TaskID, servicecontracts.HandOver{Actor: actor, Reason: work.Reason})
+		if err == nil {
+			*moved++
+			return ""
+		}
+		if errors.Is(err, apierr.ErrInvalidArgument) && strings.Contains(err.Error(), "not offered to people who match") {
+			return "its step names no rule to offer it again by; " + handIt
+		}
+		return err.Error()
+	case entities.HeldWorkRelease:
+		return "it was only offered to them, so releasing it changes nothing; " + handIt
+	}
+	return ""
 }
 
 // ParticipantTeams names the teams one of the project's people is in now.
@@ -201,9 +311,9 @@ func checkHeldWork(work entities.HeldWork) error {
 	switch work.Do {
 	case "", entities.HeldWorkKeep:
 		return nil
-	case entities.HeldWorkRelease, entities.HeldWorkHandOver, entities.HeldWorkOfferAgain:
+	case entities.HeldWorkRelease, entities.HeldWorkHandOver, entities.HeldWorkOfferAgain, entities.HeldWorkForward:
 	default:
-		return apierr.Invalidf("what to do with their open tasks is keep, release, hand_over or offer_again, not %q", work.Do)
+		return apierr.Invalidf("what to do with their open tasks is keep, release, hand_over, offer_again or forward, not %q", work.Do)
 	}
 	if strings.TrimSpace(work.Reason) == "" {
 		return apierr.Invalidf("moving somebody's open tasks needs a reason: it is kept on each task's history")
@@ -213,6 +323,11 @@ func checkHeldWork(work entities.HeldWork) error {
 	}
 	if work.Do == entities.HeldWorkHandOver && strings.TrimSpace(work.To) == "" {
 		return apierr.Invalidf("say who their open tasks go to")
+	}
+	if work.Do == entities.HeldWorkForward {
+		if _, _, err := forwardTargets(servicecontracts.Forward{People: work.People, Units: work.Units, Reason: work.Reason}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

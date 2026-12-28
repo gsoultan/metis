@@ -19,6 +19,8 @@ const (
 	auditReason            = "reason"
 	auditCandidateOverride = "candidate_override"
 	auditChanges           = "changes"
+	auditOfferedPeople     = "offered_people"
+	auditOfferedUnits      = "offered_units"
 )
 
 // editedFields are the fields an edit can change, in the order a sentence
@@ -56,6 +58,8 @@ func handOverNarrative(entry entities.AuditEntry) (string, bool) {
 		told = releasedNarrative(actor, subject, previous)
 	case EventTaskEdited:
 		told = editedNarrative(actor, subject, entry.Data[auditChanges])
+	case EventTaskForwarded:
+		told = forwardedNarrative(actor, subject, previous, target)
 	}
 	if told == "" {
 		return "", false
@@ -133,4 +137,14 @@ func auditText(data map[string]any, key string) string {
 		return text
 	}
 	return ""
+}
+
+func forwardedNarrative(actor, subject, previous, target string) string {
+	switch {
+	case target == "":
+		return ""
+	case previous == "":
+		return fmt.Sprintf("%s forwarded task %q to %s", actor, subject, target)
+	}
+	return fmt.Sprintf("%s forwarded task %q from %s to %s", actor, subject, previous, target)
 }
