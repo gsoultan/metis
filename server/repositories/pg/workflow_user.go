@@ -14,6 +14,7 @@ import (
 	"github.com/gsoultan/metis/server/domains/logic/personfields"
 	"github.com/gsoultan/metis/server/repositories/contracts"
 	"github.com/gsoultan/metis/server/repositories/db"
+	"github.com/gsoultan/metis/server/repositories/store/personshare"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroup"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroupmembership"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
@@ -515,7 +516,14 @@ func (r *workflowUserRepository) SetFields(ctx context.Context, projectID, id uu
 			return fmt.Errorf("could not read the participant: %w", err)
 		}
 		if !found {
-			return fmt.Errorf("%w: no such participant in this project", apierr.ErrNotFound)
+			// Somebody another organization shares with this one keeps the
+			// values this one gives them on their share, not on their home's
+			// record.
+			fields, found, err = setSharedFields(txCtx, ex, people, id, changes)
+			if err == nil && !found {
+				err = fmt.Errorf("%w: no such participant in this project", apierr.ErrNotFound)
+			}
+			return err
 		}
 		current, err := participantFieldsOf(row.Fields)
 		if err != nil {
@@ -534,6 +542,48 @@ func (r *workflowUserRepository) SetFields(ctx context.Context, projectID, id uu
 		return nil
 	})
 	return fields, err
+}
+
+// setSharedFields applies changes to the values the project's organization
+// keeps about a person another organization shares with it, on their share,
+// when the project can reach them. found is false when it cannot.
+func setSharedFields(ctx context.Context, ex runtime.Executor, people projectPeople, id uuid.UUID, changes map[string]string) (map[string]string, bool, error) {
+	if _, shared := people.sharedFields[id]; !shared {
+		return nil, false, nil
+	}
+	reached, err := people.reachable(workflowuser.New()).Where(workflowuser.ID.Eq(id)).Exists(ctx, ex)
+	if err != nil {
+		return nil, false, fmt.Errorf("could not read the participant: %w", err)
+	}
+	if !reached {
+		return nil, false, nil
+	}
+	share, found, err := personshare.New().
+		Where(personshare.WorkflowUserID.Eq(id), personshare.ToOrganizationID.Eq(people.organization), personshare.AcceptedAt.IsNotNull()).
+		ForNoKeyUpdate().
+		One(ctx, ex)
+	if err != nil {
+		return nil, false, fmt.Errorf("could not read the share: %w", err)
+	}
+	if !found {
+		// The share ended since the scope was read.
+		return nil, false, nil
+	}
+	current, err := participantFieldsOf(share.Fields)
+	if err != nil {
+		return nil, false, err
+	}
+	fields := personfields.Merge(current, changes)
+	encoded, err := json.Marshal(fields)
+	if err != nil {
+		return nil, false, fmt.Errorf("could not encode the participant's fields: %w", err)
+	}
+	mut := personshare.Mutate(share)
+	mut.SetFields(encoded)
+	if err := mut.Update(ctx, ex); err != nil {
+		return nil, false, fmt.Errorf("could not set the participant's fields: %w", err)
+	}
+	return fields, true, nil
 }
 
 // ClearField removes one field's value from everybody in a project who has

@@ -76,6 +76,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **An organization keeps its own field values for people shared with it.**
+  `PUT /api/v1/participants/{id}/fields?project_id=…` on somebody another
+  organization shares, from a project that can reach them, sets the values the
+  receiving organization keeps under its own fields, and its projects list
+  them and route by them. Their home organization never sees those values, and
+  its own values for them never cross. They are kept with the share
+  (migration 83 adds `person_shares.fields`), so they end when the share ends,
+  and deleting one of the organization's fields clears them too.
+
 - **A People import reads one person listed once per position.** Rows with the
   same external ID, or the same username when they have none, are one person:
   the first row is their main position, the others more positions, and their
@@ -94,8 +103,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   confirmed row records your external ID and email on the share, so later
   imports find them with no question. A scheduled sync never links on a hint.
   A matched row puts them on the project's list and in its groups, counted as
-  `shared`; their name, username, active flag and fields stay as their home
-  organization has them. Migration 82 adds the two columns.
+  `shared`; their name, username and active flag stay as their home
+  organization has them, and the import leaves their fields alone.
+  Migration 82 adds the two columns.
 
 - **The organization's People list says who each person reports to and where
   they work.** `GET /api/v1/organizations/{id}/people` gives each person
@@ -105,8 +115,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   chosen group or a group inside it, or everyone. The page reads every scope
   once, however many projects there are. Each person also carries `fields`, their
   values for the organization's person fields (such as `grade`), without the
-  values of a field the caller may not read, and without any for somebody
-  another organization shares.
+  values of a field the caller may not read; for somebody another organization
+  shares, they are the organization's own values for them, never their home's.
 
 - **Person fields belong to the organization.** People are the
   organization's, with one set of values, so the fields that describe them are

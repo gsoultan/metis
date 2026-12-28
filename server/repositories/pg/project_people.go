@@ -15,6 +15,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroupmembership"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
 	"github.com/gsoultan/storm/v2/runtime"
+	"github.com/rs/zerolog/log"
 )
 
 // The ways a project can say which of its organization's people it can give
@@ -39,6 +40,10 @@ type projectPeople struct {
 	// accepted. Their home is another organization, so only reads that give
 	// work go through them: see reachable.
 	shared [][16]byte
+	// sharedFields is the values this organization keeps about each of them
+	// under its own fields, from their share. Their home's values never
+	// cross.
+	sharedFields map[[16]byte]runtime.JSON
 }
 
 // resolveProjectPeople reads a project's scope and resolves it.
@@ -93,11 +98,15 @@ func readScope(ctx context.Context, ex runtime.Executor, projectID uuid.UUID) (e
 // resolveScope turns a scope, stored or proposed, into who it lets in.
 func resolveScope(ctx context.Context, ex runtime.Executor, projectID uuid.UUID, organization [16]byte, scope entities.PeopleScope) (projectPeople, error) {
 	p := projectPeople{project: projectID, organization: organization, mode: scope.Mode}
-	shared, err := acceptedShares(ctx, ex, organization)
+	shares, err := acceptedShareRows(ctx, ex, organization)
 	if err != nil {
 		return p, err
 	}
-	p.shared = sharedPeople(shared)
+	p.sharedFields = make(map[[16]byte]runtime.JSON, len(shares))
+	for _, share := range shares {
+		p.shared = append(p.shared, share.WorkflowUserID)
+		p.sharedFields[share.WorkflowUserID] = share.Fields
+	}
 	switch p.mode {
 	case scopeEveryone:
 		return p, nil
@@ -235,17 +244,33 @@ func intersectKeys(a, b [][16]byte) [][16]byte {
 
 // participant shapes a row read through reachable. Of a shared person only
 // who they are crosses: not their home's fields, external ID, project or
-// password. They are shown as the project's, which is where this read found
+// password. Their fields are the values this organization keeps about them on
+// their share. They are shown as the project's, which is where this read found
 // them.
 func (p projectPeople) participant(row workflowuser.Row) entities.WorkflowUser {
 	person := participantFrom(row)
 	if org, ok := row.OrganizationID.Get(); ok && org != p.organization {
-		person.Fields = nil
+		person.Fields = sharedFieldsOf(row.ID, p.sharedFields[row.ID])
 		person.ExternalID = ""
 		person.HasCredentials = false
 		person.Project = &entities.Project{ID: p.project}
 	}
 	return person
+}
+
+// sharedFieldsOf decodes the values an organization keeps about a person
+// shared with it. A share that does not decode shows them with none, as
+// participantFrom does with a person's own.
+func sharedFieldsOf(person [16]byte, raw runtime.JSON) map[string]string {
+	fields, err := participantFieldsOf(raw)
+	if err != nil {
+		log.Warn().Err(err).Str("participant", uuid.UUID(person).String()).Msg("The person fields an organization keeps about a shared person could not be read")
+		return nil
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	return fields
 }
 
 // wrapIf wraps err with what was being done, and is nil when err is.

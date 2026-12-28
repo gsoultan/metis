@@ -118,8 +118,9 @@ type OrganizationPerson struct {
 	Projects []ProjectRef `json:"projects"`
 	// Fields are the person's values for the organization's person fields,
 	// keyed by the field's key: grade, location. Only the values the caller
-	// may read are listed, and none for somebody another organization
-	// shares: those are their home's.
+	// may read are listed. For somebody another organization shares they
+	// are the values this organization keeps on the share, never their
+	// home's.
 	Fields map[string]string `json:"fields,omitzero"`
 }
 

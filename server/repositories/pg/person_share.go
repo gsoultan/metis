@@ -297,16 +297,25 @@ func shareTo(ctx context.Context, ex runtime.Executor, organizationID, shareID u
 // acceptedShares returns the people shared with the organization that it
 // accepted, by id, with the organization they come from.
 func acceptedShares(ctx context.Context, ex runtime.Executor, organizationID uuid.UUID) (map[[16]byte][16]byte, error) {
-	rows, err := everyRow[personshare.Row](ctx, ex, personshare.New().
-		Where(personshare.ToOrganizationID.Eq(organizationID), personshare.AcceptedAt.IsNotNull()))
+	rows, err := acceptedShareRows(ctx, ex, organizationID)
 	if err != nil {
-		return nil, fmt.Errorf("could not read the people shared with the organization: %w", err)
+		return nil, err
 	}
 	out := make(map[[16]byte][16]byte, len(rows))
 	for _, row := range rows {
 		out[row.WorkflowUserID] = row.FromOrganizationID
 	}
 	return out, nil
+}
+
+// acceptedShareRows is the shares to the organization it accepted.
+func acceptedShareRows(ctx context.Context, ex runtime.Executor, organizationID uuid.UUID) ([]personshare.Row, error) {
+	rows, err := everyRow[personshare.Row](ctx, ex, personshare.New().
+		Where(personshare.ToOrganizationID.Eq(organizationID), personshare.AcceptedAt.IsNotNull()))
+	if err != nil {
+		return nil, fmt.Errorf("could not read the people shared with the organization: %w", err)
+	}
+	return rows, nil
 }
 
 // sharedPeople is the ids of acceptedShares.

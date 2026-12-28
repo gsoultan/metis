@@ -399,9 +399,15 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 	}
 	// The organization's own people, and the people other organizations
 	// share with it that it accepted.
-	shared, err := acceptedShares(ctx, ex, organizationID)
+	shares, err := acceptedShareRows(ctx, ex, organizationID)
 	if err != nil {
 		return empty, err
+	}
+	shared := make(map[[16]byte][16]byte, len(shares))
+	sharedFields := make(map[[16]byte]runtime.JSON, len(shares))
+	for _, share := range shares {
+		shared[share.WorkflowUserID] = share.FromOrganizationID
+		sharedFields[share.WorkflowUserID] = share.Fields
 	}
 	query := workflowuser.New().Where(workflowuser.OrganizationID.Eq(organizationID))
 	if len(shared) > 0 {
@@ -480,9 +486,12 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 			person.ReportsTo = main.ReportsTo
 		}
 		if from, isShared := shared[row.ID]; isShared {
-			// Only who they are crosses: not where their home keeps them or
-			// what its systems call them.
+			// Only who they are crosses: not where their home keeps them,
+			// what its systems call them or its values for them. Their
+			// values here are the ones this organization keeps on their
+			// share.
 			person.SharedFrom = &entities.OrganizationRef{ID: from, Name: homes[from]}
+			person.Fields = sharedFieldsOf(row.ID, sharedFields[row.ID])
 		} else {
 			home := uuid.UUID(row.ProjectID)
 			person.ProjectID = &home

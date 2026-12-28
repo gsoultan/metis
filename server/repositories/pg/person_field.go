@@ -13,6 +13,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/contracts"
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/store/personfield"
+	"github.com/gsoultan/metis/server/repositories/store/personshare"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
 	"github.com/gsoultan/storm/v2/runtime"
 )
@@ -200,9 +201,10 @@ func (r *personFieldRepository) DeleteInOrganization(ctx context.Context, organi
 // values nobody can see or clear, and a value cleared with the field still
 // there would be a person quietly no longer matching a rule.
 //
-// Everybody is the organization's own people. A person shared with it from
-// another organization keeps the values their home gave them, under fields
-// of their home's.
+// Everybody is the organization's own people and the people other
+// organizations share with it, whose values it keeps on their shares. A
+// shared person's home keeps the values it gave them, under fields of its
+// own.
 func deleteField(ctx context.Context, ex runtime.Executor, organization [16]byte, key string) error {
 	row, found, err := personfield.New().
 		Where(personfield.OrganizationID.Eq(organization), personfield.Key.Eq(key)).
@@ -230,6 +232,28 @@ func deleteField(ctx context.Context, ex runtime.Executor, organization [16]byte
 			return fmt.Errorf("could not encode the participant's fields: %w", err)
 		}
 		mut := workflowuser.Mutate(person)
+		mut.SetFields(encoded)
+		if err := mut.Update(ctx, ex); err != nil {
+			return fmt.Errorf("could not clear %q: %w", key, err)
+		}
+	}
+	shares, err := everyRow[personshare.Row](ctx, ex, personshare.New().
+		Where(personshare.ToOrganizationID.Eq(organization), personshare.Fields.HasAnyKey(key)).
+		ForNoKeyUpdate().
+		Order(personshare.ID.Asc()))
+	if err != nil {
+		return fmt.Errorf("could not find who has %q: %w", key, err)
+	}
+	for _, share := range shares {
+		current, err := participantFieldsOf(share.Fields)
+		if err != nil {
+			return err
+		}
+		encoded, err := json.Marshal(personfields.Merge(current, map[string]string{key: ""}))
+		if err != nil {
+			return fmt.Errorf("could not encode the participant's fields: %w", err)
+		}
+		mut := personshare.Mutate(share)
 		mut.SetFields(encoded)
 		if err := mut.Update(ctx, ex); err != nil {
 			return fmt.Errorf("could not clear %q: %w", key, err)
