@@ -649,6 +649,7 @@ func _assertPersonAPIKeyShape(m m0.PersonAPIKey) {
 		m.TokenHash,
 		m.LastUsedAt,
 		m.RevokedAt,
+		m.ExpiresAt,
 	}
 }
 
@@ -700,6 +701,21 @@ func _assertPersonShareShape(m m0.PersonShare) {
 		m.ExternalID,
 		m.Email,
 		m.Fields,
+	}
+}
+
+// _assertPersonalKeyPolicyShape fails to compile if m0.PersonalKeyPolicy gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertPersonalKeyPolicyShape(m m0.PersonalKeyPolicy) {
+	type shape m0.PersonalKeyPolicy
+	_ = shape{
+		m.Model,
+		m.Organization,
+		m.KeysOff,
+		m.MaxDays,
+		m.UpdatedBy,
+		m.CapFrom,
+		m.CappedAt,
 	}
 }
 

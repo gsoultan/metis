@@ -31,4 +31,11 @@ type InboxAppService interface {
 	// and a new expiry, leaving the old one working until it is revoked.
 	RotateInboxApp(ctx context.Context, organizationID, id uuid.UUID, actor string, expiresAt *time.Time) (entities.InboxApp, string, error)
 	RevokeInboxApp(ctx context.Context, organizationID, id uuid.UUID) error
+
+	// GetPersonalKeyPolicy says whether the organization's people may make
+	// their own API keys, and for how long at most.
+	GetPersonalKeyPolicy(ctx context.Context, organizationID uuid.UUID) (entities.PersonalKeyPolicy, error)
+	// SetPersonalKeyPolicy turns people's own keys on or off and sets their
+	// longest life. A shorter one reaches the keys already made.
+	SetPersonalKeyPolicy(ctx context.Context, organizationID uuid.UUID, actor string, keysOn bool, maxDays int) (entities.PersonalKeyPolicy, error)
 }

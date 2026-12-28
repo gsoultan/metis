@@ -72,6 +72,8 @@ var actionNouns = []struct{ noun, area string }{
 	{"StrandedTask", areaPeople},
 	// The keys third-party apps hold to work the organization's people's inboxes.
 	{"InboxApp", areaPeople},
+	// Whether people may make their own keys, and for how long.
+	{"PersonalKeyPolicy", areaPeople},
 	{"Connector", areaConnectors},
 	{"Environment", areaEnvironments},
 	// A release moves a project's models from one environment to the next.

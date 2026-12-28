@@ -234,7 +234,8 @@ func (a *App) peopleSignInService() servicecontracts.PeopleSignInService {
 	}
 	return serviceimpl.NewPeopleSignInService(pg.NewPersonSignInRepository(a.storm), a.peopleKeys,
 		serviceimpl.WithPersonAPIKeys(pg.NewPersonAPIKeyRepository(a.storm)),
-		serviceimpl.WithInboxApps(pg.NewInboxAppRepository(a.storm), a.repo))
+		serviceimpl.WithInboxApps(pg.NewInboxAppRepository(a.storm), a.repo),
+		serviceimpl.WithPersonalKeyPolicies(pg.NewPersonalKeyPolicyRepository(a.storm)))
 }
 
 // personDevices is the push device registry, or nothing on an

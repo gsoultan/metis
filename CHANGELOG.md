@@ -76,6 +76,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **A person's own API keys are short-lived, and the organization's to
+  allow.** Every key ends: 30 days at most by default, or 7 or 14 as the
+  organization sets with `PUT /api/v1/inbox-apps/personal-keys`, which also
+  turns people's own keys off. A shorter limit reaches keys already made. A
+  key works only the person's inbox and push devices. Migration 86 adds
+  `personal_key_policies` and `person_api_keys.expires_at`.
+
 - **Inbox apps: one key per organization that acts for its people.** An
   administrator makes a key for a third-party app with `POST /api/v1/inbox-apps`
   (list, rotate and revoke beside it), limits it to chosen units or lets it
@@ -593,6 +600,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   minutes, the shortest lease the worker accepts.
 
 ### Upgrading
+
+- **Personal API keys now end.** Migration 86 gives every live personal key an
+  end 30 days after the upgrade. Tell people who use one to make a new key
+  before then, or move the system to an inbox app.
 
 - **Migration 84 adds `former_names`**, an empty table. A replica on the
   release before neither reads nor writes it: it cannot rename a unit, and an

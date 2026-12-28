@@ -41,6 +41,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/outgoingwebhook"
 	"github.com/gsoultan/metis/server/repositories/store/outgoingwebhookdelivery"
 	"github.com/gsoultan/metis/server/repositories/store/participantsource"
+	"github.com/gsoultan/metis/server/repositories/store/personalkeypolicy"
 	"github.com/gsoultan/metis/server/repositories/store/personapikey"
 	"github.com/gsoultan/metis/server/repositories/store/persondevice"
 	"github.com/gsoultan/metis/server/repositories/store/personfield"
@@ -95,76 +96,77 @@ var FlushOrder = map[string]int{
 	"machine_joins":               5,
 	"machines":                    6,
 	"organizations":               7,
-	"platform_roles":              8,
-	"platform_users":              9,
-	"projects":                    10,
-	"release_deliveries":          11,
-	"releases":                    12,
-	"retention_holds":             13,
-	"retention_periods":           14,
-	"schema_migrations":           15,
-	"server_connections":          16,
-	"server_signing_keys":         17,
-	"shared_counters":             18,
-	"simulation_cases":            19,
-	"start_schedules":             20,
-	"task_links":                  21,
-	"users":                       22,
-	"webhooks":                    23,
-	"workflow_groups":             24,
-	"workflow_roles":              25,
-	"archived_instances":          26,
-	"audit_logs":                  27,
-	"batch_operations":            28,
-	"connector_instances":         29,
-	"decision_definitions":        30,
-	"decision_releases":           31,
-	"definition_drafts":           32,
-	"deployments":                 33,
-	"environments":                34,
-	"external_task_workers":       35,
-	"forms":                       36,
-	"groups":                      37,
-	"inbox_apps":                  38,
-	"memberships":                 39,
-	"outgoing_webhooks":           40,
-	"participant_sources":         41,
-	"person_fields":               42,
-	"platform_assignments":        43,
-	"platform_role_assignments":   44,
-	"platform_team":               45,
-	"process_definition_releases": 46,
-	"process_definitions":         47,
-	"process_instances":           48,
-	"project_people_groups":       49,
-	"project_people_scopes":       50,
-	"service_calls":               51,
-	"tasks":                       52,
-	"user_organizations":          53,
-	"user_projects":               54,
-	"user_second_factors":         55,
-	"variable_snapshots":          56,
-	"webhook_deliveries":          57,
-	"workflow_users":              58,
-	"batch_operation_items":       59,
-	"broadcast_events":            60,
-	"compensatable_activities":    61,
-	"deployment_resources":        62,
-	"deviation_requests":          63,
-	"event_subscriptions":         64,
-	"external_tasks":              65,
-	"former_names":                66,
-	"instance_deviations":         67,
-	"jobs":                        68,
-	"notifications":               69,
-	"outgoing_webhook_deliveries": 70,
-	"person_api_keys":             71,
-	"person_devices":              72,
-	"person_shares":               73,
-	"project_people_members":      74,
-	"workflow_group_memberships":  75,
-	"workflow_user_roles":         76,
-	"incidents":                   77,
+	"personal_key_policies":       8,
+	"platform_roles":              9,
+	"platform_users":              10,
+	"projects":                    11,
+	"release_deliveries":          12,
+	"releases":                    13,
+	"retention_holds":             14,
+	"retention_periods":           15,
+	"schema_migrations":           16,
+	"server_connections":          17,
+	"server_signing_keys":         18,
+	"shared_counters":             19,
+	"simulation_cases":            20,
+	"start_schedules":             21,
+	"task_links":                  22,
+	"users":                       23,
+	"webhooks":                    24,
+	"workflow_groups":             25,
+	"workflow_roles":              26,
+	"archived_instances":          27,
+	"audit_logs":                  28,
+	"batch_operations":            29,
+	"connector_instances":         30,
+	"decision_definitions":        31,
+	"decision_releases":           32,
+	"definition_drafts":           33,
+	"deployments":                 34,
+	"environments":                35,
+	"external_task_workers":       36,
+	"forms":                       37,
+	"groups":                      38,
+	"inbox_apps":                  39,
+	"memberships":                 40,
+	"outgoing_webhooks":           41,
+	"participant_sources":         42,
+	"person_fields":               43,
+	"platform_assignments":        44,
+	"platform_role_assignments":   45,
+	"platform_team":               46,
+	"process_definition_releases": 47,
+	"process_definitions":         48,
+	"process_instances":           49,
+	"project_people_groups":       50,
+	"project_people_scopes":       51,
+	"service_calls":               52,
+	"tasks":                       53,
+	"user_organizations":          54,
+	"user_projects":               55,
+	"user_second_factors":         56,
+	"variable_snapshots":          57,
+	"webhook_deliveries":          58,
+	"workflow_users":              59,
+	"batch_operation_items":       60,
+	"broadcast_events":            61,
+	"compensatable_activities":    62,
+	"deployment_resources":        63,
+	"deviation_requests":          64,
+	"event_subscriptions":         65,
+	"external_tasks":              66,
+	"former_names":                67,
+	"instance_deviations":         68,
+	"jobs":                        69,
+	"notifications":               70,
+	"outgoing_webhook_deliveries": 71,
+	"person_api_keys":             72,
+	"person_devices":              73,
+	"person_shares":               74,
+	"project_people_members":      75,
+	"workflow_group_memberships":  76,
+	"workflow_user_roles":         77,
+	"incidents":                   78,
 }
 
 // NewUnit stages writes across this context and flushes them in foreign-key
@@ -8907,6 +8909,123 @@ func (p PersonShareWithWorkflowUserQuery) All(ctx context.Context, ex runtime.Ex
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "person_shares", "workflow_users")
 		}
 		out[i].WorkflowUser = targets[j]
+	}
+	return out, nil
+}
+
+// PersonalKeyPolicyWithOrganizationRow is personal_key_policies with its Organization loaded.
+type PersonalKeyPolicyWithOrganizationRow struct {
+	personalkeypolicy.Row
+	Organization organization.Row
+}
+
+type PersonalKeyPolicyWithOrganizationQuery struct {
+	q personalkeypolicy.Query
+}
+
+// PersonalKeyPolicyWithOrganization starts the plan.
+func PersonalKeyPolicyWithOrganization() PersonalKeyPolicyWithOrganizationQuery {
+	return PersonalKeyPolicyWithOrganizationQuery{q: personalkeypolicy.New()}
+}
+
+func (p PersonalKeyPolicyWithOrganizationQuery) Where(ps ...personalkeypolicy.Pred) PersonalKeyPolicyWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p PersonalKeyPolicyWithOrganizationQuery) WhereIf(cond bool, pr personalkeypolicy.Pred) PersonalKeyPolicyWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p PersonalKeyPolicyWithOrganizationQuery) Any(ps ...personalkeypolicy.Pred) PersonalKeyPolicyWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p PersonalKeyPolicyWithOrganizationQuery) Not(pr personalkeypolicy.Pred) PersonalKeyPolicyWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p PersonalKeyPolicyWithOrganizationQuery) NotAny(ps ...personalkeypolicy.Pred) PersonalKeyPolicyWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p PersonalKeyPolicyWithOrganizationQuery) Order(ts ...personalkeypolicy.Sort) PersonalKeyPolicyWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p PersonalKeyPolicyWithOrganizationQuery) Limit(n int64) PersonalKeyPolicyWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p PersonalKeyPolicyWithOrganizationQuery) Offset(n int64) PersonalKeyPolicyWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p PersonalKeyPolicyWithOrganizationQuery) After(r PersonalKeyPolicyWithOrganizationRow) PersonalKeyPolicyWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p PersonalKeyPolicyWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p PersonalKeyPolicyWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]PersonalKeyPolicyWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]PersonalKeyPolicyWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = PersonalKeyPolicyWithOrganizationRow{Row: r}
+		key := r.OrganizationID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.OrganizationID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "personal_key_policies", "organizations")
+		}
+		out[i].Organization = targets[j]
 	}
 	return out, nil
 }

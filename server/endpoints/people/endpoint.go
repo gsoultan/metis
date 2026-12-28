@@ -280,7 +280,7 @@ func MakeCreateAPIKeyEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 		if err != nil {
 			return CreateAPIKeyResponse{Err: err}, nil
 		}
-		key, token, err := s.CreatePersonAPIKey(ctx, person, req.Name)
+		key, token, err := s.CreatePersonAPIKey(ctx, person, req.Name, req.Days)
 		if err != nil {
 			return CreateAPIKeyResponse{Err: err}, nil
 		}
