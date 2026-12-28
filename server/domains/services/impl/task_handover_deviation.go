@@ -16,7 +16,7 @@ const auditDeviationID = "deviation_id"
 // task deviates from nothing; anybody else does, and so does an administrator
 // holder who sends it to somebody it was not offered to.
 func (r handOverRecord) needsLedger() bool {
-	return !r.byHolder || r.candidateOverride
+	return !r.byHolder || r.candidateOverride || r.forwarded != nil
 }
 
 // recordHandOverDeviation writes the hand-over's ledger row in the hand-over's
@@ -78,7 +78,7 @@ func handOverDeviation(task entities.Task, auditType string, record handOverReco
 // "" for one that is not a hand-over.
 func handOverDeviationKind(auditType string) entities.DeviationKind {
 	switch auditType {
-	case EventTaskAssigned:
+	case EventTaskAssigned, EventTaskForwarded:
 		return entities.DeviationReassign
 	case EventTaskDelegated:
 		return entities.DeviationDelegate
@@ -114,6 +114,13 @@ func handOverValues(auditType string, record handOverRecord) (before, after map[
 		return map[string]any{"assignee": holderValue(record.previousHolder)}, map[string]any{"assignee": nil}
 	case EventTaskEdited:
 		return editValues(record.changes)
+	case EventTaskForwarded:
+		after := map[string]any{"assignee": nil}
+		if record.forwarded != nil {
+			after["candidate_users"] = record.forwarded.people
+			after["candidate_groups"] = record.forwarded.units
+		}
+		return map[string]any{"assignee": holderValue(record.previousHolder)}, after
 	}
 	return map[string]any{}, map[string]any{}
 }

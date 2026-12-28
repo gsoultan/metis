@@ -301,9 +301,6 @@ func (m SharedMatch) Note() string {
 		notes = append(notes, fmt.Sprintf("the %s differs from their record in %s, which decides it; change it there",
 			strings.Join(m.Differs, ", "), m.Person.From.Name))
 	}
-	if len(m.Row.Fields) > 0 {
-		notes = append(notes, "their fields are not kept here yet, so the row's were not set")
-	}
 	return strings.Join(notes, "; ")
 }
 

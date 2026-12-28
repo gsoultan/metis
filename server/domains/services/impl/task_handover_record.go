@@ -26,6 +26,10 @@ type handOverRecord struct {
 	candidateOverride bool
 	// changes are an edit's fields, each with what it was and what it is.
 	changes map[string]any
+	// forwarded is who a forward offered the task to, nil for any other
+	// change. A forward is always a deviation: it replaces who the process
+	// offered the task to.
+	forwarded *forwardedOffer
 	// byHolder: the caller held the task when the change was decided, under
 	// its row lock. Only then may it be made without a reason, and only then
 	// is it no deviation.
@@ -53,6 +57,10 @@ func (r handOverRecord) data() map[string]any {
 	}
 	if len(r.changes) > 0 {
 		data[auditChanges] = r.changes
+	}
+	if r.forwarded != nil {
+		data[auditOfferedPeople] = r.forwarded.people
+		data[auditOfferedUnits] = r.forwarded.units
 	}
 	return data
 }
