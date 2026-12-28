@@ -46,7 +46,7 @@ func (s *workflowUserService) DeleteOrganizationGroup(ctx context.Context, organ
 		return errNoOrganizationGroups
 	}
 	if organizationID == uuid.Nil || groupID == uuid.Nil {
-		return apierr.Invalidf("an organization and a group are required")
+		return apierr.Invalidf("an organization and a unit are required")
 	}
 	if err := s.groups.Delete(ctx, organizationID, groupID); err != nil {
 		return err
@@ -66,11 +66,11 @@ func cleanNewGroup(group entities.NewGroup) (entities.NewGroup, error) {
 	group.Description = strings.TrimSpace(group.Description)
 	switch {
 	case group.Name == "":
-		return group, apierr.Invalidf("a group needs a name")
+		return group, apierr.Invalidf("a unit needs a name")
 	case utf8.RuneCountInString(group.Name) > entities.MaxGroupNameLength:
-		return group, apierr.Invalidf("a group's name is at most %d characters", entities.MaxGroupNameLength)
+		return group, apierr.Invalidf("a unit's name is at most %d characters", entities.MaxGroupNameLength)
 	case strings.IndexFunc(group.Name, unicode.IsControl) >= 0:
-		return group, apierr.Invalidf("a group's name cannot hold control characters")
+		return group, apierr.Invalidf("a unit's name cannot hold control characters")
 	case utf8.RuneCountInString(group.Kind) > entities.MaxGroupKindLength:
 		return group, apierr.Invalidf("a kind is at most %d characters", entities.MaxGroupKindLength)
 	case strings.IndexFunc(group.Kind, unicode.IsControl) >= 0:
@@ -78,7 +78,7 @@ func cleanNewGroup(group entities.NewGroup) (entities.NewGroup, error) {
 	case utf8.RuneCountInString(group.Description) > maxGroupDescriptionLength:
 		return group, apierr.Invalidf("a description is at most %d characters", maxGroupDescriptionLength)
 	case group.Parent != nil && *group.Parent == uuid.Nil:
-		return group, apierr.Invalidf("parent_id has no id; leave it out to put the group at the top")
+		return group, apierr.Invalidf("parent_id has no id; leave it out to put the unit at the top")
 	}
 	return group, nil
 }

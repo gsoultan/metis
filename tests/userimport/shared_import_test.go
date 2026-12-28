@@ -241,3 +241,43 @@ func reaches(t *testing.T, people contracts.WorkflowUserService, project uuid.UU
 	}
 	return false
 }
+
+// TestAnImportKeepsTheFieldsItGivesASharedPerson: the person-field values a
+// row gives somebody shared with the organization are the organization's own
+// for them, kept on the share; their home record's are left as they are.
+func TestAnImportKeepsTheFieldsItGivesASharedPerson(t *testing.T) {
+	_, _, ada := sharedFixture(t)
+	conn := connOf(t)
+	project := uuid.UUID{}
+	if err := conn.Main().QueryRow(system(t), "SELECT id FROM projects WHERE name = 'Payments'").Scan(&project); err != nil {
+		t.Fatalf("project: %v", err)
+	}
+	people := impl.NewWorkflowUserService(pg.NewWorkflowUserRepository(conn),
+		impl.WithPersonFields(pg.NewPersonFieldRepository(conn), pg.NewPeopleDirectoryRepository(conn)),
+		impl.WithSharedPersonLinks(pg.NewSharedPersonLinkRepository(conn)))
+	if _, err := people.SavePersonField(system(t), project, entities.PersonField{Key: "grade", Label: "Grade", Kind: entities.PersonFieldText}, "dana"); err != nil {
+		t.Fatalf("define grade: %v", err)
+	}
+
+	summary, err := people.ImportDirectory(system(t), project, entities.DirectoryImport{Kind: "csv",
+		CSV:           []byte("username,email,grade\nada,ada.l@ours.test,Director\n"),
+		Mapping:       map[string]string{"field.grade": "grade"},
+		Confirmations: []entities.SharedConfirmation{{Username: "ada", PersonID: ada, Same: true}}})
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if summary.Shared != 1 || len(summary.Problems) != 0 {
+		t.Fatalf("summary %+v, want ada linked", summary)
+	}
+	for _, note := range summary.Notes {
+		if strings.Contains(note.Reason, "field") {
+			t.Fatalf("note %q: the fields were applied, so nothing about them is noted", note.Reason)
+		}
+	}
+	if got := scalarOf(t, "SELECT fields->>'grade' FROM person_shares WHERE workflow_user_id = $1", ada); got != "Director" {
+		t.Fatalf("the share keeps grade %q, want Director", got)
+	}
+	if got := scalarOf(t, "SELECT fields->>'grade' FROM workflow_users WHERE id = $1", ada); got != "" {
+		t.Fatalf("ada's home record got grade %q, want it untouched", got)
+	}
+}

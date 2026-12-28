@@ -71,13 +71,13 @@ func cleanPeopleScope(scope entities.PeopleScope) (entities.PeopleScope, error) 
 	switch scope.Mode {
 	case entities.PeopleScopeEveryone, entities.PeopleScopeGroups, entities.PeopleScopePicked:
 	default:
-		return scope, apierr.Invalidf("mode must be %q, %q or %q, not %q",
-			entities.PeopleScopeEveryone, entities.PeopleScopeGroups, entities.PeopleScopePicked, scope.Mode)
+		return scope, apierr.Invalidf("mode must be %q, %q (or %q) or %q, not %q",
+			entities.PeopleScopeEveryone, entities.PeopleScopeUnits, entities.PeopleScopeGroups, entities.PeopleScopePicked, scope.Mode)
 	}
 	scope.Groups = uniqueIDs(scope.Groups)
 	scope.People = uniqueIDs(scope.People)
 	if len(scope.Groups) > maxScopeGroups {
-		return scope, apierr.Invalidf("a project can choose at most %d groups", maxScopeGroups)
+		return scope, apierr.Invalidf("a project can choose at most %d units", maxScopeGroups)
 	}
 	if len(scope.People) > maxScopePeople {
 		return scope, apierr.Invalidf("a project can choose at most %d people by name", maxScopePeople)

@@ -672,6 +672,9 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	taskEndpoints.ClaimTask = protected("ClaimTask")(taskEndpoints.ClaimTask)
 	taskEndpoints.UnclaimTask = protected("UnclaimTask")(taskEndpoints.UnclaimTask)
 	taskEndpoints.RematchTask = protected("RematchTask")(taskEndpoints.RematchTask)
+	// Administrators only, which the service decides holding the task row, as
+	// for every other hand-over.
+	taskEndpoints.ForwardTask = protected("ForwardTask")(taskEndpoints.ForwardTask)
 	taskEndpoints.DelegateTask = protected("DelegateTask")(taskEndpoints.DelegateTask)
 	taskEndpoints.CompleteTask = protected("CompleteTask")(taskEndpoints.CompleteTask)
 	taskEndpoints.UpdateTask = protected("UpdateTask")(taskEndpoints.UpdateTask)

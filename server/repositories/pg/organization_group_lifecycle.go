@@ -46,7 +46,7 @@ func (r *organizationGroupRepository) Create(ctx context.Context, organizationID
 			return fmt.Errorf("could not check the group's name: %w", err)
 		}
 		if taken {
-			return apierr.Invalidf("the organization already has a group called %q", group.Name)
+			return apierr.Invalidf("the organization already has a unit called %q", group.Name)
 		}
 		if err := claimName(txCtx, ex, organizationID, entities.FormerNameGroup, group.Name, [16]byte{}); err != nil {
 			return err

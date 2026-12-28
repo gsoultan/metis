@@ -610,8 +610,10 @@ links anybody on a hint, and its run says how many rows wait for a decision.
 Your own people come first: a row whose external ID or username is one of
 theirs is theirs. Only people shared with your organization are matched, never
 anybody else's. Who a shared person is stays with their home organization, so
-a row's name, username, active flag and fields are not applied to them, and the
-summary's `notes` say where the row differed. A row that points at two people
+a row's name, username and active flag are not applied to them, and the
+summary's `notes` say where the row differed. The person-field values a row
+gives are your organization's own for them: they are kept on the share, beside
+the values their home organization keeps. A row that points at two people
 (the email of one and the username of another, or your email for somebody you
 know by another ID), or that a second row already matched, is a `conflict`. A
 sync that stops naming a shared person does not deactivate them: their home

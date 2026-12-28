@@ -220,11 +220,38 @@ curl -X POST "$METIS/api/v1/tasks/$TASK/offer-again" \
 A step that names its people without a rule is refused with 400. Release it
 or hand it over instead.
 
+### Forwarding a task to several people
+
+An administrator can offer an open task to people and units of their choosing,
+in place of whoever held it or was offered it. Any of them may then claim it.
+Use it when the person a task waits for cannot act, for example because they
+resigned, and one hand-over to one person is not enough.
+
+```sh
+curl -X POST "$METIS/api/v1/tasks/$TASK/forward" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"people": ["budi", "citra"], "units": ["Finance"], "reason": "Ana resigned"}'
+```
+
+A reason is always required. Every person must be an account of the
+organization or an active person of the project, every unit must have somebody
+who can take work, and nobody whom separation of duties bars from the step may
+be named; one name that fails refuses the whole forward. At most 50 people and
+units together. The deviation ledger and the run's history keep who forwarded
+it, from whom, to whom and why.
+
+Deactivating someone takes the same choice:
+`{"active": false, "work": {"do": "forward", "people": ["budi", "citra"], "units": ["Finance"], "reason": "..."}}`.
+
 The same choice is offered where People changes:
 
 - **Deactivating someone.** `PUT /api/v1/participants/{id}/active` with
   `{"active": false, "work": {"do": "offer_again", "reason": "..."}}` offers each
   task they hold again. A task whose step has no rule is released instead.
+  The work moved includes tasks nobody holds that are offered to them and to
+  nobody else who can still take them (`offered_only` in
+  `GET /api/v1/participants/{id}/held-tasks`). Releasing such a task changes
+  nothing, so it stays, with why; hand it over, offer it again or forward it.
 - **Taking someone out of a team.** `PUT /api/v1/participants/{id}/groups` takes
   the same `work`. It moves only the tasks they hold that were offered to a
   team they left, and the reply's `team_work` says how many moved and which

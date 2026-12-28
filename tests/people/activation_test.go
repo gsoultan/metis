@@ -138,3 +138,51 @@ func TestDeactivatingSomebodyCanReleaseOrKeepTheirWork(t *testing.T) {
 		t.Fatalf("hand ed's work to nobody: %d %+v, want the task kept with why", code, reply)
 	}
 }
+
+// TestDeactivatingSomebodyMovesWorkOnlyTheyCouldTake: a task nobody holds,
+// offered to the person and to nobody else who can still take it, would wait
+// for ever once they are deactivated. It is listed with the work they hold and
+// moved with it; a task somebody else can still take is left alone.
+//
+// Root cause: deactivating read only the tasks a person held, so a task
+// offered to them alone, never claimed, was stranded without anybody told.
+func TestDeactivatingSomebodyMovesWorkOnlyTheyCouldTake(t *testing.T) {
+	w := newWorld(t)
+	fe := w.seedPerson(t, "fe", "fe@example.com")
+	onlyFe := w.startTask(t, w.project, "offered-to-fe", entities.Node{CandidateUsers: []*entities.User{{Username: "fe"}}})
+	shared := w.startTask(t, w.project, "offered-to-fe-and-dana", entities.Node{CandidateUsers: []*entities.User{{Username: "fe"}, {Username: "dana"}}})
+
+	code, raw := w.do(t, http.MethodGet, "/api/v1/participants/"+fe.String()+"/held-tasks?project_id="+w.project.String(), w.userToken, nil)
+	var listed struct {
+		Tasks []entities.HeldTask `json:"tasks"`
+	}
+	if code != http.StatusOK || json.Unmarshal([]byte(raw), &listed) != nil || len(listed.Tasks) != 1 ||
+		listed.Tasks[0].TaskID != onlyFe.ID || !listed.Tasks[0].OfferedOnly {
+		t.Fatalf("fe's work: %d %s, want only the task offered to fe alone, marked offered_only", code, raw)
+	}
+
+	code, reply := w.setActive(t, fe, map[string]any{"active": false, "work": map[string]any{
+		"do": "hand_over", "to": "dana", "reason": "Fe resigned",
+	}})
+	if code != http.StatusOK || reply.Result.Moved != 1 || len(reply.Result.Kept) != 0 {
+		t.Fatalf("deactivate fe: %d %+v, want the task only fe could take moved", code, reply)
+	}
+	if who, status := w.holder(t, onlyFe.ID); who != "dana" || status != entities.TaskClaimed {
+		t.Errorf("the task only fe could take: held by %q (%s), want dana", who, status)
+	}
+	if who, _ := w.holder(t, shared.ID); who != "" {
+		t.Errorf("the task dana could already take was moved to %q", who)
+	}
+	if _, stranded := w.stranded(t, w.userToken); len(stranded) != 0 {
+		t.Errorf("stranded after deactivating fe: %+v", stranded)
+	}
+
+	// Releasing a task nobody holds changes nothing: it stays, saying so.
+	gi := w.seedPerson(t, "gi", "gi@example.com")
+	onlyGi := w.startTask(t, w.project, "offered-to-gi", entities.Node{CandidateUsers: []*entities.User{{Username: "gi"}}})
+	code, reply = w.setActive(t, gi, map[string]any{"active": false, "work": map[string]any{"do": "release", "reason": "Gi resigned"}})
+	if code != http.StatusOK || reply.Result.Moved != 0 || len(reply.Result.Kept) != 1 ||
+		reply.Result.Kept[0].TaskID != onlyGi.ID || reply.Result.Kept[0].Why == "" {
+		t.Fatalf("deactivate gi, releasing: %d %+v, want gi's task kept with why", code, reply)
+	}
+}

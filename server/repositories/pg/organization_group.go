@@ -187,11 +187,11 @@ func applyGroupChange(ctx context.Context, ex runtime.Executor, organizationID, 
 func moveRefusal(err error) error {
 	switch {
 	case errors.Is(err, grouptree.ErrUnknownGroup):
-		return apierr.Invalidf("the group to move it into is not one of this organization's")
+		return apierr.Invalidf("the unit to move it into is not one of this organization's")
 	case errors.Is(err, grouptree.ErrLoop):
-		return apierr.Invalidf("a group cannot sit inside itself or inside a group within it")
+		return apierr.Invalidf("a unit cannot sit inside itself or inside a unit within it")
 	case errors.Is(err, grouptree.ErrTooDeep):
-		return apierr.Invalidf("groups can sit at most %d deep", grouptree.MaxDepth)
+		return apierr.Invalidf("units can sit at most %d deep", grouptree.MaxDepth)
 	default:
 		return err
 	}

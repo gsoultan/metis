@@ -31,6 +31,21 @@ type SetPeopleScopeRequest struct {
 	ProjectID string `json:"-"`
 	DryRun    bool   `json:"-"`
 	entities.PeopleScope
+	// Units is what the page calls the scope's groups: a caller may send
+	// mode "units" with "units" in place of mode "groups" with "groups".
+	Units []uuid.UUID `json:"units,omitzero"`
+}
+
+// scope is the request's scope with the unit names read as their group names.
+func (r SetPeopleScopeRequest) scope() entities.PeopleScope {
+	scope := r.PeopleScope
+	if scope.Mode == entities.PeopleScopeUnits {
+		scope.Mode = entities.PeopleScopeGroups
+	}
+	if len(scope.Groups) == 0 && len(r.Units) > 0 {
+		scope.Groups = r.Units
+	}
+	return scope
 }
 
 type SetPeopleScopeResponse struct {
@@ -68,7 +83,7 @@ func MakeSetPeopleScopeEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 		if err != nil {
 			return SetPeopleScopeResponse{Err: apierr.Invalidf("project_id %q is not a valid identifier: %v", req.ProjectID, err)}, nil
 		}
-		impact, err := s.SetPeopleScope(ctx, projectID, req.PeopleScope, req.DryRun)
+		impact, err := s.SetPeopleScope(ctx, projectID, req.scope(), req.DryRun)
 		return SetPeopleScopeResponse{PeopleScopeImpact: impact, Err: err}, nil
 	}
 }
