@@ -45,14 +45,22 @@ func (s *workflowUserService) splitShared(ctx context.Context, projectID uuid.UU
 // writeShared applies the rows that name shared people: each is put on the
 // project's list, linked to the organization's id for them when the row has
 // one, and the row's email recorded as the organization's own address for
-// them, and put in the groups the row names. Their name, whether they are
-// active and their fields stay as their home organization has them; a row
-// that says otherwise is noted.
+// them, and put in the groups the row names. The person-field values the
+// row gives are the organization's own for them, kept on the share. Their
+// name and whether they are active stay as their home organization has
+// them; a row that says otherwise is noted.
 func (s *workflowUserService) writeShared(ctx context.Context, projectID uuid.UUID, matches []userimport.SharedMatch, groups map[string]uuid.UUID, summary *entities.ImportSummary) {
 	for _, m := range matches {
 		if _, err := s.links.Link(ctx, projectID, m.Person.ID, m.Row.ExternalID, strings.TrimSpace(m.Row.Email)); err != nil {
 			summary.Problems = append(summary.Problems, entities.ImportProblem{Line: m.Row.Line, Username: m.Row.Username, Reason: reasonFor(err)})
 			continue
+		}
+		if len(m.Row.Fields) > 0 {
+			if _, err := s.participants.SetFields(ctx, projectID, m.Person.ID, m.Row.Fields); err != nil {
+				// They are on the list already; the row's groups still apply.
+				summary.Problems = append(summary.Problems, entities.ImportProblem{Line: m.Row.Line, Username: m.Row.Username,
+					Reason: "their fields were not set: " + reasonFor(err)})
+			}
 		}
 		summary.Shared++
 		if note := m.Note(); note != "" {
