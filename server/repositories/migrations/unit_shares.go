@@ -10,7 +10,7 @@ import (
 // unitSharesVersion adds the table of units one organization shares with
 // another, and the column that says which unit share a person is shared
 // through.
-const unitSharesVersion = 85
+const unitSharesVersion = 87
 
 // unitSharesDDL makes a new, empty table and adds a nullable column, so it
 // rewrites no row: every existing share is a share of the person alone. A

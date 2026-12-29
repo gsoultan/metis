@@ -12,6 +12,7 @@ import (
 	"github.com/gsoultan/metis/internal/pkg/auth"
 	"github.com/gsoultan/metis/internal/pkg/peopletoken"
 	"github.com/gsoultan/metis/internal/pkg/redaction"
+	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/interceptors/contracts"
 	"github.com/rs/zerolog/log"
 )
@@ -201,13 +202,77 @@ func (i *mandatoryHTTPAuthInterceptor) servePerson(w http.ResponseWriter, r *htt
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
-	person, err := i.people.Authenticate(r.Context(), token)
+	// An inbox app names who it acts for; the header is read only for its
+	// key, and is nothing on any other credential.
+	ctx := r.Context()
+	if strings.HasPrefix(token, peopletoken.InboxAppPrefix) {
+		ctx = entities.WithActAs(ctx, r.Header.Get(peopletoken.ActAsHeader))
+	}
+	person, err := i.people.Authenticate(ctx, token)
 	if err != nil {
 		refuse(w, err)
 		return
 	}
-	ctx := context.WithValue(r.Context(), auth.PersonContextKey, person)
+	if p, ok := person.(entities.Person); ok {
+		if p.ViaApp != nil {
+			if why := appRefusal(*p.ViaApp, r.Method, r.URL.Path); why != "" {
+				refuse(w, apierr.Forbiddenf("%s", why))
+				return
+			}
+			ctx = entities.WithVia(ctx, entities.Via{Label: "inbox app " + p.ViaApp.Name, ID: p.ViaApp.ID})
+		} else if p.ViaAPIKey {
+			// A person's own key works their inbox and nothing else: what an
+			// inbox app allowed everything reaches, and the devices the
+			// person's app registers to be told of new work.
+			if why := inboxRefusal(true, true, true, "a personal API key", r.Method, r.URL.Path); why != "" {
+				refuse(w, apierr.Forbiddenf("%s", why))
+				return
+			}
+			ctx = entities.WithVia(ctx, entities.Via{Label: "their personal API key", ID: p.APIKeyID})
+		}
+	}
+	ctx = context.WithValue(ctx, auth.PersonContextKey, person)
 	next.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// appRefusal says why an inbox app may not make a request, or "" when it may.
+//
+// An app works one person's inbox: reading it always, claiming, releasing and
+// completing only as its administrators allowed. Nothing else on the People
+// routes is its to reach: not the person's keys, devices or links.
+func appRefusal(app entities.ActingApp, method, path string) string {
+	return inboxRefusal(app.CanClaim, app.CanComplete, false, "an inbox app", method, path)
+}
+
+// inboxRefusal says why a credential that works one person's inbox, called
+// what in the reason, may not make a request, or "" when it may. devices lets
+// it register, list and remove the person's push devices too.
+func inboxRefusal(canClaim, canComplete, devices bool, what, method, path string) string {
+	rest, ok := strings.CutPrefix(path, PeoplePathPrefix)
+	if !ok {
+		return what + " reaches only the People inbox"
+	}
+	parts := strings.Split(rest, "/")
+	switch {
+	case method == http.MethodGet && (rest == "me" || rest == "tasks" || rest == "projects"):
+		return ""
+	case devices && parts[0] == "devices" && (len(parts) == 1 && (method == http.MethodGet || method == http.MethodPost) ||
+		len(parts) == 2 && method == http.MethodDelete):
+		return ""
+	case len(parts) == 2 && parts[0] == "tasks" && method == http.MethodGet:
+		return ""
+	case len(parts) == 3 && parts[0] == "tasks" && method == http.MethodPost && (parts[2] == "claim" || parts[2] == "release"):
+		if !canClaim {
+			return "this inbox app may not claim or release tasks; an administrator can allow it"
+		}
+		return ""
+	case len(parts) == 3 && parts[0] == "tasks" && method == http.MethodPost && parts[2] == "complete":
+		if !canComplete {
+			return "this inbox app may not complete tasks; an administrator can allow it"
+		}
+		return ""
+	}
+	return what + " reaches only the person's inbox: their tasks, and claiming, releasing and completing them; sign in for the rest"
 }
 
 // refuse answers a request its token did not admit.

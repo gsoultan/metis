@@ -16,6 +16,7 @@ import (
 	"github.com/gsoultan/metis/server/endpoints/environment"
 	"github.com/gsoultan/metis/server/endpoints/external_task"
 	"github.com/gsoultan/metis/server/endpoints/group"
+	"github.com/gsoultan/metis/server/endpoints/inboxapp"
 	"github.com/gsoultan/metis/server/endpoints/incident"
 	"github.com/gsoultan/metis/server/endpoints/machine"
 	"github.com/gsoultan/metis/server/endpoints/notification"
@@ -62,6 +63,7 @@ type Endpoints struct {
 	Incident          incident.Endpoints
 	Deviation         deviation.Endpoints
 	RetentionHold     retentionhold.Endpoints
+	InboxApp          inboxapp.Endpoints
 	BatchOperation    batchoperation.Endpoints
 	OperationLog      operationlog.Endpoints
 	RetentionPeriod   retentionperiod.Endpoints
@@ -487,6 +489,16 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// retention period, which is an administrator's call; the service asks
 	// again who is calling. The project's list shows who placed each hold and
 	// why, and is an administrator's too.
+	// Inbox apps are keys that act for the organization's people, so only its
+	// administrators make, rotate or revoke them, or see them listed.
+	inboxAppEndpoints := inboxapp.MakeEndpoints(s)
+	inboxAppEndpoints.ListInboxApps = adminOnly("ListInboxApps")(inboxAppEndpoints.ListInboxApps)
+	inboxAppEndpoints.CreateInboxApp = adminOnly("CreateInboxApp")(inboxAppEndpoints.CreateInboxApp)
+	inboxAppEndpoints.RotateInboxApp = adminOnly("RotateInboxApp")(inboxAppEndpoints.RotateInboxApp)
+	inboxAppEndpoints.RevokeInboxApp = adminOnly("RevokeInboxApp")(inboxAppEndpoints.RevokeInboxApp)
+	inboxAppEndpoints.GetPersonalKeyPolicy = adminOnly("GetPersonalKeyPolicy")(inboxAppEndpoints.GetPersonalKeyPolicy)
+	inboxAppEndpoints.SetPersonalKeyPolicy = adminOnly("SetPersonalKeyPolicy")(inboxAppEndpoints.SetPersonalKeyPolicy)
+
 	holdEndpoints := retentionhold.MakeEndpoints(s)
 	holdEndpoints.GetInstanceHold = protected("GetInstanceHold")(holdEndpoints.GetInstanceHold)
 	holdEndpoints.HoldInstance = adminOnly("HoldInstance")(holdEndpoints.HoldInstance)
@@ -846,6 +858,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		Incident:          incidentEndpoints,
 		Deviation:         deviationEndpoints,
 		RetentionHold:     holdEndpoints,
+		InboxApp:          inboxAppEndpoints,
 		BatchOperation:    batchEndpoints,
 		OperationLog:      operationLogEndpoints,
 		RetentionPeriod:   periodEndpoints,

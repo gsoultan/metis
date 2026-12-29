@@ -64,7 +64,9 @@ func newWorld(t *testing.T) world {
 			impl.WithFormerNames(pg.NewFormerNameRepository(conn)),
 			impl.WithSharedPersonLinks(pg.NewSharedPersonLinkRepository(conn))), nil, nil,
 		services.WithPeopleSignIn(impl.NewPeopleSignInService(pg.NewPersonSignInRepository(conn), keys,
-			impl.WithPersonAPIKeys(pg.NewPersonAPIKeyRepository(conn)))),
+			impl.WithPersonAPIKeys(pg.NewPersonAPIKeyRepository(conn)),
+			impl.WithInboxApps(pg.NewInboxAppRepository(conn), repo),
+			impl.WithPersonalKeyPolicies(pg.NewPersonalKeyPolicyRepository(conn)))),
 		services.WithPersonDevices(pg.NewPersonDeviceRepository(conn)))
 	handler, _ := app.BuildAPIHandler(svc, endpoints.MakeEndpoints(svc), sse, nil, map[string]health.Checker{}, conn)
 

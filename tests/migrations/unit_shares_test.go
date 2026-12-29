@@ -11,7 +11,7 @@ import (
 )
 
 // A database from before a unit could be shared with another organization
-// comes out of step 85 in the model's shape, every person share a share of
+// comes out of step 87 in the model's shape, every person share a share of
 // the person alone.
 func TestTheUnitSharesStepAddsTheTableAndColumn(t *testing.T) {
 	pool := testutils.EmptySchema(t)
@@ -26,14 +26,14 @@ func TestTheUnitSharesStepAddsTheTableAndColumn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run the shipped steps: %v", err)
 	}
-	if !slices.Contains(result.Applied, 85) {
-		t.Fatalf("result %+v; want step 85 applied", result)
+	if !slices.Contains(result.Applied, 87) {
+		t.Fatalf("result %+v; want step 87 applied", result)
 	}
 	want, err := storm.Build(model.All()...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if drift := driftFrom(t, pool, want); len(drift) != 0 {
-		t.Fatalf("after step 85 the schema differs from the model: %v", drift)
+		t.Fatalf("after step 87 the schema differs from the model: %v", drift)
 	}
 }

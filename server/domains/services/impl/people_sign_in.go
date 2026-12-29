@@ -26,6 +26,12 @@ type peopleSignInService struct {
 	// apiKeys keeps the keys People give their systems. Nil, keys are not
 	// offered and none is accepted.
 	apiKeys repocontracts.PersonAPIKeyRepository
+	// inboxApps keeps the keys organizations give third-party apps. Nil,
+	// none is offered or accepted.
+	inboxApps *inboxApps
+	// keyPolicies keeps whether each organization lets its people make their
+	// own keys, and for how long. Nil, every organization has the default.
+	keyPolicies repocontracts.PersonalKeyPolicyRepository
 }
 
 // PeopleSignInOption adjusts the People sign-in.
@@ -35,6 +41,12 @@ type PeopleSignInOption func(*peopleSignInService)
 // keys, and accepts those keys on the People routes.
 func WithPersonAPIKeys(keys repocontracts.PersonAPIKeyRepository) PeopleSignInOption {
 	return func(s *peopleSignInService) { s.apiKeys = keys }
+}
+
+// WithPersonalKeyPolicies reads each organization's rules for its people's
+// own keys from policies.
+func WithPersonalKeyPolicies(policies repocontracts.PersonalKeyPolicyRepository) PeopleSignInOption {
+	return func(s *peopleSignInService) { s.keyPolicies = policies }
 }
 
 // NewPeopleSignInService signs People in against a project's directory, with
@@ -104,6 +116,9 @@ func (s *peopleSignInService) SignInPerson(ctx context.Context, projectID uuid.U
 func (s *peopleSignInService) AuthenticatePerson(ctx context.Context, token string) (entities.Person, error) {
 	if strings.HasPrefix(token, PersonAPIKeyPrefix) {
 		return s.authenticateKey(ctx, token)
+	}
+	if strings.HasPrefix(token, peopletoken.InboxAppPrefix) {
+		return s.authenticateApp(ctx, token)
 	}
 	claims, err := s.keys.Read(token)
 	if err != nil {
