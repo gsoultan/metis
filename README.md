@@ -399,6 +399,20 @@ If the only administrator has lost both, run on the server:
 
 Programs that call the API authenticate with an API key, not a password.
 
+An app that works people's inboxes for a whole organization, such as a chat
+bot or a mobile app, uses one **inbox app** key (`mib_…`) instead of a key per
+person. An administrator makes it with `POST /api/v1/inbox-apps`, and can limit
+it to chosen units. Each call names the person it acts for in the
+`Metis-Act-As` header; the engine checks that person may do the step, and the
+audit log records both the person and the app. A person's own API key is
+optional, works only on their own inbox and devices, and expires: 30 days by
+default, which the organization can lower or turn off at
+`/api/v1/inbox-apps/personal-keys`. See [docs/integration.md](docs/integration.md).
+
+An administrator can forward an open task to other people or units with
+`POST /api/v1/tasks/{id}/forward`, giving a reason, and can forward the work of
+someone who leaves when deactivating them.
+
 #### When metis-server signs people in
 
 What this section describes is the engine signing its own callers in, as it
