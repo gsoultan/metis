@@ -50,7 +50,7 @@ func (s *participantSyncService) SyncPerson(ctx context.Context, id uuid.UUID, u
 	if len(one.Rows) == 0 && len(one.Problems) == 0 {
 		return entities.ImportSummary{}, fmt.Errorf("%w: %s does not name %s", apierr.ErrNotFound, source.Name, username)
 	}
-	summary, err := s.participants.write(ctx, projectID, one, boolOf(source.Config, "move_open_tasks"), nil)
+	summary, err := s.participants.write(ctx, projectID, one, boolOf(source.Config, "move_open_tasks"), nil, "sync from "+source.Name)
 	if err != nil {
 		return summary, err
 	}

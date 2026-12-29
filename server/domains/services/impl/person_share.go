@@ -84,3 +84,21 @@ func logShare(ctx context.Context, share entities.PersonShare, actingFor uuid.UU
 		Str("acting_for_organization_id", actingFor.String()).
 		Str("changed_by", callerName(ctx))
 }
+
+func (s *workflowUserService) UnlinkSharedPerson(ctx context.Context, organizationID, personID uuid.UUID) error {
+	if s.shares == nil {
+		return errNoPersonShares
+	}
+	if organizationID == uuid.Nil || personID == uuid.Nil {
+		return apierr.Invalidf("say whom to unlink")
+	}
+	if err := s.shares.Unlink(ctx, organizationID, personID); err != nil {
+		return err
+	}
+	log.Info().
+		Str("organization_id", organizationID.String()).
+		Str("person_id", personID.String()).
+		Str("by", callerName(ctx)).
+		Msg("A shared person was unlinked from the organization's own id and email")
+	return nil
+}

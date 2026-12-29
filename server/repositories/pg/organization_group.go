@@ -15,6 +15,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/contracts"
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/store/organization"
+	"github.com/gsoultan/metis/server/repositories/store/personshare"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroup"
 	"github.com/gsoultan/metis/server/repositories/store/workflowgroupmembership"
 	"github.com/gsoultan/metis/server/repositories/store/workflowuser"
@@ -413,10 +414,10 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 		return empty, err
 	}
 	shared := make(map[[16]byte][16]byte, len(shares))
-	sharedFields := make(map[[16]byte]runtime.JSON, len(shares))
+	shareOf := make(map[[16]byte]personshare.Row, len(shares))
 	for _, share := range shares {
 		shared[share.WorkflowUserID] = share.FromOrganizationID
-		sharedFields[share.WorkflowUserID] = share.Fields
+		shareOf[share.WorkflowUserID] = share
 	}
 	query := workflowuser.New().Where(workflowuser.OrganizationID.Eq(organizationID))
 	if len(shared) > 0 {
@@ -480,6 +481,10 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 	if err != nil {
 		return empty, err
 	}
+	elsewhere, err := positionsElsewhere(ctx, ex, organizationID, ids, time.Now())
+	if err != nil {
+		return empty, err
+	}
 	tree, groupsOf := treeOf(groups), membershipGroups(memberships, inOrganization)
 	out := make([]entities.OrganizationPerson, 0, len(rows))
 	for _, row := range rows {
@@ -500,12 +505,14 @@ func (r *organizationGroupRepository) People(ctx context.Context, organizationID
 			// values here are the ones this organization keeps on their
 			// share.
 			person.SharedFrom = &entities.OrganizationRef{ID: from, Name: homes[from]}
-			person.Fields = sharedFieldsOf(row.ID, sharedFields[row.ID])
+			person.Fields = sharedFieldsOf(row.ID, shareOf[row.ID].Fields)
+			person.Link = linkOf(shareOf[row.ID])
 		} else {
 			home := uuid.UUID(row.ProjectID)
 			person.ProjectID = &home
 			person.ExternalID = valueOr(row.ExternalID)
 			person.Fields = participantFrom(row).Fields
+			person.Elsewhere = elsewhere[row.ID]
 		}
 		for _, m := range memberships {
 			if m.WorkflowUserID != row.ID || !inOrganization[m.WorkflowGroupID] {
@@ -571,4 +578,75 @@ func (r *organizationGroupRepository) DeletePerson(ctx context.Context, organiza
 		return fmt.Errorf("could not delete the person: %w", err)
 	}
 	return nil
+}
+
+// linkOf is what the receiving organization recorded on a share to find
+// the person.
+func linkOf(share personshare.Row) *entities.SharedLink {
+	link := &entities.SharedLink{
+		ExternalID: valueOr(share.ExternalID), Email: valueOr(share.Email),
+		LinkedBy: valueOr(share.LinkedBy), LinkedVia: valueOr(share.LinkedVia),
+	}
+	if at, ok := share.LinkedAt.Get(); ok {
+		link.LinkedAt = &at
+	}
+	return link
+}
+
+// positionsElsewhere reads, for the organization's own people, their places
+// in the organizations it shares them with and that accepted: that
+// organization's id and email for them, and their positions there. Who a
+// position reports to stays with that organization.
+func positionsElsewhere(ctx context.Context, ex runtime.Executor, organizationID uuid.UUID, people [][16]byte, now time.Time) (map[[16]byte][]entities.PositionsElsewhere, error) {
+	if len(people) == 0 {
+		return nil, nil
+	}
+	shares, err := everyRow[personshare.Row](ctx, ex, personshare.New().Where(
+		personshare.FromOrganizationID.Eq(organizationID),
+		personshare.AcceptedAt.IsNotNull(),
+		personshare.WorkflowUserID.In(people...),
+	))
+	if err != nil {
+		return nil, fmt.Errorf("could not read where the organization's people are shared: %w", err)
+	}
+	if len(shares) == 0 {
+		return nil, nil
+	}
+	peopleIn := map[[16]byte][][16]byte{}
+	to := make(map[[16]byte][16]byte, len(shares))
+	for _, share := range shares {
+		peopleIn[share.ToOrganizationID] = append(peopleIn[share.ToOrganizationID], share.WorkflowUserID)
+		to[share.ID] = share.ToOrganizationID
+	}
+	names, err := organizationNames(ctx, ex, to)
+	if err != nil {
+		return nil, err
+	}
+	placesIn := make(map[[16]byte]placeOf, len(peopleIn))
+	for organization, them := range peopleIn {
+		places, err := readPlaces(ctx, ex, organization, them, now)
+		if err != nil {
+			return nil, err
+		}
+		placesIn[organization] = places
+	}
+	out := make(map[[16]byte][]entities.PositionsElsewhere, len(people))
+	for _, share := range shares {
+		positions := emptyIfNil(placesIn[share.ToOrganizationID].positions[share.WorkflowUserID])
+		for i := range positions {
+			positions[i].ReportsTo = nil
+		}
+		out[share.WorkflowUserID] = append(out[share.WorkflowUserID], entities.PositionsElsewhere{
+			Organization: entities.OrganizationRef{ID: share.ToOrganizationID, Name: names[share.ToOrganizationID]},
+			ExternalID:   valueOr(share.ExternalID),
+			Email:        valueOr(share.Email),
+			Positions:    positions,
+		})
+	}
+	for person := range out {
+		slices.SortFunc(out[person], func(a, b entities.PositionsElsewhere) int {
+			return strings.Compare(a.Organization.Name, b.Organization.Name)
+		})
+	}
+	return out, nil
 }

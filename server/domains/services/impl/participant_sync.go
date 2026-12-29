@@ -156,7 +156,7 @@ func (s *participantSyncService) run(ctx context.Context, source entities.Partic
 	projectID := source.Project.ID
 	// A scheduled run has nobody to ask about a rename that leaves open tasks
 	// behind, so the source says once, when it is saved, whether to move them.
-	summary, err := s.participants.write(ctx, projectID, parsed, boolOf(source.Config, "move_open_tasks"), nil)
+	summary, err := s.participants.write(ctx, projectID, parsed, boolOf(source.Config, "move_open_tasks"), nil, "sync from "+source.Name)
 	if err != nil {
 		return summary, err
 	}

@@ -10,6 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **How a shared person was linked, and their positions elsewhere.** The
+  organization's People list gives somebody shared with it a `link`: its own
+  ID and email for them and who linked them, when and through which import
+  (migration 88 adds the three columns). `DELETE
+  /api/v1/organizations/{id}/people/{person}/link` unlinks them, so the next
+  import asks again. A person's home organization sees, in `elsewhere`, their
+  positions in every organization it shares them with, with that
+  organization's ID and email for them; each of those sees only its own.
+
 - **Forward a task to several people or units.** `POST /api/v1/tasks/{id}/forward`
   offers an open task to the people and units an administrator names, with a
   reason, in place of whoever had it; any of them may claim it. Deactivating
