@@ -24,6 +24,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Each organization can set its own retention periods.** An administrator
+  of the organization sets how long finished instances, completed jobs and
+  read and unread notifications are kept, with a reason, through `GET` and
+  `PUT /api/v1/organization/retention/{kind}` and its `history`. `0` keeps a
+  kind for ever and `null` returns to the installation's setting. Each kind
+  has a floor, and a change that removes anything sooner waits 7 days before
+  it applies. Every change is kept (migration 90).
+
 - **How a shared person was linked, and their positions elsewhere.** The
   organization's People list gives somebody shared with it a `link`: its own
   ID and email for them and who linked them, when and through which import

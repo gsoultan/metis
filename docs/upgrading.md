@@ -232,6 +232,15 @@ statement, and logs how many went. Migration 89 builds a partial index on
 while it builds: for as long as it takes to read the notifications that name
 no instance.
 
+## Organizations set their own retention periods (migration 90)
+
+Migration 90 adds the empty table `organization_retention`. Nothing changes
+until an organization's administrator sets a period: until then every
+organization is swept on the installation's settings, as before. The
+retention pass now reads this table from the main database at the start of
+each pass; if it cannot, it skips jobs, notifications and finished instances
+for that pass and logs a warning.
+
 ## Protected environments (migration 52)
 
 Migration 52 adds `environments.protected`, false for every environment

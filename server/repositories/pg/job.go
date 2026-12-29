@@ -235,7 +235,7 @@ func oldestDue(ctx context.Context, ex runtime.Executor, now time.Time, limit in
 //
 // An open incident is one a read of incidents returns: one marked deleted
 // cannot be resolved, so it does not keep its job.
-func (r *jobRepository) ForgetFinishedBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+func (r *jobRepository) ForgetFinishedBefore(ctx context.Context, cutoff time.Time, scope entities.RetentionScope) (int64, error) {
 	if !entities.IsSystemContext(ctx) {
 		return 0, fmt.Errorf("%w: forgetting finished jobs spans every tenant", apierr.ErrForbidden)
 	}
@@ -246,7 +246,7 @@ func (r *jobRepository) ForgetFinishedBefore(ctx context.Context, cutoff time.Ti
 	cutoff = cutoff.UTC()
 	// Marked deleted or not: a purge of jobs nothing keeps.
 	finished := func(status models.JobStatus) job.Query {
-		return job.New().Where(job.Status.Eq(string(status)), job.NextRunAt.Lt(cutoff), job.UpdatedAt.Lt(cutoff))
+		return jobsIn(job.New().Where(job.Status.Eq(string(status)), job.NextRunAt.Lt(cutoff), job.UpdatedAt.Lt(cutoff)), scope)
 	}
 	completed, err := db.PruneInBatches(ctx, func(limit int64) (int64, error) {
 		return finished(models.JobCompleted).Limit(limit).HardDeleteBatch(ctx, ex)
@@ -564,4 +564,16 @@ func jobFrom(row job.Row) (models.JobModel, error) {
 		j.OrganizationID = &id
 	}
 	return j, nil
+}
+
+// jobsIn narrows q to scope's organizations, or to every job but theirs. A
+// job that names no organization is the installation's.
+func jobsIn(q job.Query, scope entities.RetentionScope) job.Query {
+	switch {
+	case len(scope.Only) > 0:
+		return q.Where(job.OrganizationID.In(uuidsToRaw(scope.Only)...))
+	case len(scope.Except) > 0:
+		return q.AnyOf(job.And(job.OrganizationID.IsNull()), job.And(job.OrganizationID.NotIn(uuidsToRaw(scope.Except)...)))
+	}
+	return q
 }

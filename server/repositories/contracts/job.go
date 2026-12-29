@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/repositories/models"
 )
 
@@ -47,6 +48,8 @@ type JobRepository interface {
 
 	// ForgetFinishedBefore deletes the jobs that will never run again and
 	// have been neither due nor changed since cutoff, and returns how many it
-	// deleted. Across every tenant, so it is refused unless ctx is system work.
-	ForgetFinishedBefore(ctx context.Context, cutoff time.Time) (int64, error)
+	// deleted. scope names organizations: a job of none is the
+	// installation's. Across every tenant, so it is refused unless ctx is
+	// system work.
+	ForgetFinishedBefore(ctx context.Context, cutoff time.Time, scope entities.RetentionScope) (int64, error)
 }

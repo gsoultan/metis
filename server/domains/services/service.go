@@ -58,6 +58,7 @@ type service struct {
 	contracts.DeviationService
 	contracts.RetentionHoldService
 	contracts.RetentionPeriodService
+	contracts.OrganizationRetentionService
 	contracts.ArchiveService
 	contracts.InstallationSettingService
 	contracts.ServerConnectionService
@@ -118,7 +119,9 @@ type ServiceParams struct {
 	DeviationService       contracts.DeviationService
 	RetentionHoldService   contracts.RetentionHoldService
 	RetentionPeriodService contracts.RetentionPeriodService
-	ArchiveService         contracts.ArchiveService
+	// OrganizationRetention is how long each organization keeps its data.
+	OrganizationRetention contracts.OrganizationRetentionService
+	ArchiveService        contracts.ArchiveService
 	// InstallationSettingService is the Settings page's server settings.
 	InstallationSettingService contracts.InstallationSettingService
 	// ServerConnections connects this server to the ones releases come from
@@ -156,6 +159,9 @@ func NewService(p ServiceParams) ServiceFacade {
 	}
 	if p.RetentionPeriodService == nil {
 		p.RetentionPeriodService = serviceimpl.NewUnavailableRetentionPeriodService()
+	}
+	if p.OrganizationRetention == nil {
+		p.OrganizationRetention = serviceimpl.NewUnavailableOrganizationRetentionService()
 	}
 	if p.ArchiveService == nil {
 		p.ArchiveService = serviceimpl.NewUnavailableArchiveService()
@@ -226,57 +232,58 @@ func NewService(p ServiceParams) ServiceFacade {
 		p.RuleImporter = serviceimpl.NewUnavailableRuleImporter()
 	}
 	return &service{
-		OrganizationService:         p.OrganizationService,
-		ProjectService:              p.ProjectService,
-		DefinitionService:           p.DefinitionService,
-		EnvironmentService:          p.EnvironmentService,
-		WorkflowUserService:         p.WorkflowUserService,
-		ParticipantSyncService:      p.ParticipantSyncService,
-		PlatformUserService:         p.PlatformUserService,
-		PeopleSignInService:         p.PeopleSignInService,
-		TaskService:                 p.TaskService,
-		PeopleTaskService:           p.PeopleTaskService,
-		TaskLinkService:             p.TaskLinkService,
-		PeopleSwitchOverService:     p.PeopleSwitchOver,
-		ApprovalLineService:         p.ApprovalLines,
-		PersonAPIKeyService:         p.PersonAPIKeys,
-		InboxAppService:             inboxApps,
-		DeviceService:               p.PersonDevices,
-		PushSender:                  p.PushSender,
-		ExecutionEngine:             p.ExecutionEngine,
-		JobService:                  p.JobService,
-		ExternalTaskService:         p.ExternalTaskService,
-		DecisionService:             p.DecisionService,
-		MigrationService:            p.MigrationService,
-		ConnectorService:            p.ConnectorService,
-		CollaborationService:        p.CollaborationService,
-		MessagingService:            p.MessagingService,
-		WebhookService:              p.WebhookService,
-		OutgoingWebhookService:      p.OutgoingWebhooks,
-		OutgoingWebhookDeliverer:    p.OutgoingDeliveries,
-		AdHocActivator:              p.AdHocActivator,
-		UserService:                 p.UserService,
-		GroupService:                p.GroupService,
-		SetupService:                p.SetupService,
-		NotificationService:         p.NotificationService,
-		SimulationService:           p.SimulationService,
-		SimulationCaseService:       p.SimulationCaseService,
-		DefinitionDraftService:      p.DefinitionDraftService,
-		ReleaseService:              p.ReleaseService,
-		DeviationService:            p.DeviationService,
-		RetentionHoldService:        p.RetentionHoldService,
-		RetentionPeriodService:      p.RetentionPeriodService,
-		ArchiveService:              p.ArchiveService,
-		InstallationSettingService:  p.InstallationSettingService,
-		ServerConnectionService:     p.ServerConnections,
-		MachineService:              p.Machines,
-		PlatformTeamService:         p.PlatformTeam,
-		PlatformOrganizationService: p.PlatformOrganizations,
-		PlatformAssignmentService:   p.PlatformAssignments,
-		UpgradeService:              p.UpgradeService,
-		BatchOperationService:       p.BatchOperationService,
-		OperationLogService:         p.OperationLogService,
-		RuleImporter:                p.RuleImporter,
+		OrganizationService:          p.OrganizationService,
+		ProjectService:               p.ProjectService,
+		DefinitionService:            p.DefinitionService,
+		EnvironmentService:           p.EnvironmentService,
+		WorkflowUserService:          p.WorkflowUserService,
+		ParticipantSyncService:       p.ParticipantSyncService,
+		PlatformUserService:          p.PlatformUserService,
+		PeopleSignInService:          p.PeopleSignInService,
+		TaskService:                  p.TaskService,
+		PeopleTaskService:            p.PeopleTaskService,
+		TaskLinkService:              p.TaskLinkService,
+		PeopleSwitchOverService:      p.PeopleSwitchOver,
+		ApprovalLineService:          p.ApprovalLines,
+		PersonAPIKeyService:          p.PersonAPIKeys,
+		InboxAppService:              inboxApps,
+		DeviceService:                p.PersonDevices,
+		PushSender:                   p.PushSender,
+		ExecutionEngine:              p.ExecutionEngine,
+		JobService:                   p.JobService,
+		ExternalTaskService:          p.ExternalTaskService,
+		DecisionService:              p.DecisionService,
+		MigrationService:             p.MigrationService,
+		ConnectorService:             p.ConnectorService,
+		CollaborationService:         p.CollaborationService,
+		MessagingService:             p.MessagingService,
+		WebhookService:               p.WebhookService,
+		OutgoingWebhookService:       p.OutgoingWebhooks,
+		OutgoingWebhookDeliverer:     p.OutgoingDeliveries,
+		AdHocActivator:               p.AdHocActivator,
+		UserService:                  p.UserService,
+		GroupService:                 p.GroupService,
+		SetupService:                 p.SetupService,
+		NotificationService:          p.NotificationService,
+		SimulationService:            p.SimulationService,
+		SimulationCaseService:        p.SimulationCaseService,
+		DefinitionDraftService:       p.DefinitionDraftService,
+		ReleaseService:               p.ReleaseService,
+		DeviationService:             p.DeviationService,
+		RetentionHoldService:         p.RetentionHoldService,
+		RetentionPeriodService:       p.RetentionPeriodService,
+		OrganizationRetentionService: p.OrganizationRetention,
+		ArchiveService:               p.ArchiveService,
+		InstallationSettingService:   p.InstallationSettingService,
+		ServerConnectionService:      p.ServerConnections,
+		MachineService:               p.Machines,
+		PlatformTeamService:          p.PlatformTeam,
+		PlatformOrganizationService:  p.PlatformOrganizations,
+		PlatformAssignmentService:    p.PlatformAssignments,
+		UpgradeService:               p.UpgradeService,
+		BatchOperationService:        p.BatchOperationService,
+		OperationLogService:          p.OperationLogService,
+		RuleImporter:                 p.RuleImporter,
 	}
 }
 
@@ -616,6 +623,7 @@ func NewServiceFacade(
 				serviceimpl.WithSoleAdministratorOrganizations(settings.soleAdministratorOrganizations))),
 		RetentionHoldService:       serviceimpl.NewRetentionHoldService(repo, auditWriter),
 		RetentionPeriodService:     serviceimpl.NewRetentionPeriodService(repo),
+		OrganizationRetention:      serviceimpl.NewOrganizationRetentionService(repo),
 		ArchiveService:             serviceimpl.NewArchiveService(repo),
 		InstallationSettingService: serviceimpl.NewInstallationSettingService(repo.InstallationSetting()),
 		ServerConnections: serviceimpl.NewServerConnectionService(repo.ServerConnection(), releaseKeys, settings.serverIdentity,

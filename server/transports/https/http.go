@@ -32,6 +32,7 @@ import (
 	"github.com/gsoultan/metis/server/transports/https/machines"
 	"github.com/gsoultan/metis/server/transports/https/notification"
 	"github.com/gsoultan/metis/server/transports/https/operationlog"
+	"github.com/gsoultan/metis/server/transports/https/organizationretention"
 	"github.com/gsoultan/metis/server/transports/https/organizations"
 	"github.com/gsoultan/metis/server/transports/https/outgoingwebhooks"
 	"github.com/gsoultan/metis/server/transports/https/participants"
@@ -103,6 +104,7 @@ func NewHTTPHandler(svc services.ServiceFacade, eps endpoints.Endpoints, sseObse
 	batchoperations.RegisterHandlers(m, eps.BatchOperation, options)
 	operationlog.RegisterHandlers(m, eps.OperationLog, options)
 	retentionperiods.RegisterHandlers(m, eps.RetentionPeriod, options)
+	organizationretention.RegisterHandlers(m, eps.OrganizationRetention, options)
 	archives.RegisterHandlers(m, eps.Archive, options)
 	serversettings.RegisterHandlers(m, eps.ServerSetting, options)
 	upgrades.RegisterHandlers(m, eps.Upgrade, options)

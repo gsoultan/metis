@@ -43,7 +43,7 @@ func TestAnArchiveRecordMovesToItsStoreAndOpensFromThere(t *testing.T) {
 		t.Fatalf("seed the instance: %v", err)
 	}
 	ageInstance(ctx, t, db, id, 100*24*time.Hour)
-	if n, err := repo.Process().ArchiveFinished(system, time.Now(), 90*24*time.Hour); err != nil || n != 1 {
+	if n, err := repo.Process().ArchiveFinished(system, time.Now(), 90*24*time.Hour, nil); err != nil || n != 1 {
 		t.Fatalf("archive: %d, %v; want 1", n, err)
 	}
 	if n, err := repo.Archive().MoveRecordsOut(system); err != nil || n != 1 {

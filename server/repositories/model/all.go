@@ -86,6 +86,7 @@ func All() []any {
 		// Instances kept out of the retention sweep.
 		&RetentionHold{},
 		&RetentionPeriod{},
+		&OrganizationRetention{},
 		// Finished instances the retention sweep moved out of the tables above.
 		&ArchivedInstance{},
 		// Saved simulation test cases, per process.
