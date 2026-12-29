@@ -5,4 +5,5 @@ package contracts
 type NotificationRepository interface {
 	NotificationWriter
 	NotificationReader
+	NotificationSweeper
 }

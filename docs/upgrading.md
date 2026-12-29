@@ -212,6 +212,26 @@ otherwise), 100 a transaction. Expect each environment's database to be
 busier than usual for the first hours. To keep them live, set the period to
 `0` before upgrading, or place a retention hold.
 
+## Completed jobs and old notifications are removed by default (migration 88)
+
+Two sweeps that were off unless set are now on by default:
+
+- **Jobs that will never run again** (completed, or failed with no open
+  incident) are removed 30 days after they last changed. Set
+  `METIS_RETENTION_COMPLETED_JOBS_DAYS=0` before upgrading to keep them all.
+- **Notifications about no instance** are removed 90 days after they were
+  made once read or cleared, and after 365 days unread
+  (`METIS_RETENTION_READ_NOTIFICATIONS_DAYS`,
+  `METIS_RETENTION_UNREAD_NOTIFICATIONS_DAYS`; `0` keeps them). A
+  notification about an instance is never removed by this sweep.
+
+The first sweep after the upgrade removes the backlog, 5,000 rows a
+statement, and logs how many went. Migration 88 builds a partial index on
+`notifications (created_at) WHERE instance_id IS NULL`. Writes to
+`notifications`, which an engine step makes when it notifies somebody, wait
+while it builds: for as long as it takes to read the notifications that name
+no instance.
+
 ## Protected environments (migration 52)
 
 Migration 52 adds `environments.protected`, false for every environment

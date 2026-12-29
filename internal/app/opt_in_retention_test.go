@@ -165,20 +165,44 @@ func (w retentionWorld) jobLeft(name string) bool {
 	return w.count(job.New().IDEq(w.jobs[name]).Count(w.t.Context(), w.ex())) == 1
 }
 
-// Unless an operator says how long to keep them, no snapshot and no job is
-// removed, however old: these sweeps are opt-in, and an upgrade must not start
-// deleting history nobody asked it to.
-func TestNothingIsRemovedByTheOptInSweepsUntilTheyAreConfigured(t *testing.T) {
+// Unless an operator says how long to keep them, no snapshot is removed,
+// however old: variable history is a case's record, and an upgrade must not
+// start deleting it. Jobs that will never run again are the engine's
+// bookkeeping and go on their default period; 0 still keeps every one.
+func TestNoSnapshotIsRemovedUntilConfiguredAndJobsGoOnTheirDefault(t *testing.T) {
+	t.Setenv(envRetainVariableSnapshotsDays, "")
+	t.Setenv(envRetainCompletedJobsDays, "")
 	w := newRetentionWorld(t)
-	snapshots, jobs := w.snapshots(), w.everyJob()
+	snapshots := w.snapshots()
 
 	w.app.sweepRetention(w.ctx, time.Now(), resolveOptInRetention())
 
 	if left := w.snapshots(); left != snapshots {
 		t.Errorf("an unconfigured sweep left %d of %d snapshots; want every one", left, snapshots)
 	}
+	for name, wantLeft := range map[string]bool{
+		"completed":             false,
+		"failed, incident open": true,
+		"pending":               true,
+		"running":               true,
+		"completed lately":      true,
+	} {
+		if left := w.jobLeft(name); left != wantLeft {
+			t.Errorf("the %s job: left = %v, want %v", name, left, wantLeft)
+		}
+	}
+}
+
+// Set to 0, the job sweep is off and every job is kept, however old.
+func TestNoJobIsRemovedWhenTheJobPeriodIsZero(t *testing.T) {
+	t.Setenv(envRetainCompletedJobsDays, "0")
+	w := newRetentionWorld(t)
+	jobs := w.everyJob()
+
+	w.app.sweepRetention(w.ctx, time.Now(), resolveOptInRetention())
+
 	if left := w.everyJob(); left != jobs {
-		t.Errorf("an unconfigured sweep left %d of %d jobs; want every one", left, jobs)
+		t.Errorf("a sweep set to keep jobs for ever left %d of %d; want every one", left, jobs)
 	}
 }
 
@@ -223,7 +247,7 @@ func TestTheOptInSweepsRemoveOnlyWhatWillNeverBeNeededAgain(t *testing.T) {
 
 // A setting that is not a whole number of days is off, not a guess.
 func TestARetentionSettingThatIsNotAWholeNumberOfDaysIsOff(t *testing.T) {
-	for _, raw := range []string{"", "0", "-3", "30d", "1.5", "99999999"} {
+	for _, raw := range []string{"0", "-3", "30d", "1.5", "99999999"} {
 		t.Setenv(envRetainCompletedJobsDays, raw)
 		if got := resolveOptInRetention().finishedJobs; got != 0 {
 			t.Errorf("%q kept jobs for %v; want the sweep off", raw, got)

@@ -59,7 +59,7 @@ var catalog = []Definition{
 		Help: "The ID-token claim that lists the organizations a person belongs to. Without it nobody signing in through the provider can be placed in one.",
 		Kind: KindText, Applies: AtRestart},
 
-	// Retention: the opt-in sweeps.
+	// Retention: the sweeps an operator can change.
 	{Name: "METIS_RETENTION_FINISHED_INSTANCES_DAYS", Group: GroupRetention, Label: "Archive finished instances after",
 		Help: "Days a completed or cancelled instance stays live before it is moved to the project's archive, where it can still be opened. 0 keeps them live for ever.", Default: "90",
 		Kind: KindDays, Min: 0, Max: maxDays, Applies: Live},
@@ -70,7 +70,13 @@ var catalog = []Definition{
 		Help: "Days a variable's earlier values are kept. 0 keeps them for ever.", Default: "0 (kept for ever)",
 		Kind: KindDays, Min: 0, Max: maxDays, Applies: Live},
 	{Name: "METIS_RETENTION_COMPLETED_JOBS_DAYS", Group: GroupRetention, Label: "Completed jobs",
-		Help: "Days a finished background job is kept. 0 keeps them for ever.", Default: "0 (kept for ever)",
+		Help: "Days a background job that will never run again is kept. 0 keeps them for ever.", Default: "30",
+		Kind: KindDays, Min: 0, Max: maxDays, Applies: Live},
+	{Name: "METIS_RETENTION_READ_NOTIFICATIONS_DAYS", Group: GroupRetention, Label: "Read notifications",
+		Help: "Days a read or cleared notification about no instance is kept. One about an instance stays while the instance is live and is archived with it. 0 keeps them for ever.", Default: "90",
+		Kind: KindDays, Min: 0, Max: maxDays, Applies: Live},
+	{Name: "METIS_RETENTION_UNREAD_NOTIFICATIONS_DAYS", Group: GroupRetention, Label: "Unread notifications",
+		Help: "Days an unread notification about no instance is kept. One about an instance stays while the instance is live and is archived with it. 0 keeps them for ever.", Default: "365",
 		Kind: KindDays, Min: 0, Max: maxDays, Applies: Live},
 
 	// Workers.

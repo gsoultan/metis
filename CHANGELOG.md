@@ -8,6 +8,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Changed
+
+- **Completed jobs and old notifications are removed by default.** Jobs that
+  will never run again (completed, or failed with no open incident) are now
+  removed 30 days after they last changed, where before they were kept unless
+  `METIS_RETENTION_COMPLETED_JOBS_DAYS` was set; set it to `0` to keep them.
+  Notifications about no instance (system messages, and those whose instance
+  is gone) are removed 90 days after they were made once read or cleared, and
+  after a year unread: `METIS_RETENTION_READ_NOTIFICATIONS_DAYS` and
+  `METIS_RETENTION_UNREAD_NOTIFICATIONS_DAYS`, `0` to keep them. A
+  notification about an instance is never removed by this; it stays while the
+  instance is live and is archived with it. Both can be changed on the
+  Settings page. Migration 88 adds the index the notification sweep reads.
+
 ### Added
 
 - **Forward a task to several people or units.** `POST /api/v1/tasks/{id}/forward`
