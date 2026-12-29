@@ -195,6 +195,10 @@ func (unavailableWorkflowUsers) AcceptPersonShare(context.Context, uuid.UUID, uu
 	return entities.PersonShare{}, apierr.Invalidf("%s", unavailableReason)
 }
 
+func (unavailableWorkflowUsers) UnlinkSharedPerson(context.Context, uuid.UUID, uuid.UUID) error {
+	return apierr.Invalidf("%s", unavailableReason)
+}
+
 func (unavailableWorkflowUsers) EndPersonShare(context.Context, uuid.UUID, uuid.UUID, bool) (entities.ShareEnding, error) {
 	return entities.ShareEnding{}, apierr.Invalidf("%s", unavailableReason)
 }

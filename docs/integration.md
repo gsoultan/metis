@@ -683,6 +683,18 @@ know by another ID), or that a second row already matched, is a `conflict`. A
 sync that stops naming a shared person does not deactivate them: their home
 organization decides that.
 
+The organization's People list (`GET /api/v1/organizations/{id}/people`)
+gives each shared person a `link`: your `external_id` and `email` for them,
+and `linked_at`, `linked_by` and `linked_via` (such as `import (csv)` or
+`sync from HR database`), recorded the first time an import matched them.
+`DELETE /api/v1/organizations/{id}/people/{person}/link` (an administrator's)
+forgets all of it, so the next import asks again; they stay on your projects,
+in your groups and with your field values. Their home organization never sees
+your link. It sees instead, for each of its people, `elsewhere`: every
+organization it shares them with, that organization's ID and email for them and
+their positions there, read only and without whom they report to. Those
+organizations each see only their own.
+
 To find the username for one of your ids:
 `GET /api/v1/participants?project_id=…&external_id=u-7` answers that person, or
 an empty list.

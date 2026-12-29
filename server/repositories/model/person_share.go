@@ -36,6 +36,12 @@ type PersonShare struct {
 	// the person, which may be its own rather than their home's. Recorded
 	// by its import, and matched on as their home's email is.
 	Email *string
+	// LinkedAt, LinkedBy and LinkedVia say when the receiving organization's
+	// id or email was first recorded for the person, by whom and through
+	// which import. Cleared when an admin unlinks them.
+	LinkedAt  *time.Time
+	LinkedBy  *string
+	LinkedVia *string
 	// Fields is what the other organization records about them under its
 	// own person fields, a JSON object keyed by the field's key like
 	// WorkflowUser.Fields. Their home never sees it, and it ends with the
@@ -61,6 +67,8 @@ func (s *PersonShare) Schema(t *storm.Table) {
 	// One shared person per id in the receiving organization's directory.
 	t.Index(&s.ToOrganization, &s.ExternalID).Unique().Named("ux_person_shares_to_external_id")
 	t.Col(&s.Email).Size(255)
+	t.Col(&s.LinkedBy).Size(255)
+	t.Col(&s.LinkedVia).Size(255)
 	// Ending a unit share ends the shares made through it first, so this
 	// only matters when the unit itself goes.
 	t.Col(&s.UnitShare).OnDelete(storm.SetNull).Index()

@@ -471,3 +471,35 @@ func organizationNames(ctx context.Context, ex runtime.Executor, shared map[[16]
 	}
 	return out, nil
 }
+
+// Unlink forgets the receiving organization's own id and email for a person
+// shared with it, and who linked them. Only the receiving organization can:
+// the link is what its import matches on, and nothing of the home's.
+func (r *personShareRepository) Unlink(ctx context.Context, organizationID, personID uuid.UUID) error {
+	if err := r.requireOwnOrganization(ctx, organizationID); err != nil {
+		return err
+	}
+	ex, err := r.conn.conn.Executor(ctx)
+	if err != nil {
+		return err
+	}
+	var m personshare.Mut
+	m.SetExternalIDNull()
+	m.SetEmailNull()
+	m.SetLinkedAtNull()
+	m.SetLinkedByNull()
+	m.SetLinkedViaNull()
+	m.SetUpdatedAtNow()
+	n, err := personshare.New().Where(
+		personshare.WorkflowUserID.Eq(personID),
+		personshare.ToOrganizationID.Eq(organizationID),
+		personshare.AcceptedAt.IsNotNull(),
+	).UpdateAll(ctx, ex, m)
+	if err != nil {
+		return fmt.Errorf("could not unlink the shared person: %w", err)
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: nobody of that id is shared with the organization", apierr.ErrNotFound)
+	}
+	return nil
+}

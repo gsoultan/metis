@@ -49,9 +49,12 @@ func (s *workflowUserService) splitShared(ctx context.Context, projectID uuid.UU
 // row gives are the organization's own for them, kept on the share. Their
 // name and whether they are active stay as their home organization has
 // them; a row that says otherwise is noted.
-func (s *workflowUserService) writeShared(ctx context.Context, projectID uuid.UUID, matches []userimport.SharedMatch, groups map[string]uuid.UUID, summary *entities.ImportSummary) {
+//
+// via names the import, for the record of how somebody was linked.
+func (s *workflowUserService) writeShared(ctx context.Context, projectID uuid.UUID, matches []userimport.SharedMatch, groups map[string]uuid.UUID, via string, summary *entities.ImportSummary) {
+	by := callerName(ctx)
 	for _, m := range matches {
-		if _, err := s.links.Link(ctx, projectID, m.Person.ID, m.Row.ExternalID, strings.TrimSpace(m.Row.Email)); err != nil {
+		if _, err := s.links.Link(ctx, projectID, m.Person.ID, m.Row.ExternalID, strings.TrimSpace(m.Row.Email), by, via); err != nil {
 			summary.Problems = append(summary.Problems, entities.ImportProblem{Line: m.Row.Line, Username: m.Row.Username, Reason: reasonFor(err)})
 			continue
 		}

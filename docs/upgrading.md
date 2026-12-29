@@ -212,7 +212,7 @@ otherwise), 100 a transaction. Expect each environment's database to be
 busier than usual for the first hours. To keep them live, set the period to
 `0` before upgrading, or place a retention hold.
 
-## Completed jobs and old notifications are removed by default (migration 88)
+## Completed jobs and old notifications are removed by default (migration 89)
 
 Two sweeps that were off unless set are now on by default:
 
@@ -226,7 +226,7 @@ Two sweeps that were off unless set are now on by default:
   notification about an instance is never removed by this sweep.
 
 The first sweep after the upgrade removes the backlog, 5,000 rows a
-statement, and logs how many went. Migration 88 builds a partial index on
+statement, and logs how many went. Migration 89 builds a partial index on
 `notifications (created_at) WHERE instance_id IS NULL`. Writes to
 `notifications`, which an engine step makes when it notifies somebody, wait
 while it builds: for as long as it takes to read the notifications that name

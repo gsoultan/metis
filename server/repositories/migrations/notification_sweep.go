@@ -9,7 +9,7 @@ import (
 
 // notificationSweepVersion adds the index the notification retention sweep
 // reads: the notifications about no instance, by when they were made.
-const notificationSweepVersion = 88
+const notificationSweepVersion = 89
 
 // notificationSweepDDL builds a partial index. It holds writes to
 // notifications while it builds, which is as long as it takes to read the

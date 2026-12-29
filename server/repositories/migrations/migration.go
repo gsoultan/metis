@@ -121,6 +121,7 @@ func Steps() []Migration {
 		{Version: inboxAppsVersion, Name: "inbox apps", Run: addInboxApps},
 		{Version: personalKeyPoliciesVersion, Name: "short-lived personal keys", Run: addPersonalKeyPolicies},
 		{Version: unitSharesVersion, Name: "unit shares", Run: addUnitShares},
+		{Version: personShareLinkVersion, Name: "person share link", Run: addPersonShareLink},
 		{Version: notificationSweepVersion, Name: "notification sweep", Run: addNotificationSweep},
 	}
 }

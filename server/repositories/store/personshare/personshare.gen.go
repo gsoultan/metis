@@ -33,11 +33,14 @@ type Row struct {
 	AcceptedAt         runtime.Null[time.Time]
 	ExternalID         runtime.Null[string]
 	Email              runtime.Null[string]
+	LinkedAt           runtime.Null[time.Time]
+	LinkedBy           runtime.Null[string]
+	LinkedVia          runtime.Null[string]
 	Fields             runtime.JSON
 	UnitShareID        runtime.Null[[16]byte]
 }
 
-const nCols = 13
+const nCols = 16
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -126,7 +129,13 @@ func (q *Query) cursor(col uint32, r Row) {
 		ok = runtime.Stash(q.strs[:], &q.ns, r.ExternalID.V)
 	case 10:
 		ok = runtime.Stash(q.strs[:], &q.ns, r.Email.V)
+	case 11:
+		ok = runtime.Stash(q.tims[:], &q.ntm, r.LinkedAt.V)
 	case 12:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.LinkedBy.V)
+	case 13:
+		ok = runtime.Stash(q.strs[:], &q.ns, r.LinkedVia.V)
+	case 15:
 		ok = runtime.Stash(q.raws[:], &q.nr, r.UnitShareID.V)
 	}
 	q.over = q.over || !ok
@@ -285,8 +294,11 @@ var (
 	AcceptedAt         = NullTimeCol{8}
 	ExternalID         = NullTextCol{9}
 	Email              = NullTextCol{10}
-	Fields             = JSONCol{11}
-	UnitShareID        = NullUUIDCol{12}
+	LinkedAt           = NullTimeCol{11}
+	LinkedBy           = NullTextCol{12}
+	LinkedVia          = NullTextCol{13}
+	Fields             = JSONCol{14}
+	UnitShareID        = NullUUIDCol{15}
 )
 
 // UUIDCol addresses a uuid column.
@@ -582,20 +594,20 @@ func (q *Query) leaf(p Pred) {
 	case runtime.ArglessOp(p.op):
 	case runtime.ListOp(p.op):
 		switch p.col {
-		case 0, 3, 4, 5, 12:
+		case 0, 3, 4, 5, 15:
 			ok = runtime.Stash(q.anyRaw[:], &q.nar, p.anyRaw)
-		case 6, 7, 9, 10, 11:
+		case 6, 7, 9, 10, 12, 13, 14:
 			ok = runtime.Stash(q.anyStr[:], &q.nas, p.anyStr)
 		}
 	default:
 		switch p.col {
-		case 0, 3, 4, 5, 12:
+		case 0, 3, 4, 5, 15:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
-		case 1, 2, 8:
+		case 1, 2, 8, 11:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
-		case 6, 7, 9, 10:
+		case 6, 7, 9, 10, 12, 13:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
-		case 11:
+		case 14:
 			ok = runtime.Stash(q.jsns[:], &q.njs, p.jsn)
 		}
 	}
@@ -712,6 +724,48 @@ func (q Query) EmailContains(v string) Query           { return q.Where(Email.Co
 func (q Query) EmailIsNull() Query                     { return q.Where(Email.IsNull()) }
 func (q Query) EmailIsNotNull() Query                  { return q.Where(Email.IsNotNull()) }
 func (q Query) EmailIsNullOrEmpty() Query              { return q.Where(Email.IsNullOrEmpty()) }
+func (q Query) LinkedAtEq(v time.Time) Query           { return q.Where(LinkedAt.Eq(v)) }
+func (q Query) LinkedAtNotEq(v time.Time) Query        { return q.Where(LinkedAt.NotEq(v)) }
+func (q Query) LinkedAtGt(v time.Time) Query           { return q.Where(LinkedAt.Gt(v)) }
+func (q Query) LinkedAtGte(v time.Time) Query          { return q.Where(LinkedAt.Gte(v)) }
+func (q Query) LinkedAtLt(v time.Time) Query           { return q.Where(LinkedAt.Lt(v)) }
+func (q Query) LinkedAtLte(v time.Time) Query          { return q.Where(LinkedAt.Lte(v)) }
+func (q Query) LinkedAtIsNull() Query                  { return q.Where(LinkedAt.IsNull()) }
+func (q Query) LinkedAtIsNotNull() Query               { return q.Where(LinkedAt.IsNotNull()) }
+func (q Query) LinkedByEq(v string) Query              { return q.Where(LinkedBy.Eq(v)) }
+func (q Query) LinkedByNotEq(v string) Query           { return q.Where(LinkedBy.NotEq(v)) }
+func (q Query) LinkedByGt(v string) Query              { return q.Where(LinkedBy.Gt(v)) }
+func (q Query) LinkedByGte(v string) Query             { return q.Where(LinkedBy.Gte(v)) }
+func (q Query) LinkedByLt(v string) Query              { return q.Where(LinkedBy.Lt(v)) }
+func (q Query) LinkedByLte(v string) Query             { return q.Where(LinkedBy.Lte(v)) }
+func (q Query) LinkedByEqLower(v string) Query         { return q.Where(LinkedBy.EqLower(v)) }
+func (q Query) LinkedByLike(v string) Query            { return q.Where(LinkedBy.Like(v)) }
+func (q Query) LinkedByILike(v string) Query           { return q.Where(LinkedBy.ILike(v)) }
+func (q Query) LinkedByIn(v ...string) Query           { return q.Where(LinkedBy.In(v...)) }
+func (q Query) LinkedByNotIn(v ...string) Query        { return q.Where(LinkedBy.NotIn(v...)) }
+func (q Query) LinkedByHasPrefix(v string) Query       { return q.Where(LinkedBy.HasPrefix(v)) }
+func (q Query) LinkedByHasSuffix(v string) Query       { return q.Where(LinkedBy.HasSuffix(v)) }
+func (q Query) LinkedByContains(v string) Query        { return q.Where(LinkedBy.Contains(v)) }
+func (q Query) LinkedByIsNull() Query                  { return q.Where(LinkedBy.IsNull()) }
+func (q Query) LinkedByIsNotNull() Query               { return q.Where(LinkedBy.IsNotNull()) }
+func (q Query) LinkedByIsNullOrEmpty() Query           { return q.Where(LinkedBy.IsNullOrEmpty()) }
+func (q Query) LinkedViaEq(v string) Query             { return q.Where(LinkedVia.Eq(v)) }
+func (q Query) LinkedViaNotEq(v string) Query          { return q.Where(LinkedVia.NotEq(v)) }
+func (q Query) LinkedViaGt(v string) Query             { return q.Where(LinkedVia.Gt(v)) }
+func (q Query) LinkedViaGte(v string) Query            { return q.Where(LinkedVia.Gte(v)) }
+func (q Query) LinkedViaLt(v string) Query             { return q.Where(LinkedVia.Lt(v)) }
+func (q Query) LinkedViaLte(v string) Query            { return q.Where(LinkedVia.Lte(v)) }
+func (q Query) LinkedViaEqLower(v string) Query        { return q.Where(LinkedVia.EqLower(v)) }
+func (q Query) LinkedViaLike(v string) Query           { return q.Where(LinkedVia.Like(v)) }
+func (q Query) LinkedViaILike(v string) Query          { return q.Where(LinkedVia.ILike(v)) }
+func (q Query) LinkedViaIn(v ...string) Query          { return q.Where(LinkedVia.In(v...)) }
+func (q Query) LinkedViaNotIn(v ...string) Query       { return q.Where(LinkedVia.NotIn(v...)) }
+func (q Query) LinkedViaHasPrefix(v string) Query      { return q.Where(LinkedVia.HasPrefix(v)) }
+func (q Query) LinkedViaHasSuffix(v string) Query      { return q.Where(LinkedVia.HasSuffix(v)) }
+func (q Query) LinkedViaContains(v string) Query       { return q.Where(LinkedVia.Contains(v)) }
+func (q Query) LinkedViaIsNull() Query                 { return q.Where(LinkedVia.IsNull()) }
+func (q Query) LinkedViaIsNotNull() Query              { return q.Where(LinkedVia.IsNotNull()) }
+func (q Query) LinkedViaIsNullOrEmpty() Query          { return q.Where(LinkedVia.IsNullOrEmpty()) }
 func (q Query) FieldsContains(v runtime.JSON) Query    { return q.Where(Fields.Contains(v)) }
 func (q Query) FieldsContainedBy(v runtime.JSON) Query { return q.Where(Fields.ContainedBy(v)) }
 func (q Query) FieldsHasAnyKey(v ...string) Query      { return q.Where(Fields.HasAnyKey(v...)) }
@@ -725,7 +779,7 @@ func (q Query) UnitShareIDNotIn(v ...[16]byte) Query   { return q.Where(UnitShar
 func (q Query) UnitShareIDIsNull() Query               { return q.Where(UnitShareID.IsNull()) }
 func (q Query) UnitShareIDIsNotNull() Query            { return q.Where(UnitShareID.IsNotNull()) }
 
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "fields", "unit_share_id" FROM "person_shares"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "linked_at", "linked_by", "linked_via", "fields", "unit_share_id" FROM "person_shares"`
 const countPrefix = `SELECT count(*) FROM "person_shares"`
 const existsPrefix = `SELECT 1 FROM "person_shares"`
 const existsSuffix = ` LIMIT 1`
@@ -771,6 +825,9 @@ var orderTable = [nCols][4]string{
 	{"\"accepted_at\"", "\"accepted_at\" DESC", "\"accepted_at\" ASC NULLS FIRST", "\"accepted_at\" DESC NULLS LAST"},
 	{"\"external_id\"", "\"external_id\" DESC", "\"external_id\" ASC NULLS FIRST", "\"external_id\" DESC NULLS LAST"},
 	{"\"email\"", "\"email\" DESC", "\"email\" ASC NULLS FIRST", "\"email\" DESC NULLS LAST"},
+	{"\"linked_at\"", "\"linked_at\" DESC", "\"linked_at\" ASC NULLS FIRST", "\"linked_at\" DESC NULLS LAST"},
+	{"\"linked_by\"", "\"linked_by\" DESC", "\"linked_by\" ASC NULLS FIRST", "\"linked_by\" DESC NULLS LAST"},
+	{"\"linked_via\"", "\"linked_via\" DESC", "\"linked_via\" ASC NULLS FIRST", "\"linked_via\" DESC NULLS LAST"},
 	{"\"fields\"", "\"fields\" DESC", "\"fields\" ASC NULLS FIRST", "\"fields\" DESC NULLS LAST"},
 	{"\"unit_share_id\"", "\"unit_share_id\" DESC", "\"unit_share_id\" ASC NULLS FIRST", "\"unit_share_id\" DESC NULLS LAST"},
 }
@@ -789,6 +846,9 @@ var identTable = [nCols]string{
 	"\"accepted_at\"",
 	"\"external_id\"",
 	"\"email\"",
+	"\"linked_at\"",
+	"\"linked_by\"",
+	"\"linked_via\"",
 	"\"fields\"",
 	"\"unit_share_id\"",
 }
@@ -813,7 +873,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [13][34]runtime.Frag{
+var fragTable = [16][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -937,6 +997,54 @@ var fragTable = [13][34]runtime.Frag{
 		runtime.OpIsNotNull:     {A: "\"email\" IS NOT NULL"},
 		runtime.OpNullOrEmpty:   {A: "COALESCE(\"email\", '') = ''"},
 	},
+	{ // linked_at
+		runtime.OpEq:        {A: "\"linked_at\" = $"},
+		runtime.OpNotEq:     {A: "\"linked_at\" <> $"},
+		runtime.OpGt:        {A: "\"linked_at\" > $"},
+		runtime.OpGte:       {A: "\"linked_at\" >= $"},
+		runtime.OpLt:        {A: "\"linked_at\" < $"},
+		runtime.OpLte:       {A: "\"linked_at\" <= $"},
+		runtime.OpIsNull:    {A: "\"linked_at\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"linked_at\" IS NOT NULL"},
+	},
+	{ // linked_by
+		runtime.OpEq:            {A: "\"linked_by\" = $"},
+		runtime.OpNotEq:         {A: "\"linked_by\" <> $"},
+		runtime.OpGt:            {A: "\"linked_by\" > $"},
+		runtime.OpGte:           {A: "\"linked_by\" >= $"},
+		runtime.OpLt:            {A: "\"linked_by\" < $"},
+		runtime.OpLte:           {A: "\"linked_by\" <= $"},
+		runtime.OpEqLower:       {A: "lower(\"linked_by\") = lower($", B: ")"},
+		runtime.OpLike:          {A: "\"linked_by\" LIKE $"},
+		runtime.OpILike:         {A: "\"linked_by\" ILIKE $"},
+		runtime.OpIn:            {A: "\"linked_by\" = ANY($", B: ")"},
+		runtime.OpNotIn:         {A: "\"linked_by\" <> ALL($", B: ")"},
+		runtime.OpTextHasPrefix: {A: "\"linked_by\" LIKE (replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpTextHasSuffix: {A: "\"linked_by\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_')) ESCAPE '!'"},
+		runtime.OpTextContains:  {A: "\"linked_by\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpIsNull:        {A: "\"linked_by\" IS NULL"},
+		runtime.OpIsNotNull:     {A: "\"linked_by\" IS NOT NULL"},
+		runtime.OpNullOrEmpty:   {A: "COALESCE(\"linked_by\", '') = ''"},
+	},
+	{ // linked_via
+		runtime.OpEq:            {A: "\"linked_via\" = $"},
+		runtime.OpNotEq:         {A: "\"linked_via\" <> $"},
+		runtime.OpGt:            {A: "\"linked_via\" > $"},
+		runtime.OpGte:           {A: "\"linked_via\" >= $"},
+		runtime.OpLt:            {A: "\"linked_via\" < $"},
+		runtime.OpLte:           {A: "\"linked_via\" <= $"},
+		runtime.OpEqLower:       {A: "lower(\"linked_via\") = lower($", B: ")"},
+		runtime.OpLike:          {A: "\"linked_via\" LIKE $"},
+		runtime.OpILike:         {A: "\"linked_via\" ILIKE $"},
+		runtime.OpIn:            {A: "\"linked_via\" = ANY($", B: ")"},
+		runtime.OpNotIn:         {A: "\"linked_via\" <> ALL($", B: ")"},
+		runtime.OpTextHasPrefix: {A: "\"linked_via\" LIKE (replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpTextHasSuffix: {A: "\"linked_via\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_')) ESCAPE '!'"},
+		runtime.OpTextContains:  {A: "\"linked_via\" LIKE ('%' || replace(replace(replace($", B: ", '!', '!!'), '%', '!%'), '_', '!_') || '%') ESCAPE '!'"},
+		runtime.OpIsNull:        {A: "\"linked_via\" IS NULL"},
+		runtime.OpIsNotNull:     {A: "\"linked_via\" IS NOT NULL"},
+		runtime.OpNullOrEmpty:   {A: "COALESCE(\"linked_via\", '') = ''"},
+	},
 	{ // fields
 		runtime.OpJSONContains:    {A: "\"fields\" @> $"},
 		runtime.OpJSONContainedBy: {A: "\"fields\" <@ $"},
@@ -1034,7 +1142,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"external_id\", \"email\", \"fields\", \"unit_share_id\" FROM \"person_shares\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"external_id\", \"email\", \"linked_at\", \"linked_by\", \"linked_via\", \"fields\", \"unit_share_id\" FROM \"person_shares\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1223,11 +1331,17 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 	r.AcceptedAt = runtime.Nullable(rv[8], runtime.Timestamptz)
 	r.ExternalID = runtime.NullText(rv[9], sl)
 	r.Email = runtime.NullText(rv[10], sl)
-	r.Fields = runtime.JSON(runtime.JSONB(rv[11], sl))
-	if b := rv[12]; b != nil && len(b) != 16 {
+	if b := rv[11]; b != nil && len(b) != 8 {
+		return runtime.ShapeErr("linked_at", "timestamptz", 8, b)
+	}
+	r.LinkedAt = runtime.Nullable(rv[11], runtime.Timestamptz)
+	r.LinkedBy = runtime.NullText(rv[12], sl)
+	r.LinkedVia = runtime.NullText(rv[13], sl)
+	r.Fields = runtime.JSON(runtime.JSONB(rv[14], sl))
+	if b := rv[15]; b != nil && len(b) != 16 {
 		return runtime.ShapeErr("unit_share_id", "uuid", 16, b)
 	}
-	r.UnitShareID = runtime.Nullable(rv[12], runtime.UUID)
+	r.UnitShareID = runtime.Nullable(rv[15], runtime.UUID)
 	return nil
 }
 
@@ -1277,21 +1391,21 @@ func (q Query) bindPreds(b *binder) []any {
 			continue
 		case runtime.ListOp(op):
 			switch t.Col() {
-			case 0, 3, 4, 5, 12:
+			case 0, 3, 4, 5, 15:
 				v = runtime.Bind(v, b.anyRaw[:], q.anyRaw[:], &nar)
-			case 6, 7, 9, 10, 11:
+			case 6, 7, 9, 10, 12, 13, 14:
 				v = runtime.Bind(v, b.anyStr[:], q.anyStr[:], &nas)
 			}
 			continue
 		}
 		switch t.Col() {
-		case 0, 3, 4, 5, 12:
+		case 0, 3, 4, 5, 15:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
-		case 1, 2, 8:
+		case 1, 2, 8, 11:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
-		case 6, 7, 9, 10:
+		case 6, 7, 9, 10, 12, 13:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
-		case 11:
+		case 14:
 			v = runtime.Bind(v, b.jsns[:], q.jsns[:], &njs)
 		}
 	}
@@ -1500,7 +1614,7 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "person_shares" ("id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "fields", "unit_share_id") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "fields", "unit_share_id"`
+const insertSQL = `INSERT INTO "person_shares" ("id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "linked_at", "linked_by", "linked_via", "fields", "unit_share_id") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING "id", "created_at", "updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "linked_at", "linked_by", "linked_via", "fields", "unit_share_id"`
 
 const updatePrefix = `UPDATE "person_shares" SET `
 const deletePrefix = `DELETE FROM "person_shares"`
@@ -1517,11 +1631,14 @@ const (
 	dAcceptedAt         uint64 = 1 << 6
 	dExternalID         uint64 = 1 << 7
 	dEmail              uint64 = 1 << 8
-	dFields             uint64 = 1 << 9
-	dUnitShareID        uint64 = 1 << 10
+	dLinkedAt           uint64 = 1 << 9
+	dLinkedBy           uint64 = 1 << 10
+	dLinkedVia          uint64 = 1 << 11
+	dFields             uint64 = 1 << 12
+	dUnitShareID        uint64 = 1 << 13
 )
 
-const nUpdatable = 11
+const nUpdatable = 14
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
@@ -1534,6 +1651,9 @@ var setFrags = [nUpdatable]runtime.Frag{
 	{A: "\"accepted_at\" = $", B: ""},          // accepted_at
 	{A: "\"external_id\" = $", B: ""},          // external_id
 	{A: "\"email\" = $", B: ""},                // email
+	{A: "\"linked_at\" = $", B: ""},            // linked_at
+	{A: "\"linked_by\" = $", B: ""},            // linked_by
+	{A: "\"linked_via\" = $", B: ""},           // linked_via
 	{A: "\"fields\" = $", B: ""},               // fields
 	{A: "\"unit_share_id\" = $", B: ""},        // unit_share_id
 }
@@ -1551,6 +1671,9 @@ var exprFrags = [nUpdatable]runtime.Frag{
 	{A: "\"accepted_at\" = now()", B: ""}, // accepted_at = the database's clock
 	{},                                    // external_id has no server-side form
 	{},                                    // email has no server-side form
+	{A: "\"linked_at\" = now()", B: ""},   // linked_at = the database's clock
+	{},                                    // linked_by has no server-side form
+	{},                                    // linked_via has no server-side form
 	{},                                    // fields has no server-side form
 	{},                                    // unit_share_id has no server-side form
 }
@@ -1575,11 +1698,14 @@ const (
 	iAcceptedAt         uint64 = 1 << 8
 	iExternalID         uint64 = 1 << 9
 	iEmail              uint64 = 1 << 10
-	iFields             uint64 = 1 << 11
-	iUnitShareID        uint64 = 1 << 12
+	iLinkedAt           uint64 = 1 << 11
+	iLinkedBy           uint64 = 1 << 12
+	iLinkedVia          uint64 = 1 << 13
+	iFields             uint64 = 1 << 14
+	iUnitShareID        uint64 = 1 << 15
 )
 
-const nInsertable = 13
+const nInsertable = 16
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1594,6 +1720,9 @@ var insCols = [nInsertable]string{
 	"\"accepted_at\"",
 	"\"external_id\"",
 	"\"email\"",
+	"\"linked_at\"",
+	"\"linked_by\"",
+	"\"linked_via\"",
 	"\"fields\"",
 	"\"unit_share_id\"",
 }
@@ -1604,7 +1733,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"person_shares\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"external_id\", \"email\", \"fields\", \"unit_share_id\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"external_id\", \"email\", \"linked_at\", \"linked_by\", \"linked_via\", \"fields\", \"unit_share_id\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1623,7 +1752,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"external_id\", \"email\", \"fields\", \"unit_share_id\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"workflow_user_id\", \"from_organization_id\", \"to_organization_id\", \"shared_by\", \"accepted_by\", \"accepted_at\", \"external_id\", \"email\", \"linked_at\", \"linked_by\", \"linked_via\", \"fields\", \"unit_share_id\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1774,6 +1903,54 @@ func (m *Mut) SetEmailNull() {
 	m.expr &^= dEmail
 }
 
+func (m *Mut) SetLinkedAt(v time.Time) {
+	m.row.LinkedAt = runtime.Null[time.Time]{V: v, Valid: true}
+	m.dirty |= dLinkedAt
+	m.expr &^= dLinkedAt
+}
+
+// SetLinkedAtNow assigns the database's clock, not this process's.
+func (m *Mut) SetLinkedAtNow() {
+	m.expr |= dLinkedAt
+	m.dirty &^= dLinkedAt
+}
+
+// SetLinkedAtNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetLinkedAtNull() {
+	m.row.LinkedAt = runtime.Null[time.Time]{}
+	m.dirty |= dLinkedAt
+	m.expr &^= dLinkedAt
+}
+
+func (m *Mut) SetLinkedBy(v string) {
+	m.row.LinkedBy = runtime.Null[string]{V: v, Valid: true}
+	m.dirty |= dLinkedBy
+	m.expr &^= dLinkedBy
+}
+
+// SetLinkedByNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetLinkedByNull() {
+	m.row.LinkedBy = runtime.Null[string]{}
+	m.dirty |= dLinkedBy
+	m.expr &^= dLinkedBy
+}
+
+func (m *Mut) SetLinkedVia(v string) {
+	m.row.LinkedVia = runtime.Null[string]{V: v, Valid: true}
+	m.dirty |= dLinkedVia
+	m.expr &^= dLinkedVia
+}
+
+// SetLinkedViaNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetLinkedViaNull() {
+	m.row.LinkedVia = runtime.Null[string]{}
+	m.dirty |= dLinkedVia
+	m.expr &^= dLinkedVia
+}
+
 func (m *Mut) SetFields(v runtime.JSON) {
 	m.row.Fields = v
 	m.dirty |= dFields
@@ -1844,8 +2021,14 @@ func (n *Ins) insertArgs(args []any) []any {
 		case 10:
 			args = append(args, n.row.Email.Arg())
 		case 11:
-			args = append(args, n.row.Fields.OrNull())
+			args = append(args, n.row.LinkedAt.Arg())
 		case 12:
+			args = append(args, n.row.LinkedBy.Arg())
+		case 13:
+			args = append(args, n.row.LinkedVia.Arg())
+		case 14:
+			args = append(args, n.row.Fields.OrNull())
+		case 15:
 			args = append(args, n.row.UnitShareID.Arg())
 		}
 	}
@@ -1935,6 +2118,42 @@ func (n *Ins) SetEmailNull() {
 	n.set |= iEmail
 }
 
+func (n *Ins) SetLinkedAt(v time.Time) {
+	n.row.LinkedAt = runtime.Null[time.Time]{V: v, Valid: true}
+	n.set |= iLinkedAt
+}
+
+// SetLinkedAtNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetLinkedAtNull() {
+	n.row.LinkedAt = runtime.Null[time.Time]{}
+	n.set |= iLinkedAt
+}
+
+func (n *Ins) SetLinkedBy(v string) {
+	n.row.LinkedBy = runtime.Null[string]{V: v, Valid: true}
+	n.set |= iLinkedBy
+}
+
+// SetLinkedByNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetLinkedByNull() {
+	n.row.LinkedBy = runtime.Null[string]{}
+	n.set |= iLinkedBy
+}
+
+func (n *Ins) SetLinkedVia(v string) {
+	n.row.LinkedVia = runtime.Null[string]{V: v, Valid: true}
+	n.set |= iLinkedVia
+}
+
+// SetLinkedViaNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetLinkedViaNull() {
+	n.row.LinkedVia = runtime.Null[string]{}
+	n.set |= iLinkedVia
+}
+
 func (n *Ins) SetFields(v runtime.JSON) {
 	n.row.Fields = v
 	n.set |= iFields
@@ -1985,7 +2204,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 11)
+	set := make([]string, 0, 14)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -1998,15 +2217,15 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [3][]uint8{
-	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12},
-	{2, 4, 6, 7, 8, 9, 10, 11, 12},
-	{2, 3, 4, 6, 7, 8, 10, 11, 12},
+	{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+	{2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+	{2, 3, 4, 6, 7, 8, 10, 11, 12, 13, 14, 15},
 }
 
 var assignNames = [3][]string{
-	{"updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "fields", "unit_share_id"},
-	{"updated_at", "from_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "fields", "unit_share_id"},
-	{"updated_at", "workflow_user_id", "from_organization_id", "shared_by", "accepted_by", "accepted_at", "email", "fields", "unit_share_id"},
+	{"updated_at", "workflow_user_id", "from_organization_id", "to_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "linked_at", "linked_by", "linked_via", "fields", "unit_share_id"},
+	{"updated_at", "from_organization_id", "shared_by", "accepted_by", "accepted_at", "external_id", "email", "linked_at", "linked_by", "linked_via", "fields", "unit_share_id"},
+	{"updated_at", "workflow_user_id", "from_organization_id", "shared_by", "accepted_by", "accepted_at", "email", "linked_at", "linked_by", "linked_via", "fields", "unit_share_id"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -2065,6 +2284,9 @@ var assignFor = map[string]string{
 	"accepted_at":          "\"accepted_at\" = EXCLUDED.\"accepted_at\"",
 	"external_id":          "\"external_id\" = EXCLUDED.\"external_id\"",
 	"email":                "\"email\" = EXCLUDED.\"email\"",
+	"linked_at":            "\"linked_at\" = EXCLUDED.\"linked_at\"",
+	"linked_by":            "\"linked_by\" = EXCLUDED.\"linked_by\"",
+	"linked_via":           "\"linked_via\" = EXCLUDED.\"linked_via\"",
 	"fields":               "\"fields\" = EXCLUDED.\"fields\"",
 	"unit_share_id":        "\"unit_share_id\" = EXCLUDED.\"unit_share_id\"",
 }
@@ -2147,7 +2369,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x1fff}
+		n := Ins{row: *r, set: 0xffff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -2160,7 +2382,7 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 13)
+	args := make([]any, 0, 16)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -2172,6 +2394,9 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 	args = append(args, r.AcceptedAt.Arg())
 	args = append(args, r.ExternalID.Arg())
 	args = append(args, r.Email.Arg())
+	args = append(args, r.LinkedAt.Arg())
+	args = append(args, r.LinkedBy.Arg())
+	args = append(args, r.LinkedVia.Arg())
 	args = append(args, r.Fields.OrNull())
 	args = append(args, r.UnitShareID.Arg())
 	rows, err := ex.Query(ctx, insertSQL, args)
@@ -2211,6 +2436,9 @@ var copyCols = []string{
 	"accepted_at",
 	"external_id",
 	"email",
+	"linked_at",
+	"linked_by",
+	"linked_via",
 	"fields",
 	"unit_share_id",
 }
@@ -2219,7 +2447,7 @@ var copyCols = []string{
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [13]any
+	buf  [16]any
 }
 
 func (s *rowSource) Next() bool {
@@ -2242,8 +2470,11 @@ func (s *rowSource) Values() []any {
 	s.buf[8] = r.AcceptedAt.Ptr()
 	s.buf[9] = r.ExternalID.Ptr()
 	s.buf[10] = r.Email.Ptr()
-	s.buf[11] = &r.Fields
-	s.buf[12] = r.UnitShareID.Ptr()
+	s.buf[11] = r.LinkedAt.Ptr()
+	s.buf[12] = r.LinkedBy.Ptr()
+	s.buf[13] = r.LinkedVia.Ptr()
+	s.buf[14] = &r.Fields
+	s.buf[15] = r.UnitShareID.Ptr()
 	return s.buf[:]
 }
 
@@ -2264,7 +2495,7 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 13)
+	args := make([]any, 0, 16)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -2276,6 +2507,9 @@ func InsertOp(r Row) runtime.BatchOp {
 	args = append(args, r.AcceptedAt.Arg())
 	args = append(args, r.ExternalID.Arg())
 	args = append(args, r.Email.Arg())
+	args = append(args, r.LinkedAt.Arg())
+	args = append(args, r.LinkedBy.Arg())
+	args = append(args, r.LinkedVia.Arg())
 	args = append(args, r.Fields.OrNull())
 	args = append(args, r.UnitShareID.Arg())
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
@@ -2525,8 +2759,14 @@ func (m Mut) updateArgs(args []any) []any {
 		case 8:
 			args = append(args, m.row.Email.Arg())
 		case 9:
-			args = append(args, m.row.Fields.OrNull())
+			args = append(args, m.row.LinkedAt.Arg())
 		case 10:
+			args = append(args, m.row.LinkedBy.Arg())
+		case 11:
+			args = append(args, m.row.LinkedVia.Arg())
+		case 12:
+			args = append(args, m.row.Fields.OrNull())
+		case 13:
 			args = append(args, m.row.UnitShareID.Arg())
 		}
 	}
