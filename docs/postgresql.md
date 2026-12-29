@@ -168,14 +168,17 @@ open environment's:
 | `shared_counters` | 5 minutes | The rate-limit windows are one minute long. |
 | `external_task_workers` | 7 days since the worker last fetched | Long enough to say who served a topic before a weekend; worker ids made fresh at each start, as a container's hostname is, do not pile up. |
 
-Finished instances are archived after 90 days unless you say otherwise, and
-three more tables are cut back only when you say for how long to keep them:
+Finished instances are archived after 90 days, jobs that will never run again
+are removed after 30, and notifications about no instance after 90 days read
+and a year unread, unless you say otherwise. Variable history and the archive
+are cut back only when you say for how long to keep them:
 
 | Setting | Removes | Never removes |
 | :--- | :--- | :--- |
 | `METIS_RETENTION_VARIABLE_SNAPSHOTS_DAYS` | `variable_snapshots` captured more than that many days ago. An instance's variable history then starts at the period's beginning. | Snapshots inside the period, of any instance. |
 | `METIS_RETENTION_ARCHIVE_DAYS` | `archived_instances` archived more than that many days ago, for good. Main database only. | Unset, every archived instance. |
-| `METIS_RETENTION_COMPLETED_JOBS_DAYS` | `jobs` that will never run again — `completed`, or `failed` with no unresolved incident naming them — neither due nor changed for that many days. | A `pending` or `running` job, and a `failed` job an open incident names: resolving the incident is what runs it again. The incidents themselves are kept. |
+| `METIS_RETENTION_COMPLETED_JOBS_DAYS` (unset: 30; `0`: never) | `jobs` that will never run again — `completed`, or `failed` with no unresolved incident naming them — neither due nor changed for that many days. | A `pending` or `running` job, and a `failed` job an open incident names: resolving the incident is what runs it again. The incidents themselves are kept. |
+| `METIS_RETENTION_READ_NOTIFICATIONS_DAYS` (unset: 90; `0`: never) and `METIS_RETENTION_UNREAD_NOTIFICATIONS_DAYS` (unset: 365; `0`: never) | `notifications` with no `instance_id` made more than that many days ago: the read or cleared ones on the first period, every one on the second. A read notification is never kept longer than an unread one. Read along `ix_notifications_unlinked_created` (migration 89). | A notification about an instance, whatever its age: it stays while the instance is live, and leaves with it, into its archive record, when the instance is archived. |
 | `METIS_RETENTION_FINISHED_INSTANCES_DAYS` (unset: 90; `0`: never) | **Archives**, not removes: `process_instances` that `completed` or were `cancelled` and have not changed for that many days are written, with their `tasks`, `service_calls`, `incidents`, `notifications`, `variable_snapshots` and audit trail, to one sealed record in `archived_instances`; then those rows, their `jobs`, `external_tasks`, `event_subscriptions`, `compensatable_activities` and the audit entries naming nobody are removed. 100 instances a transaction. Every runtime archives its own: an environment's instances go to that environment's archive, read on its port. | The audit entries naming somebody who acted. An instance any deviation was recorded or asked for on; one with an open incident; a `failed` or running one; a finished child of a running instance, and a finished parent of a running child; and every instance of a case an administrator placed a retention hold on, until it is released. A process given a period of its own is swept by that period instead. |
 
 Each is a whole number of days from 1, or `0` for never; anything else is

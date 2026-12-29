@@ -131,6 +131,12 @@ func (a *App) sweepRuntime(ctx context.Context, database string, now time.Time, 
 			return a.repo.Job().ForgetFinishedBefore(ctx, now.Add(-keep.finishedJobs))
 		})
 	}
+	if keep.notificationsSwept() {
+		forget(ctx, "notifications", database, func(ctx context.Context) (int64, error) {
+			read, unread := keep.notificationCutoffs(now)
+			return a.repo.Notification().ForgetUnlinkedBefore(ctx, read, unread)
+		})
+	}
 	// Every runtime archives its own. Finished instances are archived, not
 	// removed: see ArchiveFinished. What decides whether an instance is still
 	// needed — its deviations, the holds on its case, its process's period —
@@ -157,29 +163,45 @@ func (a *App) sweepRuntime(ctx context.Context, database string, now time.Time, 
 	})
 }
 
-// The retention an operator sets, in days. Unset, variable snapshots, jobs
-// and archived instances are kept: these rows are history somebody may still
-// read, unlike the three above, which answer a question only for minutes or
-// hours. Finished instances are archived after defaultArchiveAfterDays unless
-// set otherwise; archiving removes nothing, it moves an instance out of the
-// tables the engine works in.
+// The retention an operator sets, in days. Unset, variable snapshots and
+// archived instances are kept: they are history somebody may still read, and
+// only an operator decides to delete it. Finished instances are archived after
+// defaultArchiveAfterDays unless set otherwise; archiving removes nothing, it
+// moves an instance out of the tables the engine works in. Jobs that will
+// never run again and old notifications about no instance are the engine's
+// bookkeeping and a person's messages, not records of a case, so they go on a
+// default period unless set otherwise.
 const (
-	envRetainVariableSnapshotsDays = "METIS_RETENTION_VARIABLE_SNAPSHOTS_DAYS"
-	envRetainCompletedJobsDays     = "METIS_RETENTION_COMPLETED_JOBS_DAYS"
-	envRetainFinishedInstancesDays = "METIS_RETENTION_FINISHED_INSTANCES_DAYS"
-	envRetainArchiveDays           = "METIS_RETENTION_ARCHIVE_DAYS"
+	envRetainVariableSnapshotsDays   = "METIS_RETENTION_VARIABLE_SNAPSHOTS_DAYS"
+	envRetainCompletedJobsDays       = "METIS_RETENTION_COMPLETED_JOBS_DAYS"
+	envRetainFinishedInstancesDays   = "METIS_RETENTION_FINISHED_INSTANCES_DAYS"
+	envRetainArchiveDays             = "METIS_RETENTION_ARCHIVE_DAYS"
+	envRetainReadNotificationsDays   = "METIS_RETENTION_READ_NOTIFICATIONS_DAYS"
+	envRetainUnreadNotificationsDays = "METIS_RETENTION_UNREAD_NOTIFICATIONS_DAYS"
 )
 
-// defaultArchiveAfterDays is how long a finished instance stays live when
-// METIS_RETENTION_FINISHED_INSTANCES_DAYS is not set. 0 keeps every one live.
-const defaultArchiveAfterDays = 90
+// The periods used where the setting is not set. 0 in a setting keeps the
+// rows for ever.
+const (
+	// defaultArchiveAfterDays is how long a finished instance stays live.
+	defaultArchiveAfterDays = 90
+	// defaultCompletedJobsDays is how long a job that will never run again
+	// is kept: long enough to look into a month's runs.
+	defaultCompletedJobsDays = 30
+	// defaultReadNotificationsDays is how long a notification its recipient
+	// read or cleared is kept.
+	defaultReadNotificationsDays = 90
+	// defaultUnreadNotificationsDays is how long one nobody read is kept: a
+	// year, so somebody back from a long leave still finds it.
+	defaultUnreadNotificationsDays = 365
+)
 
 // maxRetentionDays bounds the setting so a typo of extra digits is refused
 // rather than turned into a duration that overflows.
 const maxRetentionDays = 36_500
 
-// optInRetention is how long the swept-on-request tables keep a row; zero
-// means the table is not swept at all.
+// optInRetention is how long each swept table keeps a row; zero means the
+// table is not swept at all.
 //
 // Finished instances are business records — what was decided, and when — so
 // they are archived, not removed, and then with care: see
@@ -191,19 +213,29 @@ type optInRetention struct {
 	finishedJobs      time.Duration
 	finishedInstances time.Duration
 	archive           time.Duration
+	// Notifications about no instance: read or cleared, and not.
+	readNotifications   time.Duration
+	unreadNotifications time.Duration
 }
 
 func resolveOptInRetention() optInRetention {
-	finished := retentionDays(envRetainFinishedInstancesDays)
-	if raw, set := envvar.Lookup(envRetainFinishedInstancesDays); !set || strings.TrimSpace(raw) == "" {
-		finished = defaultArchiveAfterDays * 24 * time.Hour
-	}
 	return optInRetention{
-		variableSnapshots: retentionDays(envRetainVariableSnapshotsDays),
-		finishedJobs:      retentionDays(envRetainCompletedJobsDays),
-		finishedInstances: finished,
-		archive:           retentionDays(envRetainArchiveDays),
+		variableSnapshots:   retentionDays(envRetainVariableSnapshotsDays),
+		finishedJobs:        retentionDaysOr(envRetainCompletedJobsDays, defaultCompletedJobsDays),
+		finishedInstances:   retentionDaysOr(envRetainFinishedInstancesDays, defaultArchiveAfterDays),
+		archive:             retentionDays(envRetainArchiveDays),
+		readNotifications:   retentionDaysOr(envRetainReadNotificationsDays, defaultReadNotificationsDays),
+		unreadNotifications: retentionDaysOr(envRetainUnreadNotificationsDays, defaultUnreadNotificationsDays),
 	}
+}
+
+// retentionDaysOr reads one setting that has a default: unset or blank, the
+// default; set, what retentionDays makes of it, so 0 keeps the rows for ever.
+func retentionDaysOr(name string, defaultDays int) time.Duration {
+	if raw, set := envvar.Lookup(name); !set || strings.TrimSpace(raw) == "" {
+		return time.Duration(defaultDays) * 24 * time.Hour
+	}
+	return retentionDays(name)
 }
 
 // retentionDays reads one setting. Anything that is not a whole number of days
@@ -244,6 +276,16 @@ func (k optInRetention) announce() {
 		log.Info().Str("table", "archived_instances").Dur("kept", k.archive).
 			Msg("Archived instances older than the archive's retention period are removed")
 	}
+	if k.notificationsSwept() {
+		log.Info().Str("table", "notifications").Dur("read_kept", k.readNotifications).Dur("unread_kept", k.unreadNotifications).
+			Msg("Notifications about no instance are removed once older than their period, read or cleared ones sooner than unread ones; " +
+				"a notification about an instance is kept for as long as the instance is live, and leaves with it when it is archived")
+	}
+}
+
+// notificationsSwept is whether either notification period is on.
+func (k optInRetention) notificationsSwept() bool {
+	return k.readNotifications > 0 || k.unreadNotifications > 0
 }
 
 // moveArchiveRecords moves the records archived since the last pass to the
@@ -327,4 +369,23 @@ func forget(ctx context.Context, table, database string, prune func(context.Cont
 		log.Info().Str("table", table).Str("database", database).Int64("removed", removed).
 			Msg("Retention sweep")
 	}
+}
+
+// notificationCutoffs is when a read and an unread notification must have
+// been made before to be removed. A period that is off is the zero time,
+// which nothing was made before. A read notification is never kept longer
+// than an unread one, whatever the two settings say.
+func (k optInRetention) notificationCutoffs(now time.Time) (read, unread time.Time) {
+	never := time.Time{}
+	unread, read = never, never
+	if k.unreadNotifications > 0 {
+		unread = now.Add(-k.unreadNotifications)
+	}
+	if k.readNotifications > 0 {
+		read = now.Add(-k.readNotifications)
+	}
+	if read.Before(unread) {
+		read = unread
+	}
+	return read, unread
 }

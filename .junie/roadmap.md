@@ -3621,6 +3621,17 @@
    `TaskPBAdapter`. That chain had no test; `tests/bpmn/task_sla_fields_test.go` now asserts it
    end to end, because the failure would have been silent — every task ordinary, never overdue.
 
+5. **P0 Reliability — data retention (stability review finding 17).** Policy chosen
+   2026-12-29: business records (instances, the archive, the audit log) are archived by
+   default and deleted only when an organization sets a period; the engine's bookkeeping
+   is deleted on a default period; no sweep touches a live instance. In order:
+   (a) ~~completed jobs after 30 days and notifications about no instance after 90 days
+   read / 365 unread, by default~~ (migration 89); (b) per-organization retention settings
+   with installation floors and a 7-day delay on a shorter period; (c) a monthly sealed
+   archive of the audit log after 13 months, with batch operations and second-administrator
+   requests; (d) archive deletion per organization; then metis-sdk and the metis-server
+   Data retention page.
+
 **Found while closing the above (2026-09-07), all fixed:** three cross-tenant disclosures of the
 same shape — a filter that was *skipped* when absent rather than matching nothing, with no
 tenant scope behind it. `GET /processes/statistics` counted every organization's instances and

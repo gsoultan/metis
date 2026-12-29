@@ -53,7 +53,13 @@ func (n *Notification) Schema(t *storm.Table) {
 	// and the inbox. Partial, so they are the size of what is still shown.
 	t.Index(&n.UserID, &n.IsRead, &n.Project).Where("(deleted_at IS NULL)").Named("ix_notifications_user_unread")
 	t.Index(&n.UserID, storm.Desc(&n.CreatedAt), storm.Desc(&n.ID)).Where("(deleted_at IS NULL)").Named("ix_notifications_user_newest")
+	// The retention sweep: the notifications about no instance, oldest first.
+	// One about an instance leaves with it when the instance is archived, so
+	// the sweep reads only these, and the index is the size of them.
+	t.Index(&n.CreatedAt).Where("(instance_id IS NULL)").Named("ix_notifications_unlinked_created")
 	// Declared, so the predicate is compiled into every read of this table
 	// rather than written out at each call site. See the note in doc.go.
 	t.SoftDelete(&n.DeletedAt)
+	// Old ones are purged a batch at a time (HardDeleteBatch).
+	t.Takes()
 }
