@@ -354,6 +354,10 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	participantEndpoints.ListPersonShares = protected("ListOrganizationPeopleShares")(participantEndpoints.ListPersonShares)
 	participantEndpoints.AcceptPersonShare = adminOnly("AcceptOrganizationPeopleShare")(participantEndpoints.AcceptPersonShare)
 	participantEndpoints.EndPersonShare = adminOnly("EndOrganizationPeopleShare")(participantEndpoints.EndPersonShare)
+	participantEndpoints.ShareUnit = adminOnly("ShareOrganizationUnit")(participantEndpoints.ShareUnit)
+	participantEndpoints.ListUnitShares = protected("ListOrganizationUnitShares")(participantEndpoints.ListUnitShares)
+	participantEndpoints.AcceptUnitShare = adminOnly("AcceptOrganizationUnitShare")(participantEndpoints.AcceptUnitShare)
+	participantEndpoints.EndUnitShare = adminOnly("EndOrganizationUnitShare")(participantEndpoints.EndUnitShare)
 	// Finding duplicates compares every project's records, emails and field
 	// values included, and is the first step of merging them, so it takes the
 	// role that manages People.

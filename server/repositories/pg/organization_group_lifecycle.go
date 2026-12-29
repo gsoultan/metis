@@ -141,7 +141,7 @@ func (r *organizationGroupRepository) Delete(ctx context.Context, organizationID
 		if err := workflowgroup.Delete(txCtx, ex, groupID); err != nil {
 			return fmt.Errorf("could not delete the group: %w", err)
 		}
-		return nil
+		return endSharesOfUnit(txCtx, ex, organizationID, groupID)
 	})
 }
 

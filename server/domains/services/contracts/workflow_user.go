@@ -158,4 +158,16 @@ type WorkflowUserService interface {
 	// EndPersonShare ends a share from either side; with dryRun it says what
 	// ending it would take and changes nothing.
 	EndPersonShare(ctx context.Context, organizationID, shareID uuid.UUID, dryRun bool) (entities.ShareEnding, error)
+
+	// ShareUnit shares one of the organization's units with another
+	// organization: once it accepts, everybody in the unit and the units
+	// inside it is shared, and stays shared while they are in it.
+	ShareUnit(ctx context.Context, organizationID, unitID, to uuid.UUID) (entities.UnitShare, error)
+	// ListUnitShares lists the organization's unit shares, both ways.
+	ListUnitShares(ctx context.Context, organizationID uuid.UUID) (entities.UnitShares, error)
+	// AcceptUnitShare takes a unit share made with the organization.
+	AcceptUnitShare(ctx context.Context, organizationID, shareID uuid.UUID) (entities.UnitShare, error)
+	// EndUnitShare ends a unit share from either side; with dryRun it says
+	// what ending it would take and changes nothing.
+	EndUnitShare(ctx context.Context, organizationID, shareID uuid.UUID, dryRun bool) (entities.UnitShareEnding, error)
 }

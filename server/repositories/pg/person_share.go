@@ -222,61 +222,103 @@ func (r *personShareRepository) End(ctx context.Context, organizationID, shareID
 			return err
 		}
 		out.Share = shares[0]
-
-		groups, err := everyRow[workflowgroup.Row](txCtx, ex, workflowgroup.New().Where(workflowgroup.OrganizationID.Eq(row.ToOrganizationID)))
-		if err != nil {
-			return fmt.Errorf("could not read the receiving organization's groups: %w", err)
+		if out.Share.Unit != nil {
+			return apierr.Invalidf("%s is shared through the unit %s: take them out of it, or end the unit's share", out.Share.Person.Username, out.Share.Unit.Name)
 		}
+		taken, err := takeShareAway(txCtx, ex, row, apply)
+		if err != nil {
+			return err
+		}
+		out.Groups, out.Projects, out.Applied = taken.groups, taken.projects, apply
+		return nil
+	})
+	return out, err
+}
+
+// takenAway is what ending a share takes, or would take, from the
+// organization the person was shared with.
+type takenAway struct {
+	groups   int
+	projects int
+}
+
+// takeShareAway ends a share, and with it what the receiving organization
+// kept about the person: their memberships of its groups and their place on
+// its projects' lists. With apply false it only counts them.
+func takeShareAway(ctx context.Context, ex runtime.Executor, row personshare.Row, apply bool) (takenAway, error) {
+	var out takenAway
+	memberships, picks, err := keptAbout(ctx, ex, row)
+	if err != nil {
+		return out, err
+	}
+	if memberships != nil {
+		n, err := memberships.Count(ctx, ex)
+		if err != nil {
+			return out, fmt.Errorf("could not count the person's groups: %w", err)
+		}
+		out.groups = int(n)
+	}
+	if picks != nil {
+		n, err := picks.Count(ctx, ex)
+		if err != nil {
+			return out, fmt.Errorf("could not count the person's projects: %w", err)
+		}
+		out.projects = int(n)
+	}
+	if !apply {
+		return out, nil
+	}
+	if out.groups > 0 {
+		if _, err := memberships.DeleteAll(ctx, ex); err != nil {
+			return out, fmt.Errorf("could not take the person out of the organization's groups: %w", err)
+		}
+	}
+	if out.projects > 0 {
+		if _, err := picks.DeleteAll(ctx, ex); err != nil {
+			return out, fmt.Errorf("could not take the person off the organization's projects: %w", err)
+		}
+	}
+	if _, err := personshare.New().Where(personshare.ID.Eq(row.ID)).DeleteAll(ctx, ex); err != nil {
+		return out, fmt.Errorf("could not end the share: %w", err)
+	}
+	return out, nil
+}
+
+// keptAbout is the queries for what the receiving organization of a share
+// keeps about the person: their memberships of its groups and their place on
+// its projects' lists. Either is nil when it has no groups or no projects.
+func keptAbout(ctx context.Context, ex runtime.Executor, row personshare.Row) (*workflowgroupmembership.Query, *projectpeoplemember.Query, error) {
+	groups, err := everyRow[workflowgroup.Row](ctx, ex, workflowgroup.New().Where(workflowgroup.OrganizationID.Eq(row.ToOrganizationID)))
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not read the receiving organization's groups: %w", err)
+	}
+	projects, err := everyRow[project.Row](ctx, ex, project.New().Where(project.OrganizationID.Eq(row.ToOrganizationID)))
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not read the receiving organization's projects: %w", err)
+	}
+	var memberships *workflowgroupmembership.Query
+	if len(groups) > 0 {
 		groupIDs := make([][16]byte, 0, len(groups))
 		for _, g := range groups {
 			groupIDs = append(groupIDs, g.ID)
 		}
-		projects, err := everyRow[project.Row](txCtx, ex, project.New().Where(project.OrganizationID.Eq(row.ToOrganizationID)))
-		if err != nil {
-			return fmt.Errorf("could not read the receiving organization's projects: %w", err)
-		}
+		q := workflowgroupmembership.New().Where(
+			workflowgroupmembership.WorkflowUserID.Eq(row.WorkflowUserID),
+			workflowgroupmembership.WorkflowGroupID.In(groupIDs...))
+		memberships = &q
+	}
+	var picks *projectpeoplemember.Query
+	if len(projects) > 0 {
 		projectIDs := make([][16]byte, 0, len(projects))
 		for _, p := range projects {
 			projectIDs = append(projectIDs, p.ID)
 		}
-		memberships := workflowgroupmembership.New().Where(workflowgroupmembership.WorkflowUserID.Eq(row.WorkflowUserID))
-		if len(groupIDs) > 0 {
-			memberships = memberships.Where(workflowgroupmembership.WorkflowGroupID.In(groupIDs...))
-			n, err := memberships.Count(txCtx, ex)
-			if err != nil {
-				return fmt.Errorf("could not count the person's groups: %w", err)
-			}
-			out.Groups = int(n)
-		}
-		picks := projectpeoplemember.New().Where(projectpeoplemember.WorkflowUserID.Eq(row.WorkflowUserID))
-		if len(projectIDs) > 0 {
-			picks = picks.Where(projectpeoplemember.ProjectID.In(projectIDs...))
-			n, err := picks.Count(txCtx, ex)
-			if err != nil {
-				return fmt.Errorf("could not count the person's projects: %w", err)
-			}
-			out.Projects = int(n)
-		}
-		if !apply {
-			return nil
-		}
-		if out.Groups > 0 {
-			if _, err := memberships.DeleteAll(txCtx, ex); err != nil {
-				return fmt.Errorf("could not take the person out of the organization's groups: %w", err)
-			}
-		}
-		if out.Projects > 0 {
-			if _, err := picks.DeleteAll(txCtx, ex); err != nil {
-				return fmt.Errorf("could not take the person off the organization's projects: %w", err)
-			}
-		}
-		if _, err := personshare.New().Where(personshare.ID.Eq(row.ID)).DeleteAll(txCtx, ex); err != nil {
-			return fmt.Errorf("could not end the share: %w", err)
-		}
-		out.Applied = true
-		return nil
-	})
-	return out, err
+		q := projectpeoplemember.New().Where(
+			projectpeoplemember.WorkflowUserID.Eq(row.WorkflowUserID),
+			projectpeoplemember.ProjectID.In(projectIDs...))
+		picks = &q
+	}
+	return memberships, picks, nil
 }
 
 // shareTo reads a share made with the organization, locked.
@@ -377,6 +419,10 @@ func sharesFrom(ctx context.Context, ex runtime.Executor, rows []personshare.Row
 	for _, o := range orgs {
 		names[o.ID] = o.Name
 	}
+	units, err := unitsOfShares(ctx, ex, rows)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]entities.PersonShare, 0, len(rows))
 	for _, row := range rows {
 		person, ok := byPerson[row.WorkflowUserID]
@@ -395,6 +441,11 @@ func sharesFrom(ctx context.Context, ex runtime.Executor, rows []personshare.Row
 		}
 		if at, ok := row.AcceptedAt.Get(); ok {
 			share.AcceptedAt = &at
+		}
+		if through, ok := row.UnitShareID.Get(); ok {
+			if unit, ok := units[through]; ok {
+				share.Unit = &unit
+			}
 		}
 		out = append(out, share)
 	}

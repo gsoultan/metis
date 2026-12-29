@@ -31,6 +31,9 @@ type workflowUserService struct {
 	// shares is nil on a service built without WithPersonShares: people are
 	// then not shared with other organizations.
 	shares repocontracts.PersonShareRepository
+	// unitShares is nil on a service built without WithUnitShares: units
+	// are then not shared with other organizations.
+	unitShares repocontracts.UnitShareRepository
 	// roles is nil on a service built without WithWorkflowRoles: roles are
 	// then not kept, and making one is refused.
 	roles repocontracts.WorkflowRoleRepository
@@ -83,6 +86,12 @@ func WithWorkflowRoles(roles repocontracts.WorkflowRoleRepository) WorkflowUserO
 // title, manager and roles their source names.
 func WithDirectoryPlacement(placement repocontracts.DirectoryPlacementRepository) WorkflowUserOption {
 	return func(s *workflowUserService) { s.placement = placement }
+}
+
+// WithUnitShares gives the service the units one organization shares with
+// another.
+func WithUnitShares(shares repocontracts.UnitShareRepository) WorkflowUserOption {
+	return func(s *workflowUserService) { s.unitShares = shares }
 }
 
 // WithSharedPersonLinks lets an import match its rows to the people other

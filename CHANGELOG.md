@@ -91,6 +91,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **Share a whole unit with another organization.** `POST /api/v1/organizations/{id}/people-groups/{unit}/shares` shares a unit and the units inside it; the other organization accepts at `POST /api/v1/organizations/{id}/unit-shares/{share}/accept`, lists both ways at `GET …/unit-shares`, and either side ends it at `DELETE …/unit-shares/{share}` (`?dry_run=true` says what goes first). While it stands, each of the home organization's people in the unit has a person share that names it: made when they join, ended when they leave or the unit moves out or is deleted, and kept as their own share if they were shared on their own. A person share made through a unit now carries `unit`, and cannot be ended on its own. Migration 87 adds `unit_shares` and `person_shares.unit_share_id`.
+
 - **A person's own API keys are short-lived, and the organization's to
   allow.** Every key ends: 30 days at most by default, or 7 or 14 as the
   organization sets with `PUT /api/v1/inbox-apps/personal-keys`, which also

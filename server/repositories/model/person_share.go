@@ -41,6 +41,10 @@ type PersonShare struct {
 	// WorkflowUser.Fields. Their home never sees it, and it ends with the
 	// share.
 	Fields storm.JSON
+	// UnitShare is the unit share the person is shared through, nil for a
+	// share of the person alone. Such a share comes and goes with their
+	// place in the unit.
+	UnitShare *UnitShare
 }
 
 func (s *PersonShare) Schema(t *storm.Table) {
@@ -57,4 +61,7 @@ func (s *PersonShare) Schema(t *storm.Table) {
 	// One shared person per id in the receiving organization's directory.
 	t.Index(&s.ToOrganization, &s.ExternalID).Unique().Named("ux_person_shares_to_external_id")
 	t.Col(&s.Email).Size(255)
+	// Ending a unit share ends the shares made through it first, so this
+	// only matters when the unit itself goes.
+	t.Col(&s.UnitShare).OnDelete(storm.SetNull).Index()
 }

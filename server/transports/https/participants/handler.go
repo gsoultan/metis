@@ -214,6 +214,45 @@ func RegisterHandlers(m *http.ServeMux, eps participant.Endpoints, options []htt
 		common.EncodeResponse,
 		options...,
 	))
+	// Sharing a whole unit with another organization. Once accepted,
+	// everybody in the unit and the units inside it is shared, and stays
+	// shared while they are in it.
+	m.Handle("POST /api/v1/organizations/{id}/people-groups/{group}/shares", httptransport.NewServer(
+		eps.ShareUnit,
+		func(_ context.Context, r *http.Request) (any, error) {
+			req := participant.ShareUnitRequest{OrganizationGroupRequest: orgGroup(r)}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&req); err != nil {
+				return nil, apierr.Invalidf(`the body must be JSON like {"organization_id": "…"}: %v`, err)
+			}
+			return req, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("GET /api/v1/organizations/{id}/unit-shares", httptransport.NewServer(
+		eps.ListUnitShares,
+		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("POST /api/v1/organizations/{id}/unit-shares/{share}/accept", httptransport.NewServer(
+		eps.AcceptUnitShare,
+		func(_ context.Context, r *http.Request) (any, error) {
+			return participant.PersonShareRequest{OrganizationGroupRequest: orgGroup(r), ShareID: r.PathValue("share")}, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
+	m.Handle("DELETE /api/v1/organizations/{id}/unit-shares/{share}", httptransport.NewServer(
+		eps.EndUnitShare,
+		func(_ context.Context, r *http.Request) (any, error) {
+			return participant.PersonShareRequest{
+				OrganizationGroupRequest: orgGroup(r), ShareID: r.PathValue("share"), DryRun: r.URL.Query().Get("dry_run") == "true",
+			}, nil
+		},
+		common.EncodeResponse,
+		options...,
+	))
 	m.Handle("DELETE /api/v1/organizations/{id}/people/{person}", httptransport.NewServer(
 		eps.DeleteOrganizationPerson,
 		func(_ context.Context, r *http.Request) (any, error) { return orgGroup(r), nil },

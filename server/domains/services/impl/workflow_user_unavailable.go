@@ -208,3 +208,19 @@ func (unavailableWorkflowUsers) CurrentNames(context.Context, uuid.UUID, string,
 func (unavailableWorkflowUsers) ForgetFormerName(context.Context, uuid.UUID, uuid.UUID, string, string) error {
 	return apierr.Invalidf("%s", unavailableReason)
 }
+
+func (unavailableWorkflowUsers) ShareUnit(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (entities.UnitShare, error) {
+	return entities.UnitShare{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) ListUnitShares(context.Context, uuid.UUID) (entities.UnitShares, error) {
+	return entities.UnitShares{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) AcceptUnitShare(context.Context, uuid.UUID, uuid.UUID) (entities.UnitShare, error) {
+	return entities.UnitShare{}, apierr.Invalidf("%s", unavailableReason)
+}
+
+func (unavailableWorkflowUsers) EndUnitShare(context.Context, uuid.UUID, uuid.UUID, bool) (entities.UnitShareEnding, error) {
+	return entities.UnitShareEnding{}, apierr.Invalidf("%s", unavailableReason)
+}
