@@ -65,6 +65,7 @@ type Endpoints struct {
 	SetOrganizationGroupMember    endpoint.Endpoint
 	RemoveOrganizationGroupMember endpoint.Endpoint
 	DeleteOrganizationPerson      endpoint.Endpoint
+	UnlinkSharedPerson            endpoint.Endpoint
 	MergeOrganizationPeople       endpoint.Endpoint
 	ListOrganizationPeople        endpoint.Endpoint
 	FindDuplicatePeople           endpoint.Endpoint
@@ -126,6 +127,7 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 		SetOrganizationGroupMember:    MakeSetOrganizationGroupMemberEndpoint(s),
 		RemoveOrganizationGroupMember: MakeRemoveOrganizationGroupMemberEndpoint(s),
 		DeleteOrganizationPerson:      MakeDeleteOrganizationPersonEndpoint(s),
+		UnlinkSharedPerson:            MakeUnlinkSharedPersonEndpoint(s),
 		MergeOrganizationPeople:       MakeMergeOrganizationPeopleEndpoint(s),
 		ListOrganizationPeople:        MakeListOrganizationPeopleEndpoint(s),
 		FindDuplicatePeople:           MakeFindDuplicatePeopleEndpoint(s),

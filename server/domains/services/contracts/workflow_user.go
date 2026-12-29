@@ -158,6 +158,10 @@ type WorkflowUserService interface {
 	// EndPersonShare ends a share from either side; with dryRun it says what
 	// ending it would take and changes nothing.
 	EndPersonShare(ctx context.Context, organizationID, shareID uuid.UUID, dryRun bool) (entities.ShareEnding, error)
+	// UnlinkSharedPerson forgets the organization's own id and email for
+	// somebody another organization shares with it, so its next import asks
+	// whether a row is them again.
+	UnlinkSharedPerson(ctx context.Context, organizationID, personID uuid.UUID) error
 
 	// ShareUnit shares one of the organization's units with another
 	// organization: once it accepts, everybody in the unit and the units

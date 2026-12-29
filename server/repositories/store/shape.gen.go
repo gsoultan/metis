@@ -700,6 +700,9 @@ func _assertPersonShareShape(m m0.PersonShare) {
 		m.AcceptedAt,
 		m.ExternalID,
 		m.Email,
+		m.LinkedAt,
+		m.LinkedBy,
+		m.LinkedVia,
 		m.Fields,
 		m.UnitShare,
 	}

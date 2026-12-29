@@ -122,6 +122,36 @@ type OrganizationPerson struct {
 	// are the values this organization keeps on the share, never their
 	// home's.
 	Fields map[string]string `json:"fields,omitzero"`
+	// Link is, for somebody another organization shares with this one, what
+	// this organization recorded to find them: its own id and email for
+	// them, and who linked them, when and how. Nil for its own people.
+	Link *SharedLink `json:"link,omitzero"`
+	// Elsewhere are, for the organization's own people, their places in the
+	// organizations it shares them with: that organization's id and email
+	// for them and their positions there, read only. Only their home sees
+	// them; each of those organizations sees its own.
+	Elsewhere []PositionsElsewhere `json:"elsewhere,omitzero"`
+}
+
+// SharedLink is what an organization recorded to find somebody another
+// organization shares with it. LinkedAt is nil until an import first
+// recorded its id or email for them.
+type SharedLink struct {
+	ExternalID string     `json:"external_id,omitzero"`
+	Email      string     `json:"email,omitzero"`
+	LinkedAt   *time.Time `json:"linked_at,omitzero"`
+	LinkedBy   string     `json:"linked_by,omitzero"`
+	LinkedVia  string     `json:"linked_via,omitzero"`
+}
+
+// PositionsElsewhere is one of a person's places in an organization their
+// home shares them with, as their home sees it. Who those positions report
+// to is that organization's business, so it is left out.
+type PositionsElsewhere struct {
+	Organization OrganizationRef  `json:"organization"`
+	ExternalID   string           `json:"external_id,omitzero"`
+	Email        string           `json:"email,omitzero"`
+	Positions    []PersonPosition `json:"positions"`
 }
 
 // DuplicatePeople is a set of an organization's person records that are

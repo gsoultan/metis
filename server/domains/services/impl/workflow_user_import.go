@@ -124,7 +124,7 @@ func (s *workflowUserService) ImportDirectory(ctx context.Context, projectID uui
 	if err != nil {
 		return entities.ImportSummary{}, err
 	}
-	return s.write(ctx, projectID, parsed, req.MoveOpenTasks, req.Confirmations)
+	return s.write(ctx, projectID, parsed, req.MoveOpenTasks, req.Confirmations, importVia(req.Kind))
 }
 
 // CheckDirectoryImport works out what ImportDirectory would do with the same
@@ -217,7 +217,10 @@ func (s *workflowUserService) CheckDirectoryImport(ctx context.Context, projectI
 // answers confirm, or deny, that rows are the shared people a check asked
 // about. A sync gives none: its rows that need one are reported and left
 // out until an import answers.
-func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, parsed userimport.Result, moveOpenTasks bool, answers []entities.SharedConfirmation) (entities.ImportSummary, error) {
+//
+// via names the import or sync, for the record of how somebody shared with
+// the organization was linked.
+func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, parsed userimport.Result, moveOpenTasks bool, answers []entities.SharedConfirmation, via string) (entities.ImportSummary, error) {
 	parsed, err := s.cleanRowFields(ctx, projectID, parsed)
 	if err != nil {
 		return entities.ImportSummary{}, err
@@ -240,7 +243,7 @@ func (s *workflowUserService) write(ctx context.Context, projectID uuid.UUID, pa
 	}
 
 	askShared(shared.Questions, &summary)
-	s.writeShared(ctx, projectID, shared.Matches, groups, &summary)
+	s.writeShared(ctx, projectID, shared.Matches, groups, via, &summary)
 	for _, plan := range userimport.Plan(existing, shared.Rest) {
 		row := plan.Row
 		elsewhere := plan.Person != nil && plan.Person.Project != nil && plan.Person.Project.ID != projectID
@@ -412,4 +415,13 @@ func sortCheckedRows(rows []entities.CheckedRow) {
 
 func sortProblems(problems []entities.ImportProblem) {
 	slices.SortStableFunc(problems, func(a, b entities.ImportProblem) int { return a.Line - b.Line })
+}
+
+// importVia names an import by hand for the record of how somebody shared
+// with the organization was linked: "import (csv)".
+func importVia(kind string) string {
+	if kind == "" {
+		return "import"
+	}
+	return "import (" + kind + ")"
 }

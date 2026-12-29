@@ -252,6 +252,22 @@ func MakeDeleteOrganizationPersonEndpoint(s services.ServiceFacade) endpoint.End
 	}
 }
 
+// MakeUnlinkSharedPersonEndpoint forgets the organization's own id and email
+// for somebody another organization shares with it.
+func MakeUnlinkSharedPersonEndpoint(s services.ServiceFacade) endpoint.Endpoint {
+	return func(ctx context.Context, request any) (any, error) {
+		req, ok := request.(OrganizationGroupRequest)
+		if !ok {
+			return nil, fmt.Errorf("participant: expected an OrganizationGroupRequest, got %T", request)
+		}
+		organizationID, _, personID, err := req.ids(false, true)
+		if err != nil {
+			return OrganizationGroupMemberResponse{Err: err}, nil
+		}
+		return OrganizationGroupMemberResponse{Err: s.UnlinkSharedPerson(ctx, organizationID, personID)}, nil
+	}
+}
+
 // CreateOrganizationGroupRequest makes a group for the organization.
 type CreateOrganizationGroupRequest struct {
 	OrganizationGroupRequest

@@ -97,7 +97,7 @@ func sharedPeopleFrom(ctx context.Context, ex runtime.Executor, shares []persons
 //
 // Nothing of the person's own record is written: who they are is their home
 // organization's to say.
-func (r *sharedPersonLinkRepository) Link(ctx context.Context, projectID, personID uuid.UUID, externalID, email string) (bool, error) {
+func (r *sharedPersonLinkRepository) Link(ctx context.Context, projectID, personID uuid.UUID, externalID, email string, by, via string) (bool, error) {
 	if err := r.requireProjectInTenant(ctx, projectID); err != nil {
 		return false, err
 	}
@@ -119,7 +119,7 @@ func (r *sharedPersonLinkRepository) Link(ctx context.Context, projectID, person
 			return err
 		}
 		linked = !reached
-		return recordOwn(txCtx, ex, share, externalID, email)
+		return recordOwn(txCtx, ex, share, externalID, email, by, via)
 	})
 	return linked, err
 }
@@ -149,8 +149,10 @@ func acceptedShareOf(ctx context.Context, ex runtime.Executor, projectID, person
 }
 
 // recordOwn keeps the organization's own id and email for a shared person.
-// An empty one says nothing, and leaves the one recorded before.
-func recordOwn(ctx context.Context, ex runtime.Executor, share personshare.Row, externalID, email string) error {
+// An empty one says nothing, and leaves the one recorded before. The first
+// one recorded also records who linked them, when and how; a later change
+// to either keeps that.
+func recordOwn(ctx context.Context, ex runtime.Executor, share personshare.Row, externalID, email, by, via string) error {
 	newID := externalID != "" && valueOr(share.ExternalID) != externalID
 	newEmail := email != "" && valueOr(share.Email) != email
 	if !newID && !newEmail {
@@ -162,6 +164,11 @@ func recordOwn(ctx context.Context, ex runtime.Executor, share personshare.Row, 
 	}
 	if newEmail {
 		m.SetEmail(email)
+	}
+	if _, linked := share.LinkedAt.Get(); !linked {
+		m.SetLinkedAtNow()
+		setOrNullString(m.SetLinkedBy, m.SetLinkedByNull, by)
+		setOrNullString(m.SetLinkedVia, m.SetLinkedViaNull, via)
 	}
 	m.SetUpdatedAtNow()
 	_, err := personshare.New().Where(personshare.ID.Eq(share.ID)).UpdateAll(ctx, ex, m)

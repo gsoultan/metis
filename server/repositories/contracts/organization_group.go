@@ -59,4 +59,8 @@ type PersonShareRepository interface {
 	// End ends a share from either side, or with apply false says what
 	// ending it would take from the receiving organization.
 	End(ctx context.Context, organizationID, shareID uuid.UUID, apply bool) (entities.ShareEnding, error)
+	// Unlink forgets the receiving organization's own id and email for a
+	// person shared with it, and who linked them, so its next import asks
+	// again. The share, the person's groups and their fields stay.
+	Unlink(ctx context.Context, organizationID, personID uuid.UUID) error
 }
