@@ -83,8 +83,13 @@ type fakeHost struct {
 	broken      map[string]bool
 	installFail map[string]bool
 	backupFail  bool
-	instances   int64
-	calls       []string
+	restoreFail bool
+	noTools     bool
+	// backedUp is the schema and instances the backup holds.
+	backedUp          int64
+	backedUpInstances int64
+	instances         int64
+	calls             []string
 	// migration, when set, is how long a version's first start spends
 	// migrating before it listens: halfway it has applied the first of its
 	// steps, and at the end all of them.
@@ -169,7 +174,27 @@ func (h *fakeHost) Backup(context.Context, string) (int64, error) {
 	if h.backupFail {
 		return 0, errors.New("pg_dump: connection refused")
 	}
+	if h.running != "" {
+		return 0, errors.New("backed up while metis was running")
+	}
+	h.backedUp, h.backedUpInstances = h.schema, h.instances
 	return 1024, nil
+}
+
+func (h *fakeHost) CheckTools() error {
+	if h.noTools {
+		return ErrNoPgDump
+	}
+	return nil
+}
+
+func (h *fakeHost) Restore(context.Context, string) error {
+	h.calls = append(h.calls, "restore")
+	if h.restoreFail {
+		return errors.New("psql: could not connect")
+	}
+	h.schema, h.instances = h.backedUp, h.backedUpInstances
+	return nil
 }
 
 func newPlan(t *testing.T, host *fakeHost, site fakeSite, to string) *Plan {
@@ -202,7 +227,7 @@ func TestAnUpgradeThatComesUpIsDone(t *testing.T) {
 	if host.running != "v0.8.0" || status.From != "v0.7.3" || status.Backup == "" {
 		t.Fatalf("running %s, status %+v", host.running, status)
 	}
-	want := "backup,stop,install v0.8.0,start v0.8.0"
+	want := "stop,backup,install v0.8.0,start v0.8.0"
 	if got := strings.Join(host.calls, ","); got != want {
 		t.Fatalf("calls %s, want %s", got, want)
 	}
@@ -243,6 +268,7 @@ func TestRefusalsChangeNothing(t *testing.T) {
 		"schema too old":    {to: "v0.8.0", change: func(h *fakeHost, _ fakeSite) { h.schema = 30 }, want: "start Metis v0.6.0"},
 		"schema too new":    {to: "v0.8.0", change: func(h *fakeHost, _ fakeSite) { h.schema = 60 }, want: "knows changes up to 57"},
 		"no rollback":       {to: "v0.8.0", change: func(_ *fakeHost, s fakeSite) { delete(s, "v0.7.3") }, want: "for a rollback"},
+		"no client tools":   {to: "v0.8.0", change: func(h *fakeHost, _ fakeSite) { h.noTools = true }, want: "pg_dump is not installed"},
 		"backup failed":     {to: "v0.8.0", change: func(h *fakeHost, _ fakeSite) { h.backupFail = true }, want: "backup did not complete"},
 		"server not answer": {to: "v0.8.0", change: func(h *fakeHost, _ fakeSite) { h.running = "" }, want: "does not answer"},
 	}
@@ -264,8 +290,10 @@ func TestRefusalsChangeNothing(t *testing.T) {
 			if status.Cause != err.Error() || status.Detail == "" || !strings.HasSuffix(status.Detail, ".") {
 				t.Fatalf("detail %q, cause %q, err %q", status.Detail, status.Cause, err)
 			}
+			// A refusal after the stop starts the same release again; nothing
+			// is installed or restored.
 			for _, call := range host.calls {
-				if call != "backup" {
+				if strings.HasPrefix(call, "install") || call == "restore" {
 					t.Fatalf("a refused upgrade touched the host: %v", host.calls)
 				}
 			}
@@ -354,12 +382,34 @@ func TestAFailedInstallRollsBack(t *testing.T) {
 	}
 }
 
-// After a migration the previous release cannot read the database. Starting
-// it would be worse than stopping, so metis stays stopped and the backup is
-// named.
-func TestAFailureAfterMigratingStopsAndNamesTheBackup(t *testing.T) {
+// After a migration the previous release cannot read the database, so the
+// backup, taken with metis stopped, is restored before it is reinstalled.
+// Nothing is lost: nothing ran between the backup and the restore.
+func TestAFailureAfterMigratingRestoresTheBackup(t *testing.T) {
 	host := runningHost()
 	host.broken["v0.8.0"] = true
+	status, err := newPlan(t, host, standardSite(t), "v0.8.0").Run(t.Context())
+	if err == nil || status.Outcome != OutcomeRolledBack {
+		t.Fatalf("outcome %s, err %v", status.Outcome, err)
+	}
+	if host.running != "v0.7.3" || host.schema != 55 || host.instances != 12 {
+		t.Fatalf("running %s at schema %d with %d instances", host.running, host.schema, host.instances)
+	}
+	want := "stop,backup,install v0.8.0,start v0.8.0,stop,restore,install v0.7.3,start v0.7.3"
+	if got := strings.Join(host.calls, ","); got != want {
+		t.Fatalf("calls %s, want %s", got, want)
+	}
+	if !strings.Contains(err.Error(), "restored from "+status.Backup) {
+		t.Fatalf("error %q does not say the backup was restored", err)
+	}
+}
+
+// A restore that fails leaves metis stopped, the backup named, and the
+// previous release not installed over a migrated database.
+func TestAFailedRestoreStopsAndNamesTheBackup(t *testing.T) {
+	host := runningHost()
+	host.broken["v0.8.0"] = true
+	host.restoreFail = true
 	status, err := newPlan(t, host, standardSite(t), "v0.8.0").Run(t.Context())
 	if err == nil || status.Outcome != OutcomeNeedsRestore {
 		t.Fatalf("outcome %s, err %v", status.Outcome, err)
@@ -367,14 +417,39 @@ func TestAFailureAfterMigratingStopsAndNamesTheBackup(t *testing.T) {
 	if host.running != "" {
 		t.Fatalf("%s is running against a migrated database", host.running)
 	}
-	if !strings.Contains(err.Error(), status.Backup) {
-		t.Fatalf("error %q does not name the backup %s", err, status.Backup)
+	if !strings.Contains(err.Error(), status.Backup) || !strings.Contains(err.Error(), "could not be put back automatically") {
+		t.Fatalf("error %q does not name the backup", err)
 	}
 	for _, call := range host.calls {
 		if call == "install v0.7.3" {
 			t.Fatal("the previous release was reinstalled over a migrated database")
 		}
 	}
+}
+
+// A restore that leaves another database than the one backed up is not
+// served: the previous release is not started on it.
+func TestARestoreThatDoesNotMatchIsNotServed(t *testing.T) {
+	host := runningHost()
+	host.broken["v0.8.0"] = true
+	plan := newPlan(t, host, standardSite(t), "v0.8.0")
+	db := &lossyRestore{fakeHost: host}
+	plan.Database = db
+	status, err := plan.Run(t.Context())
+	if err == nil || status.Outcome != OutcomeNeedsRestore || host.running != "" {
+		t.Fatalf("outcome %s, running %q, err %v", status.Outcome, host.running, err)
+	}
+	if !strings.Contains(err.Error(), "holds 11 instances, not 12") {
+		t.Fatalf("error %q", err)
+	}
+}
+
+type lossyRestore struct{ *fakeHost }
+
+func (l *lossyRestore) Restore(ctx context.Context, path string) error {
+	err := l.fakeHost.Restore(ctx, path)
+	l.instances--
+	return err
 }
 
 func TestLostInstancesAreReported(t *testing.T) {
@@ -432,7 +507,7 @@ func TestALongMigrationIsWaitedFor(t *testing.T) {
 	for _, step := range status.Steps {
 		names = append(names, step.Name)
 	}
-	want := "verified,planned,backed up,stopped,installed,migrating,started,migrated,counted"
+	want := "verified,planned,stopped,backed up,installed,migrating,started,migrated,counted"
 	if got := strings.Join(names, ","); got != want {
 		t.Fatalf("steps %s, want %s", got, want)
 	}
@@ -440,20 +515,20 @@ func TestALongMigrationIsWaitedFor(t *testing.T) {
 
 // A migration still running at MigrateTimeout is stopped, and the backup is
 // the way back, as for any start that fails after the schema moved.
-func TestAMigrationPastItsLimitNeedsTheBackup(t *testing.T) {
+func TestAMigrationPastItsLimitIsRestored(t *testing.T) {
 	host := runningHost()
 	host.migration = 400 * time.Millisecond // halfway after 200ms
 	plan := newPlan(t, host, standardSite(t), "v0.8.0")
 	plan.MigrateTimeout = 300 * time.Millisecond
 	status, err := plan.Run(t.Context())
-	if err == nil || status.Outcome != OutcomeNeedsRestore {
+	if err == nil || status.Outcome != OutcomeRolledBack {
 		t.Fatalf("outcome %s, err %v", status.Outcome, err)
 	}
 	if !strings.Contains(err.Error(), "still starting after") || !strings.Contains(err.Error(), status.Backup) {
 		t.Fatalf("error %q does not say it ran out of time and name the backup", err)
 	}
-	if host.running != "" {
-		t.Fatalf("%s is running against a half-migrated database", host.running)
+	if host.running != "v0.7.3" || host.schema != 55 {
+		t.Fatalf("running %s at schema %d after a cut-off migration", host.running, host.schema)
 	}
 }
 

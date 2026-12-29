@@ -260,11 +260,8 @@ func (e *UnreadableBackupError) Unwrap() error { return e.Err }
 // connection goes to pg_dump in its environment, never on its command line,
 // where every user on the host could read the password.
 func (p Postgres) Backup(ctx context.Context, path string) (int64, error) {
-	if _, err := exec.LookPath("pg_dump"); err != nil {
-		return 0, ErrNoPgDump
-	}
-	if _, err := exec.LookPath("pg_restore"); err != nil {
-		return 0, ErrNoPgRestore
+	if err := p.CheckTools(); err != nil {
+		return 0, err
 	}
 	env, err := libpqEnvironment(p.DSN)
 	if err != nil {
@@ -303,6 +300,21 @@ func checkDump(ctx context.Context, path string) error {
 	cmd.Stderr = &out
 	if err := cmd.Run(); err != nil {
 		return &UnreadableBackupError{Err: err, Output: strings.TrimSpace(out.String())}
+	}
+	return nil
+}
+
+// CheckTools finds pg_dump, which takes the backup, and pg_restore and psql,
+// which read it back and restore it. All three come with the PostgreSQL client
+// tools.
+func (Postgres) CheckTools() error {
+	for _, tool := range []struct {
+		name    string
+		missing error
+	}{{"pg_dump", ErrNoPgDump}, {"pg_restore", ErrNoPgRestore}, {"psql", ErrNoPsql}} {
+		if _, err := exec.LookPath(tool.name); err != nil {
+			return tool.missing
+		}
 	}
 	return nil
 }

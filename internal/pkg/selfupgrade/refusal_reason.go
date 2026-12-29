@@ -42,6 +42,9 @@ func backupReason(err error) string {
 	case errors.Is(err, ErrNoPgRestore):
 		return "The database backup could not be checked because pg_restore is not installed on this host, so the upgrade was not started. " +
 			"Install the PostgreSQL client tools, at the database server's major version or newer, then ask for the upgrade again."
+	case errors.Is(err, ErrNoPsql):
+		return "The upgrade was not started because psql is not installed on this host, and it is what puts the backup back if the new release fails. " +
+			"Install the PostgreSQL client tools, at the database server's major version or newer, then ask for the upgrade again."
 	case errors.As(err, &unreadable):
 		return "The database backup was written but could not be read back in full, so it was not kept and the upgrade was not started. " +
 			"Check that the disk holding the backups has room for a copy of the database, then ask for the upgrade again."

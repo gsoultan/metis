@@ -58,6 +58,7 @@ func TestBackupKeepsWhatPgDumpSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	fakeTool(t, bin, "pg_restore", "exit 0")
+	fakeTool(t, bin, "psql", "exit 0")
 	t.Setenv("PATH", bin)
 	path := filepath.Join(t.TempDir(), "backups", "pre.dump")
 	_, err := Postgres{DSN: "postgres://metis:s3cret@db:5432/metis"}.Backup(t.Context(), path)
@@ -110,6 +111,7 @@ func TestABackupThatCannotBeReadBackIsNotKept(t *testing.T) {
 	bin := t.TempDir()
 	fakeTool(t, bin, "pg_dump", `for a in "$@"; do case "$a" in --file=*) printf 'PGDMP' > "${a#--file=}";; esac; done; exit 0`)
 	fakeTool(t, bin, "pg_restore", "echo 'pg_restore: error: could not read from input file: end of file' >&2; exit 1")
+	fakeTool(t, bin, "psql", "exit 0")
 	t.Setenv("PATH", bin)
 	path := filepath.Join(t.TempDir(), "backups", "pre.dump")
 	_, err := Postgres{DSN: "postgres://metis@db/metis"}.Backup(t.Context(), path)
@@ -122,5 +124,30 @@ func TestABackupThatCannotBeReadBackIsNotKept(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("an unreadable dump was kept: %v", err)
+	}
+}
+
+func TestTheDumpedTablesAreReadFromItsList(t *testing.T) {
+	list := `;
+; Archive created at 2026-12-29 16:00:00 UTC
+;
+215; 1259 16390 TABLE public jobs metis
+216; 1259 16391 SEQUENCE public jobs_id_seq metis
+3400; 0 16390 TABLE DATA public jobs metis
+217; 1259 16400 TABLE tenant_a schema_migrations metis
+`
+	got := parseTableList([]byte(list))
+	want := tableSet{{"public", "jobs"}, {"tenant_a", "schema_migrations"}}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("tables %v, want %v", got, want)
+	}
+	if s := got.schemas(); len(s) != 2 || s[0] != "public" || s[1] != "tenant_a" {
+		t.Fatalf("schemas %v", s)
+	}
+}
+
+func TestQuoteIdent(t *testing.T) {
+	if got := quoteIdent(`a"b`); got != `"a""b"` {
+		t.Fatalf("%s", got)
 	}
 }

@@ -19,6 +19,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   *migrating* step. Before stopping anything it records which changes the
   release will apply (*planned*), and after it the schema moved from and to
   (*migrated*).
+- **A self-upgrade that fails after migrating restores its backup by itself.**
+  The backup is now taken after Metis stops, so it holds every write and
+  restoring it loses nothing. When the new release does not come up after
+  changing the database, the upgrade restores the backup in one transaction,
+  checks the schema and instance count match what was backed up, and starts
+  the previous release again: the outcome is *rolled back* rather than
+  *needs restore*. A restore that fails still leaves Metis stopped with the
+  backup named. Downtime grows by the time the backup takes. `psql` is now
+  needed beside `pg_dump`, and a host without the client tools is refused
+  before anything is stopped.
 - **The pre-upgrade backup is read back before it is trusted.** After
   `pg_dump`, the dump is read in full with `pg_restore`; one cut short by a
   full disk is removed and the upgrade is not started, with the reason on the

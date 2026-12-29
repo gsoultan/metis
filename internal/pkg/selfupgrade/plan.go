@@ -94,6 +94,9 @@ func (p *Plan) now() time.Time {
 type run struct {
 	plan   *Plan
 	status Status
+	// instancesBefore is the count taken with Metis stopped, which the
+	// backup holds exactly.
+	instancesBefore int64
 }
 
 func (r *run) execute(ctx context.Context) (Status, error) {
@@ -137,23 +140,30 @@ func (r *run) execute(ctx context.Context) (Status, error) {
 	r.step("verified", fmt.Sprintf("%s and %s are signed by the release workflow and match their checksums", p.To, from))
 	r.step("planned", plannedDetail(target.manifest, schemaBefore))
 
+	if err := p.Database.CheckTools(); err != nil {
+		return r.refuse("back up", backupReason(err), err)
+	}
+
+	// From here the host changes. Metis is stopped before the backup, so the
+	// backup holds every write it ever made and restoring it loses nothing:
+	// that is what lets a failed upgrade restore it without asking anyone.
+	if err := p.Service.Stop(ctx); err != nil {
+		return r.refuse("stop metis", "The running server could not be stopped, so the database was not backed up and the new release was not installed.", err)
+	}
+	r.step("stopped", "")
 	instancesBefore, err := p.Database.Instances(ctx)
 	if err != nil {
-		return r.refuse("count instances", "The process instances could not be counted before the upgrade, so it could not be checked afterwards that none were lost.", err)
+		return r.refuseRestarted(ctx, "count instances", "The process instances could not be counted before the upgrade, so it could not be checked afterwards that none were lost.", err)
 	}
+	r.instancesBefore = instancesBefore
 	backup := filepath.Join(p.BackupDir, fmt.Sprintf("%s-pre-%s.dump", p.now().Format("20060102T150405Z"), p.To))
 	size, err := p.Database.Backup(ctx, backup)
 	if err != nil || size <= 0 {
-		return r.refuse("back up", backupReason(err), errors.Join(errors.New("the backup did not complete, so nothing was changed"), err))
+		return r.refuseRestarted(ctx, "back up", backupReason(err), errors.Join(errors.New("the backup did not complete, so nothing was changed"), err))
 	}
 	r.status.Backup = backup
-	r.step("backed up", fmt.Sprintf("%s, %d bytes", backup, size))
+	r.step("backed up", fmt.Sprintf("%s, %d bytes, %d instances", backup, size, instancesBefore))
 
-	// From here the host changes.
-	if err := p.Service.Stop(ctx); err != nil {
-		return r.refuse("stop metis", "The running server could not be stopped, so the new release was not installed.", err)
-	}
-	r.step("stopped", "")
 	if err := p.Installer.Install(ctx, target.pkgPath); err != nil {
 		return r.recover(ctx, previous, schemaBefore, fmt.Errorf("install %s: %w", p.To, err))
 	}
@@ -173,10 +183,10 @@ func (r *run) execute(ctx context.Context) (Status, error) {
 	switch {
 	case err != nil:
 		r.status.Detail = "the upgrade finished but the instances could not be counted again: " + err.Error()
-	case instancesAfter < instancesBefore:
-		r.status.Detail = fmt.Sprintf("the upgrade finished but %d instances were counted before and %d after; look before anybody works on", instancesBefore, instancesAfter)
+	case instancesAfter < r.instancesBefore:
+		r.status.Detail = fmt.Sprintf("the upgrade finished but %d instances were counted before and %d after; look before anybody works on", r.instancesBefore, instancesAfter)
 	default:
-		r.step("counted", fmt.Sprintf("%d instances before, %d after", instancesBefore, instancesAfter))
+		r.step("counted", fmt.Sprintf("%d instances before, %d after", r.instancesBefore, instancesAfter))
 	}
 	return r.finish(OutcomeDone, "done", nil)
 }
