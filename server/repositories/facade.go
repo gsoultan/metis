@@ -23,6 +23,8 @@ type Repository interface {
 	RetentionHold() contracts.RetentionHoldRepository
 	// RetentionPeriod is the periods processes are given, a row per change.
 	RetentionPeriod() contracts.RetentionPeriodRepository
+	// AuditArchive is the audit log's older months, sealed.
+	AuditArchive() contracts.AuditArchiveRepository
 	// OrganizationRetention is the periods organizations give each kind of
 	// their data, a row per change.
 	OrganizationRetention() contracts.OrganizationRetentionRepository

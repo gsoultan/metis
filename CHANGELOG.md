@@ -52,6 +52,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **The audit log's older months are archived.** The audit log keeps the last
+  13 whole months live (`METIS_RETENTION_AUDIT_LIVE_MONTHS`, at least 13, `0`
+  to keep everything). Earlier months move, per organization, into sealed parts
+  with that month's finished batch operations and decided requests for a second
+  administrator (migration 91), through the archive store. An organization's
+  administrators list them at `GET /api/v1/audit/archive`, open one at
+  `.../{id}` and export its entries at `.../{id}/csv`, and the audit log's
+  reply says from when on it holds entries (`archived_before`). Nothing about
+  an instance still in the working tables is archived.
+
 - **Each organization can set its own retention periods.** An administrator
   of the organization sets how long finished instances, completed jobs and
   read and unread notifications are kept, with a reason, through `GET` and

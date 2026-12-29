@@ -17,10 +17,18 @@ import (
 // Endpoints reads the audit log.
 type Endpoints struct {
 	ListOperations endpoint.Endpoint
+	ListArchive    endpoint.Endpoint
+	OpenArchive    endpoint.Endpoint
+	ArchiveCSV     endpoint.Endpoint
 }
 
 func MakeEndpoints(s services.ServiceFacade) Endpoints {
-	return Endpoints{ListOperations: makeListEndpoint(s)}
+	return Endpoints{
+		ListOperations: makeListEndpoint(s),
+		ListArchive:    makeArchiveListEndpoint(s),
+		OpenArchive:    makeArchiveOpenEndpoint(s),
+		ArchiveCSV:     makeArchiveCSVEndpoint(s),
+	}
 }
 
 func makeListEndpoint(s services.ServiceFacade) endpoint.Endpoint {
@@ -41,7 +49,7 @@ func makeListEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 		for _, entry := range page.Operations {
 			views = append(views, ViewOf(entry))
 		}
-		return ListResponse{Operations: views, Next: page.Next}, nil
+		return ListResponse{Operations: views, Next: page.Next, ArchivedBefore: page.ArchivedBefore}, nil
 	}
 }
 

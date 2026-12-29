@@ -87,6 +87,7 @@ func All() []any {
 		&RetentionHold{},
 		&RetentionPeriod{},
 		&OrganizationRetention{},
+		&ArchivedAuditPart{},
 		// Finished instances the retention sweep moved out of the tables above.
 		&ArchivedInstance{},
 		// Saved simulation test cases, per process.

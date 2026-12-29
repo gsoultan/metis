@@ -120,6 +120,10 @@ func (m *MockRepository) DeviationRequest() contracts.DeviationRequestRepository
 func (m *MockRepository) DeviationDecider() contracts.DeviationDecider         { return nil }
 func (m *MockRepository) RetentionHold() contracts.RetentionHoldRepository     { return nil }
 func (m *MockRepository) RetentionPeriod() contracts.RetentionPeriodRepository { return nil }
+func (m *MockRepository) AuditArchive() contracts.AuditArchiveRepository {
+	return nil
+}
+
 func (m *MockRepository) OrganizationRetention() contracts.OrganizationRetentionRepository {
 	return nil
 }

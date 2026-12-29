@@ -164,12 +164,17 @@ func ViewOf(operation entities.BatchOperation) OperationView {
 func ItemsOf(page contracts.Page[entities.BatchItem]) ItemsResponse {
 	items := make([]ItemView, 0, len(page.Items))
 	for _, item := range page.Items {
-		items = append(items, ItemView{
-			InstanceID: item.InstanceID.String(),
-			Status:     string(item.Status),
-			Detail:     item.Detail,
-			SettledAt:  item.SettledAt,
-		})
+		items = append(items, ItemViewOf(item))
 	}
 	return ItemsResponse{Items: items, Total: page.Total, Page: page.Page, PageSize: page.PageSize}
+}
+
+// ItemViewOf is one instance of an operation as the reply shows it.
+func ItemViewOf(item entities.BatchItem) ItemView {
+	return ItemView{
+		InstanceID: item.InstanceID.String(),
+		Status:     string(item.Status),
+		Detail:     item.Detail,
+		SettledAt:  item.SettledAt,
+	}
 }

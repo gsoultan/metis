@@ -22,6 +22,9 @@ type retentionPlan struct {
 	// instanceProjects is the period of each project whose organization set
 	// one for finished instances, 0 keeping them for ever.
 	instanceProjects map[uuid.UUID]int
+	// projectOrganizations is every project's organization, read when the
+	// audit log is archived: its parts are an organization's.
+	projectOrganizations map[uuid.UUID]uuid.UUID
 }
 
 // scopedPeriod is one run of a sweep: the rows in scope, kept for period.
@@ -59,7 +62,15 @@ func (a *App) loadRetentionPlan(ctx context.Context, now time.Time, keep optInRe
 			"and finished instances are not swept this pass, and the next pass tries again.")
 		return retentionPlan{}, false
 	}
-	return planRetention(keep, policy, projects), true
+	plan := planRetention(keep, policy, projects)
+	if keep.auditMonths > 0 {
+		organizations, err := a.repo.OrganizationRetention().OrganizationsOfProjects(ctx)
+		if err != nil {
+			log.Warn().Err(err).Msg("Could not read the projects' organizations; the audit log is not archived this pass, and the next pass tries again.")
+		}
+		plan.projectOrganizations = organizations
+	}
+	return plan, true
 }
 
 // planRetention makes the plan from the installation's periods, the

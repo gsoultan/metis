@@ -634,6 +634,10 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	// The service asks again, of the organization the request acts in.
 	operationLogEndpoints := operationlog.MakeEndpoints(s)
 	operationLogEndpoints.ListOperations = adminOnly("ListOperations")(operationLogEndpoints.ListOperations)
+	// Its archived months are the same log, kept sealed.
+	operationLogEndpoints.ListArchive = adminOnly("ListAuditArchive")(operationLogEndpoints.ListArchive)
+	operationLogEndpoints.OpenArchive = adminOnly("OpenAuditArchive")(operationLogEndpoints.OpenArchive)
+	operationLogEndpoints.ArchiveCSV = adminOnly("ExportAuditArchive")(operationLogEndpoints.ArchiveCSV)
 
 	organizationEndpoints := organization.MakeEndpoints(s)
 	// Was public: logging and nothing else, so any signed-in account could

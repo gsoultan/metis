@@ -37,7 +37,11 @@ type OperationView struct {
 type ListResponse struct {
 	Operations []OperationView `json:"operations"`
 	Next       string          `json:"next,omitzero"`
-	Err        error           `json:"err,omitzero"`
+	// ArchivedBefore is set when the organization's older months are
+	// archived: no entry from before it is in the log, and the archive at
+	// /api/v1/audit/archive has them.
+	ArchivedBefore *time.Time `json:"archived_before,omitzero"`
+	Err            error      `json:"err,omitzero"`
 }
 
 func (r ListResponse) Failed() error { return r.Err }

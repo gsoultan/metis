@@ -37,11 +37,9 @@ func NewOperationLogService(repo repositories.Repository) contracts.OperationLog
 // is refused here rather than shown an empty log, so a wrong organization is
 // said and not mistaken for a quiet one.
 func (s *operationLogService) ListOperations(ctx context.Context, query entities.OperationQuery) (entities.OperationPage, error) {
-	caller := signedIn(ctx)
-	organization := entities.ActingOrganization(ctx)
-	if caller == nil || caller.Username == "" || organization == uuid.Nil ||
-		!caller.HoldsRoleIn(organization, entities.RoleAdmin) {
-		return entities.OperationPage{}, apierr.Forbiddenf("only an administrator of the organization can read its audit log")
+	organization, err := auditLogReader(ctx)
+	if err != nil {
+		return entities.OperationPage{}, err
 	}
 	filter, err := operationFilter(query)
 	if err != nil {
@@ -63,6 +61,15 @@ func (s *operationLogService) ListOperations(ctx context.Context, query entities
 			page.Next = encodeOperationCursor(repocontracts.OperationCursor{At: last.CreatedAt, Seq: *last.Seq})
 		}
 	}
+	// The log says where it ends: entries from before this were archived,
+	// and are read from the archive.
+	through, archived, err := s.repo.AuditArchive().ArchivedThrough(ctx, organization)
+	if err != nil {
+		return entities.OperationPage{}, err
+	}
+	if archived {
+		page.ArchivedBefore = &through
+	}
 	page.Operations = make([]entities.AuditEntry, 0, len(rows))
 	for _, row := range rows {
 		entry := adapters.AuditEntityAdapter{Model: row}.ToEntity()
@@ -73,6 +80,36 @@ func (s *operationLogService) ListOperations(ctx context.Context, query entities
 		page.Operations = append(page.Operations, entry)
 	}
 	return page, nil
+}
+
+// AuditArchive lists the organization's archived parts of the log.
+func (s *operationLogService) AuditArchive(ctx context.Context) ([]entities.AuditArchivePart, error) {
+	organization, err := auditLogReader(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.AuditArchive().Parts(ctx, organization)
+}
+
+// OpenAuditArchive reads one of the organization's archived parts.
+func (s *operationLogService) OpenAuditArchive(ctx context.Context, id uuid.UUID) (entities.AuditArchivePart, entities.AuditArchiveRecord, error) {
+	organization, err := auditLogReader(ctx)
+	if err != nil {
+		return entities.AuditArchivePart{}, entities.AuditArchiveRecord{}, err
+	}
+	return s.repo.AuditArchive().Open(ctx, organization, id)
+}
+
+// auditLogReader is the organization whose audit log the caller may read:
+// the one the request acts in, of which they are an administrator.
+func auditLogReader(ctx context.Context) (uuid.UUID, error) {
+	caller := signedIn(ctx)
+	organization := entities.ActingOrganization(ctx)
+	if caller == nil || caller.Username == "" || organization == uuid.Nil ||
+		!caller.HoldsRoleIn(organization, entities.RoleAdmin) {
+		return uuid.Nil, apierr.Forbiddenf("only an administrator of the organization can read its audit log")
+	}
+	return organization, nil
 }
 
 // operationFilter checks a query and turns it into the trail's filter.
@@ -146,4 +183,12 @@ func NewUnavailableOperationLogService() contracts.OperationLogService {
 
 func (unavailableOperationLog) ListOperations(context.Context, entities.OperationQuery) (entities.OperationPage, error) {
 	return entities.OperationPage{}, errors.New("the audit log is unavailable: this server was wired without it")
+}
+
+func (unavailableOperationLog) AuditArchive(context.Context) ([]entities.AuditArchivePart, error) {
+	return nil, errors.New("the audit log is unavailable: this server was wired without it")
+}
+
+func (unavailableOperationLog) OpenAuditArchive(context.Context, uuid.UUID) (entities.AuditArchivePart, entities.AuditArchiveRecord, error) {
+	return entities.AuditArchivePart{}, entities.AuditArchiveRecord{}, errors.New("the audit log is unavailable: this server was wired without it")
 }

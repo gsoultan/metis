@@ -78,6 +78,9 @@ var catalog = []Definition{
 	{Name: "METIS_RETENTION_UNREAD_NOTIFICATIONS_DAYS", Group: GroupRetention, Label: "Unread notifications",
 		Help: "Days an unread notification about no instance is kept. One about an instance stays while the instance is live and is archived with it. 0 keeps them for ever.", Default: "365",
 		Kind: KindDays, Min: 0, Max: maxDays, Applies: Live},
+	{Name: "METIS_RETENTION_AUDIT_LIVE_MONTHS", Group: GroupRetention, Label: "Audit log kept live",
+		Help: "Whole months the audit log stays live before older months are archived, sealed, per organization; they can still be opened and exported. At least 13. 0 keeps every entry live.", Default: "13",
+		Kind: KindInteger, Min: 0, Max: 1200, Applies: Live},
 
 	// Workers.
 	{Name: "METIS_JOB_WORKERS", Group: GroupWorkers, Label: "Job workers",
