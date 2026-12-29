@@ -23,4 +23,8 @@ type AuditArchiveRepository interface {
 	// ArchivedThrough is the start of the month after the newest month an
 	// organization has archived parts of, and false when it has none.
 	ArchivedThrough(ctx context.Context, organization uuid.UUID) (time.Time, bool, error)
+	// ForgetArchivedBefore deletes the parts archived before cutoff, of the
+	// organizations scope names, from wherever they are kept. System
+	// context only.
+	ForgetArchivedBefore(ctx context.Context, cutoff time.Time, scope entities.RetentionScope) (int64, error)
 }

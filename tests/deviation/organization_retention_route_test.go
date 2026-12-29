@@ -120,3 +120,23 @@ func readJSON(t *testing.T, h *deviationHarness, token, path string, into any) {
 		t.Fatalf("read the answer %s: %v", body, err)
 	}
 }
+
+// What is deleted from the archive is kept at least a year, and a variable
+// history at least 30 days.
+func TestTheArchiveAndTheVariableHistoryHaveTheirFloors(t *testing.T) {
+	h := newDeviationHarness(t)
+	admin := h.signIn(t, "boss", entities.RoleAdmin)
+	for kind, floor := range map[string]int{"archived_instances": 365, "archived_audit": 365, "variable_snapshots": 30} {
+		path := "/api/v1/organization/retention/" + kind
+		if status, body := h.do(t, http.MethodPut, admin, path, map[string]any{"days": floor - 1, "reason": "x"}); status != http.StatusBadRequest {
+			t.Errorf("%s below its floor answered %d (%s), want 400", kind, status, body)
+		}
+		if status, body := h.do(t, http.MethodPut, admin, path, map[string]any{"days": floor, "reason": "x"}); status != http.StatusOK {
+			t.Errorf("%s at its floor answered %d (%s), want 200", kind, status, body)
+		}
+	}
+	setting := readRetention(t, h, admin, "/api/v1/organization/retention", "archived_audit")
+	if setting.InstallationDays != 0 || setting.Waiting == nil {
+		t.Errorf("the archived audit log reads %+v, want the installation keeping it and the new period waiting a week", setting)
+	}
+}

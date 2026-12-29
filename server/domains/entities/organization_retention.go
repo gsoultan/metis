@@ -25,19 +25,34 @@ const (
 	// RetentionUnreadNotifications is how long an unread notification about
 	// no instance is kept.
 	RetentionUnreadNotifications RetentionKind = "unread_notifications"
+	// RetentionVariableSnapshots is how long the history of a live
+	// instance's variables is kept. The values the instance holds now are on
+	// the instance and never swept.
+	RetentionVariableSnapshots RetentionKind = "variable_snapshots"
+	// RetentionArchivedInstances is how long an archived instance is kept
+	// after it was archived, before it is deleted.
+	RetentionArchivedInstances RetentionKind = "archived_instances"
+	// RetentionArchivedAudit is how long an archived part of the audit log
+	// is kept after it was archived, before it is deleted.
+	RetentionArchivedAudit RetentionKind = "archived_audit"
 )
 
 // RetentionKinds is every kind, in the order a page lists them.
 var RetentionKinds = []RetentionKind{
-	RetentionFinishedInstances, RetentionCompletedJobs,
+	RetentionFinishedInstances, RetentionArchivedInstances, RetentionArchivedAudit,
+	RetentionVariableSnapshots, RetentionCompletedJobs,
 	RetentionReadNotifications, RetentionUnreadNotifications,
 }
 
 // retentionFloorDays is the shortest period an organization may give each
 // kind, in days: short enough for any real schedule, long enough that a typo
-// of one digit cannot clear what people still read.
+// of one digit cannot clear what people still read. What is deleted rather
+// than archived, from the archive itself, is kept at least a year.
 var retentionFloorDays = map[RetentionKind]int{
 	RetentionFinishedInstances:   1,
+	RetentionArchivedInstances:   365,
+	RetentionArchivedAudit:       365,
+	RetentionVariableSnapshots:   30,
 	RetentionCompletedJobs:       1,
 	RetentionReadNotifications:   7,
 	RetentionUnreadNotifications: 30,

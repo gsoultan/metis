@@ -222,11 +222,16 @@ is at `.../retention-periods/{key}/history`. The sweep takes this table in
 
 **An organization can set its own periods.** An administrator of the
 organization sets them with `PUT /api/v1/organization/retention/{kind}`, as
-`{"days": n, "reason": "..."}`, for `finished_instances`, `completed_jobs`,
-`read_notifications` or `unread_notifications`. `"days": 0` keeps that kind
-for ever and `"days": null` returns the organization to the installation's
-setting. A period has a floor: 1 day for instances and jobs, 7 for read
-notifications and 30 for unread ones. A change that would remove anything
+`{"days": n, "reason": "..."}`, for `finished_instances`, `archived_instances`,
+`archived_audit`, `variable_snapshots`, `completed_jobs`, `read_notifications`
+or `unread_notifications`. `"days": 0` keeps that kind for ever and
+`"days": null` returns the organization to the installation's setting. A
+period has a floor: 1 day for instances and jobs, 7 for read notifications,
+30 for unread ones and for variable history, and a year for what is deleted
+from the archive (`archived_instances`, counted from when an instance was
+archived, and `archived_audit`, from when a month was). The archived audit
+log has no installation setting: it is deleted only where an organization
+sets a period. A change that would remove anything
 sooner than the period in force takes effect 7 days after it is made, so a
 mistake can be undone before the sweep acts on it; a longer period applies at
 once. `GET /api/v1/organization/retention` shows each kind's period in force,

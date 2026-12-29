@@ -6,8 +6,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gsoultan/metis/server/domains/entities"
+	"github.com/gsoultan/metis/server/repositories/models"
+	"github.com/gsoultan/metis/server/repositories/store/archivedauditpart"
 	"github.com/gsoultan/metis/server/repositories/store/notification"
+	"github.com/gsoultan/metis/server/repositories/store/processinstance"
+	"github.com/gsoultan/metis/server/repositories/store/variablesnapshot"
 	"github.com/gsoultan/metis/tests/testutils"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 // An organization's period is the one its rows are swept on, in place of the
@@ -92,5 +97,85 @@ func TestTheRetentionPassSweepsAnOrganizationOnItsOwnPeriods(t *testing.T) {
 	h.sweep()
 	if h.left(instance) {
 		t.Error("the sweep kept a 60-day-old instance once its organization went back to the installation's 30 days")
+	}
+}
+
+// An organization's periods for its archive, its archived audit log and its
+// variable history delete its own and nobody else's, though the installation
+// keeps all three.
+func TestAnOrganizationDeletesItsOwnArchiveOnItsPeriod(t *testing.T) {
+	h := newHeldSweep(t)
+	t.Setenv(envRetainArchiveDays, "")
+	t.Setenv(envRetainVariableSnapshotsDays, "")
+	h.keep = resolveOptInRetention()
+	organization := testutils.OrgIDFrom(t, h.tenant)
+	_, otherOrganization := testutils.ScopedContext(t, h.repo)
+	now := time.Now()
+	for kind, days := range map[entities.RetentionKind]int{
+		entities.RetentionArchivedInstances: 365, entities.RetentionArchivedAudit: 365, entities.RetentionVariableSnapshots: 30,
+	} {
+		if _, err := h.repo.OrganizationRetention().Set(h.tenant, entities.OrganizationRetention{
+			Organization: &entities.Organization{ID: organization}, Kind: kind, Days: &days,
+			EffectiveAt: now.Add(-time.Hour), Reason: "test", SetBy: "boss",
+		}); err != nil {
+			t.Fatalf("set %s: %v", kind, err)
+		}
+	}
+	ex := testutils.Executor(h.db)
+	longAgo := now.AddDate(-2, 0, 0)
+
+	// Two archived audit parts, two years old: ours and another
+	// organization's.
+	part := func(owner uuid.UUID) [16]byte {
+		t.Helper()
+		ins := archivedauditpart.Create()
+		id := uuid.Must(uuid.NewV7())
+		ins.SetID(id)
+		ins.SetCreatedAt(longAgo)
+		ins.SetUpdatedAt(longAgo)
+		ins.SetOrganizationID(owner)
+		ins.SetMonth(entities.MonthStart(longAgo))
+		ins.SetPart(1)
+		ins.SetEntries(0)
+		ins.SetBatchOperations(0)
+		ins.SetDeviationRequests(0)
+		ins.SetFirstAt(longAgo)
+		ins.SetLastAt(longAgo)
+		ins.SetRecordStore("database")
+		ins.SetRecord("sealed")
+		if _, err := ins.Insert(t.Context(), ex); err != nil {
+			t.Fatalf("seed a part: %v", err)
+		}
+		return id
+	}
+	ourPart, theirPart := part(organization), part(otherOrganization)
+
+	// A variable snapshot of our running instance, 40 days old.
+	running := uuid.Must(uuid.NewV7())
+	if _, err := h.repo.Process().Create(h.tenant, models.ProcessInstanceModel{
+		Base: models.Base{ID: models.FromUUID(running)}, ProjectID: models.FromUUID(h.project),
+		DefinitionID: models.FromUUID(h.definition), Status: models.ProcessActive,
+	}); err != nil {
+		t.Fatalf("seed the running instance: %v", err)
+	}
+	snapshot := uuid.Must(uuid.NewV7())
+	if _, err := variablesnapshot.InsertAll(t.Context(), ex, []variablesnapshot.Row{{ID: snapshot, CreatedAt: now.Add(-40 * day),
+		UpdatedAt: now.Add(-40 * day), InstanceID: running, Variables: runtime.JSON("{}"), CapturedAt: now.Add(-40 * day)}}); err != nil {
+		t.Fatalf("seed a snapshot: %v", err)
+	}
+
+	h.sweep()
+
+	if n, _ := archivedauditpart.New().IDEq(ourPart).Count(t.Context(), ex); n != 0 {
+		t.Error("our archived audit part outlived our 365 days")
+	}
+	if n, _ := archivedauditpart.New().IDEq(theirPart).Count(t.Context(), ex); n != 1 {
+		t.Error("another organization's archived audit part was deleted on our period")
+	}
+	if n, _ := variablesnapshot.New().IDEq(snapshot).Count(t.Context(), ex); n != 0 {
+		t.Error("our 40-day-old snapshot outlived our 30 days")
+	}
+	if n, _ := processinstance.New().IDEq(running).Count(t.Context(), ex); n != 1 {
+		t.Error("the running instance whose history was swept is gone")
 	}
 }
