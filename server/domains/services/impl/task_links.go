@@ -124,13 +124,48 @@ func (s *taskLinkService) IssueTaskLinks(ctx context.Context, taskID uuid.UUID) 
 // who is active and has an address: the assignee when there is one, else the
 // candidate users and the members of the candidate groups. A name that is not
 // a person — a User, or nobody — is passed over: a link is for People.
+//
+// Somebody another organization shares with the task's is written to at the
+// address the task's organization recorded for them, when it recorded one:
+// its mail goes to its address for them, not their home's.
 func (s *taskLinkService) namedPeople(ctx context.Context, task entities.Task) ([]entities.Person, error) {
+	people, err := s.named(ctx, task)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(people))
+	for i, person := range people {
+		ids[i] = person.ID
+	}
+	addresses, err := s.tasks.repo.PeopleDirectory().AddressesIn(ctx, task.Project.ID, ids)
+	if err != nil {
+		return nil, err
+	}
+	addressed := people[:0]
+	for _, person := range people {
+		if email, ok := addresses[person.ID]; ok {
+			person.Email = email
+		}
+		if strings.TrimSpace(person.Email) != "" {
+			addressed = append(addressed, person)
+		}
+	}
+	if len(addressed) > maxLinksPerTask {
+		log.Warn().Str("task_id", task.ID.String()).Int("named", len(addressed)).Int("sent", maxLinksPerTask).
+			Msg("A task names more people than links are sent for; the rest find it in their inbox")
+		addressed = addressed[:maxLinksPerTask]
+	}
+	return addressed, nil
+}
+
+// named is everybody active in the task's project directory the task names.
+func (s *taskLinkService) named(ctx context.Context, task entities.Task) ([]entities.Person, error) {
 	directory := s.tasks.repo.PeopleDirectory()
 	project := task.Project.ID
 	seen := map[uuid.UUID]struct{}{}
 	var people []entities.Person
 	add := func(participant entities.WorkflowUser) {
-		if _, dup := seen[participant.ID]; dup || !participant.Active || strings.TrimSpace(participant.Email) == "" {
+		if _, dup := seen[participant.ID]; dup || !participant.Active {
 			return
 		}
 		seen[participant.ID] = struct{}{}
@@ -177,11 +212,6 @@ func (s *taskLinkService) namedPeople(ctx context.Context, task entities.Task) (
 		for _, member := range members {
 			add(member)
 		}
-	}
-	if len(people) > maxLinksPerTask {
-		log.Warn().Str("task_id", task.ID.String()).Int("named", len(people)).Int("sent", maxLinksPerTask).
-			Msg("A task names more people than links are sent for; the rest find it in their inbox")
-		people = people[:maxLinksPerTask]
 	}
 	return people, nil
 }

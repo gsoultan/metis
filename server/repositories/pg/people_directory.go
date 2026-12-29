@@ -101,8 +101,16 @@ func (r *peopleDirectoryRepository) ProjectsOf(ctx context.Context, personID uui
 	if err != nil {
 		return nil, fmt.Errorf("could not read the person's shares: %w", err)
 	}
+	// Each organization's mail goes where it recorded, else to their own
+	// address, as the task links it sends them do.
+	own := valueOr(person.Email)
+	addresses := map[[16]byte]string{home.OrganizationID: own}
 	for _, s := range shares {
 		orgIDs = append(orgIDs, s.ToOrganizationID)
+		addresses[s.ToOrganizationID] = own
+		if email, ok := s.Email.Get(); ok && strings.TrimSpace(email) != "" {
+			addresses[s.ToOrganizationID] = email
+		}
 	}
 	orgs, err := everyRow[organization.Row](ctx, ex, organization.New().Where(organization.ID.In(orgIDs...)))
 	if err != nil {
@@ -125,6 +133,7 @@ func (r *peopleDirectoryRepository) ProjectsOf(ctx context.Context, personID uui
 	out := []entities.PersonProject{{
 		ID: home.ID, Name: home.Name, Home: true,
 		Organization: entities.OrganizationRef{ID: home.OrganizationID, Name: orgNames[home.OrganizationID]},
+		Email:        addresses[home.OrganizationID],
 	}}
 	for _, p := range projects {
 		if p.ID == home.ID {
@@ -138,6 +147,7 @@ func (r *peopleDirectoryRepository) ProjectsOf(ctx context.Context, personID uui
 			out = append(out, entities.PersonProject{
 				ID: p.ID, Name: p.Name,
 				Organization: entities.OrganizationRef{ID: p.OrganizationID, Name: orgNames[p.OrganizationID]},
+				Email:        addresses[p.OrganizationID],
 			})
 		}
 	}
