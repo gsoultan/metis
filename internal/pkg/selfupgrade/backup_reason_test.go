@@ -57,6 +57,7 @@ func TestBackupKeepsWhatPgDumpSaid(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "pg_dump"), []byte(script), 0o700); err != nil { // #nosec G306 -- a test's own script
 		t.Fatal(err)
 	}
+	fakeTool(t, bin, "pg_restore", "exit 0")
 	t.Setenv("PATH", bin)
 	path := filepath.Join(t.TempDir(), "backups", "pre.dump")
 	_, err := Postgres{DSN: "postgres://metis:s3cret@db:5432/metis"}.Backup(t.Context(), path)
@@ -78,5 +79,48 @@ func TestBackupWithoutPgDump(t *testing.T) {
 	_, err := Postgres{DSN: "postgres://metis@db/metis"}.Backup(t.Context(), filepath.Join(t.TempDir(), "x.dump"))
 	if !errors.Is(err, ErrNoPgDump) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func fakeTool(t *testing.T, bin, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil { // #nosec G306 -- a test's own script
+		t.Fatal(err)
+	}
+}
+
+// A host with pg_dump and no pg_restore cannot check the backup or restore
+// it, so it takes none: nothing runs.
+func TestBackupWithoutPgRestore(t *testing.T) {
+	bin := t.TempDir()
+	fakeTool(t, bin, "pg_dump", "touch ran; exit 0")
+	t.Setenv("PATH", bin)
+	_, err := Postgres{DSN: "postgres://metis@db/metis"}.Backup(t.Context(), filepath.Join(t.TempDir(), "x.dump"))
+	if !errors.Is(err, ErrNoPgRestore) {
+		t.Fatalf("err %v", err)
+	}
+	if reason := backupReason(err); !strings.Contains(reason, "pg_restore is not installed") {
+		t.Fatalf("reason %q", reason)
+	}
+}
+
+// A dump pg_dump wrote and pg_restore cannot read back, as a full disk leaves
+// it, is removed rather than kept as the way back.
+func TestABackupThatCannotBeReadBackIsNotKept(t *testing.T) {
+	bin := t.TempDir()
+	fakeTool(t, bin, "pg_dump", `for a in "$@"; do case "$a" in --file=*) printf 'PGDMP' > "${a#--file=}";; esac; done; exit 0`)
+	fakeTool(t, bin, "pg_restore", "echo 'pg_restore: error: could not read from input file: end of file' >&2; exit 1")
+	t.Setenv("PATH", bin)
+	path := filepath.Join(t.TempDir(), "backups", "pre.dump")
+	_, err := Postgres{DSN: "postgres://metis@db/metis"}.Backup(t.Context(), path)
+	var unreadable *UnreadableBackupError
+	if !errors.As(err, &unreadable) || !strings.Contains(unreadable.Output, "end of file") {
+		t.Fatalf("err %v", err)
+	}
+	if reason := backupReason(err); !strings.Contains(reason, "could not be read back in full") {
+		t.Fatalf("reason %q", reason)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("an unreadable dump was kept: %v", err)
 	}
 }

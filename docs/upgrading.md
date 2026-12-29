@@ -50,19 +50,34 @@ leaves the host exactly as it was:
 3. Downloads `release.json` and the package for this host, and checks each
    against the signed checksums. `release.json` must name the tag.
 4. Refuses when the database is older than the release upgrades from in one
-   step, and names the release to start in between.
+   step, and names the release to start in between. Refuses too when the
+   database is already past the last change the release knows, as after a
+   newer release migrated it: that release would run on tables it does not
+   know. Then records, as the *planned* step, which database changes the new
+   release applies at its first start, from its signed `release.json`.
 5. Downloads and verifies the *running* release's package too, so a rollback
    never depends on the network.
 6. Counts process instances, live and archived, and takes a `pg_dump`
    backup in custom format into `/var/lib/metis/backups`. No backup, no
    upgrade: install the PostgreSQL client tools (`postgresql-client`) on the
    host first. `pg_dump` must be at least the server's major version.
-   When the backup fails, the outcome says why: `pg_dump` missing, older
-   than the server (with both versions), or `pg_dump`'s own error.
+   The dump is then read back in full with `pg_restore`, without a
+   connection, so a file cut short by a full disk is removed rather than kept
+   as the way back; `pg_restore` comes with `pg_dump` in the client tools.
+   When the backup fails, the outcome says why: `pg_dump` or `pg_restore`
+   missing, `pg_dump` older than the server (with both versions), `pg_dump`'s
+   own error, or a dump that could not be read back.
 7. Stops the service, installs the package with the host's package manager,
-   starts it and waits up to five minutes for `/healthz` to report the new
-   release and `/readyz` to answer.
-8. Counts the instances again and says so if any are missing.
+   starts it and waits for `/healthz` to report the new release and `/readyz`
+   to answer. The new release applies its migrations before it answers
+   anything, which on a large database takes a while: as long as the schema
+   moves, or a migration holds `schema_migrations`, the wait goes on, for up
+   to 75 minutes, and each change shows as a *migrating* step. A start that
+   shows no progress for five minutes has failed. Cutting a running migration
+   off is what would turn a slow upgrade into a restore, so it is only done at
+   the 75-minute limit.
+8. Counts the instances again and says so if any are missing, and records
+   the schema the database moved from and to as the *migrated* step.
 
 When the new release does not come up:
 

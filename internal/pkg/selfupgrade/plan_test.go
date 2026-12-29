@@ -85,21 +85,54 @@ type fakeHost struct {
 	backupFail  bool
 	instances   int64
 	calls       []string
+	// migration, when set, is how long a version's first start spends
+	// migrating before it listens: halfway it has applied the first of its
+	// steps, and at the end all of them.
+	migration time.Duration
+	// migratingUntil is when the start under way finishes migrating.
+	migratingUntil time.Time
+	halfway        int64
+	target         int64
 }
 
 func (h *fakeHost) Stop(context.Context) error {
 	h.calls = append(h.calls, "stop")
 	h.running = ""
+	h.migratingUntil = time.Time{} // stopping cuts a migration off
 	return nil
 }
 
 func (h *fakeHost) Start(context.Context) error {
 	h.calls = append(h.calls, "start "+h.installed)
 	h.running = h.installed
-	if to, ok := h.migratesTo[h.installed]; ok && to > h.schema {
-		h.schema = to
+	to, ok := h.migratesTo[h.installed]
+	if !ok || to <= h.schema {
+		return nil
 	}
+	if h.migration > 0 {
+		h.migratingUntil = time.Now().Add(h.migration)
+		h.halfway, h.target = h.schema+1, to
+		return nil
+	}
+	h.schema = to
 	return nil
+}
+
+// stillMigrating moves the schema as the clock moves through a slow first
+// start, and reports whether it is still under way.
+func (h *fakeHost) stillMigrating() bool {
+	if h.migratingUntil.IsZero() {
+		return false
+	}
+	left := time.Until(h.migratingUntil)
+	switch {
+	case left <= 0:
+		h.schema, h.migratingUntil = h.target, time.Time{}
+		return false
+	case left < h.migration/2 && h.schema < h.halfway:
+		h.schema = h.halfway
+	}
+	return true
 }
 
 func (h *fakeHost) Install(_ context.Context, path string) error {
@@ -113,7 +146,7 @@ func (h *fakeHost) Install(_ context.Context, path string) error {
 }
 
 func (h *fakeHost) Version(context.Context) (string, error) {
-	if h.running == "" {
+	if h.running == "" || h.stillMigrating() {
 		return "", errors.New("connection refused")
 	}
 	return h.running, nil
@@ -121,8 +154,15 @@ func (h *fakeHost) Version(context.Context) (string, error) {
 
 func (h *fakeHost) Ready(context.Context) bool { return h.running != "" && !h.broken[h.running] }
 
-func (h *fakeHost) SchemaVersion(context.Context) (int64, error) { return h.schema, nil }
-func (h *fakeHost) Instances(context.Context) (int64, error)     { return h.instances, nil }
+func (h *fakeHost) SchemaVersion(context.Context) (int64, error) {
+	h.stillMigrating()
+	return h.schema, nil
+}
+
+func (h *fakeHost) Migrating(context.Context) (bool, error) {
+	return h.stillMigrating(), nil
+}
+func (h *fakeHost) Instances(context.Context) (int64, error) { return h.instances, nil }
 
 func (h *fakeHost) Backup(context.Context, string) (int64, error) {
 	h.calls = append(h.calls, "backup")
@@ -201,6 +241,7 @@ func TestRefusalsChangeNothing(t *testing.T) {
 				hex.EncodeToString(old), hex.EncodeToString(sum[:]), 1))
 		}, want: "describes v0.7.3"},
 		"schema too old":    {to: "v0.8.0", change: func(h *fakeHost, _ fakeSite) { h.schema = 30 }, want: "start Metis v0.6.0"},
+		"schema too new":    {to: "v0.8.0", change: func(h *fakeHost, _ fakeSite) { h.schema = 60 }, want: "knows changes up to 57"},
 		"no rollback":       {to: "v0.8.0", change: func(_ *fakeHost, s fakeSite) { delete(s, "v0.7.3") }, want: "for a rollback"},
 		"backup failed":     {to: "v0.8.0", change: func(h *fakeHost, _ fakeSite) { h.backupFail = true }, want: "backup did not complete"},
 		"server not answer": {to: "v0.8.0", change: func(h *fakeHost, _ fakeSite) { h.running = "" }, want: "does not answer"},
@@ -369,5 +410,93 @@ func TestTwoUpgradesNeverOverlap(t *testing.T) {
 	defer unlock()
 	if _, err := lock(filepath.Join(dir, "lock")); err == nil {
 		t.Fatal("a second lock was taken while the first was held")
+	}
+}
+
+// A first start that migrates for longer than StartTimeout is not a failure
+// while the schema moves or a migration holds its lock. Stopping it there
+// would cut the migration off half way and leave a database no release reads.
+func TestALongMigrationIsWaitedFor(t *testing.T) {
+	host := runningHost()
+	host.migration = 300 * time.Millisecond // six times StartTimeout
+	plan := newPlan(t, host, standardSite(t), "v0.8.0")
+	plan.MigrateTimeout = 10 * time.Second
+	status, err := plan.Run(t.Context())
+	if err != nil || status.Outcome != OutcomeDone {
+		t.Fatalf("outcome %s, err %v", status.Outcome, err)
+	}
+	if host.schema != 57 {
+		t.Fatalf("schema %d, want 57", host.schema)
+	}
+	var names []string
+	for _, step := range status.Steps {
+		names = append(names, step.Name)
+	}
+	want := "verified,planned,backed up,stopped,installed,migrating,started,migrated,counted"
+	if got := strings.Join(names, ","); got != want {
+		t.Fatalf("steps %s, want %s", got, want)
+	}
+}
+
+// A migration still running at MigrateTimeout is stopped, and the backup is
+// the way back, as for any start that fails after the schema moved.
+func TestAMigrationPastItsLimitNeedsTheBackup(t *testing.T) {
+	host := runningHost()
+	host.migration = 400 * time.Millisecond // halfway after 200ms
+	plan := newPlan(t, host, standardSite(t), "v0.8.0")
+	plan.MigrateTimeout = 300 * time.Millisecond
+	status, err := plan.Run(t.Context())
+	if err == nil || status.Outcome != OutcomeNeedsRestore {
+		t.Fatalf("outcome %s, err %v", status.Outcome, err)
+	}
+	if !strings.Contains(err.Error(), "still starting after") || !strings.Contains(err.Error(), status.Backup) {
+		t.Fatalf("error %q does not say it ran out of time and name the backup", err)
+	}
+	if host.running != "" {
+		t.Fatalf("%s is running against a half-migrated database", host.running)
+	}
+}
+
+// Without progress, StartTimeout still decides, however long MigrateTimeout is.
+func TestAStartWithoutProgressStillFailsAtStartTimeout(t *testing.T) {
+	host := runningHost()
+	host.migratesTo = map[string]int64{}
+	host.broken["v0.8.0"] = true
+	plan := newPlan(t, host, standardSite(t), "v0.8.0")
+	plan.MigrateTimeout = time.Hour
+	began := time.Now()
+	status, err := plan.Run(t.Context())
+	if err == nil || status.Outcome != OutcomeRolledBack {
+		t.Fatalf("outcome %s, err %v", status.Outcome, err)
+	}
+	if took := time.Since(began); took > 5*time.Second {
+		t.Fatalf("a start with no progress was waited on for %s", took)
+	}
+}
+
+func TestThePlannedStepNamesTheChanges(t *testing.T) {
+	m, err := releasemanifest.Build(releasemanifest.Inputs{
+		Release: "v0.9.0", Converted: 50, OldestSchema: 42, ViaRelease: "v0.6.0",
+		Migrations: []releasemanifest.Migration{
+			{Version: 51, Name: "a"}, {Version: 52, Name: "b"}, {Version: 53, Name: "c"},
+			{Version: 54, Name: "d"}, {Version: 55, Name: "e"}, {Version: 56, Name: "f"}, {Version: 57, Name: "g"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[int64]string{
+		0:  "the database is empty and v0.9.0 creates it at schema 57",
+		57: "the database is at schema 57 and v0.9.0 changes nothing in it",
+		56: "the database is at schema 56; v0.9.0 applies 1 change at its first start, after the backup: 57 g",
+		50: "the database is at schema 50; v0.9.0 applies 7 changes at its first start, after the backup: 51 a, 52 b, 53 c, 54 d, 55 e, and 2 more",
+	}
+	for schema, want := range cases {
+		if got := plannedDetail(m, schema); got != want {
+			t.Errorf("schema %d: %q, want %q", schema, got, want)
+		}
+	}
+	if got, want := migratingDetail(m, 50, 53), "schema 53 (c), 3 of 7 changes applied"; got != want {
+		t.Errorf("migrating: %q, want %q", got, want)
 	}
 }

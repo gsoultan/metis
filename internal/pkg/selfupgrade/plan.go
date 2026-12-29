@@ -37,9 +37,14 @@ type Plan struct {
 	Dir string
 	// BackupDir is where the pre-upgrade backup is written.
 	BackupDir string
-	// StartTimeout bounds how long the new release has to answer /readyz.
+	// StartTimeout bounds how long the new release has to answer /readyz
+	// once nothing is migrating: a start that shows no progress for this long
+	// has failed.
 	StartTimeout time.Duration
-	PollEvery    time.Duration
+	// MigrateTimeout bounds the whole first start of the new release, the
+	// migration of a large database included. Zero means StartTimeout.
+	MigrateTimeout time.Duration
+	PollEvery      time.Duration
 	// StatusGID, when set, is the group given read access to Dir and
 	// status.json: the service's own, so the Upgrades page can show progress.
 	StatusGID int
@@ -110,6 +115,13 @@ func (r *run) execute(ctx context.Context) (Status, error) {
 	if err != nil {
 		return r.refuse("read the database", "The database could not be read to see which schema it is at.", err)
 	}
+	if schemaBefore > target.manifest.SchemaVersion {
+		aheadErr := fmt.Errorf(
+			"the database is at schema %d and %s knows changes up to %d; it would run on tables it does not know. "+
+				"Go back to an older release by restoring the backup taken before the database moved past %d",
+			schemaBefore, p.To, target.manifest.SchemaVersion, target.manifest.SchemaVersion)
+		return r.refuse("check the upgrade path", sentence(aheadErr.Error()), aheadErr)
+	}
 	if !target.manifest.Reachable(schemaBefore) {
 		pathErr := fmt.Errorf(
 			"the database is at schema %d and %s upgrades from %d or later; start Metis %s against it once first",
@@ -123,6 +135,7 @@ func (r *run) execute(ctx context.Context) (Status, error) {
 		return r.refuse("verify "+from+" for a rollback", unverifiedRollbackReason(from, p.To, err), err)
 	}
 	r.step("verified", fmt.Sprintf("%s and %s are signed by the release workflow and match their checksums", p.To, from))
+	r.step("planned", plannedDetail(target.manifest, schemaBefore))
 
 	instancesBefore, err := p.Database.Instances(ctx)
 	if err != nil {
@@ -148,10 +161,13 @@ func (r *run) execute(ctx context.Context) (Status, error) {
 	if err := p.Service.Start(ctx); err != nil {
 		return r.recover(ctx, previous, schemaBefore, fmt.Errorf("start %s: %w", p.To, err))
 	}
-	if err := r.waitFor(ctx, p.To); err != nil {
+	if err := r.waitForUpgraded(ctx, target.manifest, schemaBefore); err != nil {
 		return r.recover(ctx, previous, schemaBefore, err)
 	}
 	r.step("started", p.To+" answers its probes")
+	if schemaAfter, err := p.Database.SchemaVersion(ctx); err == nil && schemaAfter != schemaBefore {
+		r.step("migrated", fmt.Sprintf("the database moved from schema %d to %d", schemaBefore, schemaAfter))
+	}
 
 	instancesAfter, err := p.Database.Instances(ctx)
 	switch {

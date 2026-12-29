@@ -52,10 +52,6 @@ func (r *run) recover(ctx context.Context, previous verified, schemaBefore int64
 func (r *run) waitFor(ctx context.Context, version string) error {
 	p := r.plan
 	deadline := time.Now().Add(p.StartTimeout)
-	every := p.PollEvery
-	if every <= 0 {
-		every = 2 * time.Second
-	}
 	for {
 		if got, err := p.Server.Version(ctx); err == nil && got == version && p.Server.Ready(ctx) {
 			return nil
@@ -66,7 +62,7 @@ func (r *run) waitFor(ctx context.Context, version string) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(every):
+		case <-time.After(p.pollEvery()):
 		}
 	}
 }
