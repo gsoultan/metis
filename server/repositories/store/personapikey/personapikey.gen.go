@@ -31,9 +31,10 @@ type Row struct {
 	TokenHash     string
 	LastUsedAt    runtime.Null[time.Time]
 	RevokedAt     runtime.Null[time.Time]
+	ExpiresAt     runtime.Null[time.Time]
 }
 
-const nCols = 9
+const nCols = 10
 
 // Query is a value type: composing one allocates nothing. Predicates
 // are a postfix token stream, so disjunction and negation are
@@ -117,6 +118,8 @@ func (q *Query) cursor(col uint32, r Row) {
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.LastUsedAt.V)
 	case 8:
 		ok = runtime.Stash(q.tims[:], &q.ntm, r.RevokedAt.V)
+	case 9:
+		ok = runtime.Stash(q.tims[:], &q.ntm, r.ExpiresAt.V)
 	}
 	q.over = q.over || !ok
 }
@@ -271,6 +274,7 @@ var (
 	TokenHash     = TextCol{6}
 	LastUsedAt    = NullTimeCol{7}
 	RevokedAt     = NullTimeCol{8}
+	ExpiresAt     = NullTimeCol{9}
 )
 
 // UUIDCol addresses a uuid column.
@@ -483,7 +487,7 @@ func (q *Query) leaf(p Pred) {
 		switch p.col {
 		case 0, 3:
 			ok = runtime.Stash(q.raws[:], &q.nr, p.raw)
-		case 1, 2, 7, 8:
+		case 1, 2, 7, 8, 9:
 			ok = runtime.Stash(q.tims[:], &q.ntm, p.tim)
 		case 4, 5, 6:
 			ok = runtime.Stash(q.strs[:], &q.ns, p.str)
@@ -575,8 +579,16 @@ func (q Query) RevokedAtLt(v time.Time) Query          { return q.Where(RevokedA
 func (q Query) RevokedAtLte(v time.Time) Query         { return q.Where(RevokedAt.Lte(v)) }
 func (q Query) RevokedAtIsNull() Query                 { return q.Where(RevokedAt.IsNull()) }
 func (q Query) RevokedAtIsNotNull() Query              { return q.Where(RevokedAt.IsNotNull()) }
+func (q Query) ExpiresAtEq(v time.Time) Query          { return q.Where(ExpiresAt.Eq(v)) }
+func (q Query) ExpiresAtNotEq(v time.Time) Query       { return q.Where(ExpiresAt.NotEq(v)) }
+func (q Query) ExpiresAtGt(v time.Time) Query          { return q.Where(ExpiresAt.Gt(v)) }
+func (q Query) ExpiresAtGte(v time.Time) Query         { return q.Where(ExpiresAt.Gte(v)) }
+func (q Query) ExpiresAtLt(v time.Time) Query          { return q.Where(ExpiresAt.Lt(v)) }
+func (q Query) ExpiresAtLte(v time.Time) Query         { return q.Where(ExpiresAt.Lte(v)) }
+func (q Query) ExpiresAtIsNull() Query                 { return q.Where(ExpiresAt.IsNull()) }
+func (q Query) ExpiresAtIsNotNull() Query              { return q.Where(ExpiresAt.IsNotNull()) }
 
-const selectPrefix = `SELECT "id", "created_at", "updated_at", "participant_id", "name", "prefix", "token_hash", "last_used_at", "revoked_at" FROM "person_api_keys"`
+const selectPrefix = `SELECT "id", "created_at", "updated_at", "participant_id", "name", "prefix", "token_hash", "last_used_at", "revoked_at", "expires_at" FROM "person_api_keys"`
 const countPrefix = `SELECT count(*) FROM "person_api_keys"`
 const existsPrefix = `SELECT 1 FROM "person_api_keys"`
 const existsSuffix = ` LIMIT 1`
@@ -620,6 +632,7 @@ var orderTable = [nCols][4]string{
 	{"\"token_hash\"", "\"token_hash\" DESC", "\"token_hash\" ASC NULLS FIRST", "\"token_hash\" DESC NULLS LAST"},
 	{"\"last_used_at\"", "\"last_used_at\" DESC", "\"last_used_at\" ASC NULLS FIRST", "\"last_used_at\" DESC NULLS LAST"},
 	{"\"revoked_at\"", "\"revoked_at\" DESC", "\"revoked_at\" ASC NULLS FIRST", "\"revoked_at\" DESC NULLS LAST"},
+	{"\"expires_at\"", "\"expires_at\" DESC", "\"expires_at\" ASC NULLS FIRST", "\"expires_at\" DESC NULLS LAST"},
 }
 
 // identTable is each column's bare quoted name, for the left side of a
@@ -634,6 +647,7 @@ var identTable = [nCols]string{
 	"\"token_hash\"",
 	"\"last_used_at\"",
 	"\"revoked_at\"",
+	"\"expires_at\"",
 }
 
 var lowering = runtime.Lowering{
@@ -656,7 +670,7 @@ func orderOf(dir, col uint32) string {
 
 // fragTable is every predicate this table can produce, lowered at build
 // time. Runtime splices; it never formats.
-var fragTable = [9][34]runtime.Frag{
+var fragTable = [10][34]runtime.Frag{
 	{ // id
 		runtime.OpEq:    {A: "\"id\" = $"},
 		runtime.OpNotEq: {A: "\"id\" <> $"},
@@ -753,6 +767,16 @@ var fragTable = [9][34]runtime.Frag{
 		runtime.OpIsNull:    {A: "\"revoked_at\" IS NULL"},
 		runtime.OpIsNotNull: {A: "\"revoked_at\" IS NOT NULL"},
 	},
+	{ // expires_at
+		runtime.OpEq:        {A: "\"expires_at\" = $"},
+		runtime.OpNotEq:     {A: "\"expires_at\" <> $"},
+		runtime.OpGt:        {A: "\"expires_at\" > $"},
+		runtime.OpGte:       {A: "\"expires_at\" >= $"},
+		runtime.OpLt:        {A: "\"expires_at\" < $"},
+		runtime.OpLte:       {A: "\"expires_at\" <= $"},
+		runtime.OpIsNull:    {A: "\"expires_at\" IS NULL"},
+		runtime.OpIsNotNull: {A: "\"expires_at\" IS NOT NULL"},
+	},
 }
 
 func fragOf(op, col uint32) runtime.Frag {
@@ -834,7 +858,7 @@ func (q Query) existsStmt(toks []runtime.Tok) *runtime.Stmt { return existsStmtF
 const (
 	distinctOpen = "SELECT DISTINCT ON ("
 	distinctSep  = ", "
-	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"participant_id\", \"name\", \"prefix\", \"token_hash\", \"last_used_at\", \"revoked_at\" FROM \"person_api_keys\""
+	distinctTail = ") \"id\", \"created_at\", \"updated_at\", \"participant_id\", \"name\", \"prefix\", \"token_hash\", \"last_used_at\", \"revoked_at\", \"expires_at\" FROM \"person_api_keys\""
 )
 
 // distinctCaches are AllDistinctOn's, without and with an offset. The
@@ -1018,6 +1042,10 @@ func scan(rv [][]byte, r *Row, sl *runtime.Slab) error {
 		return runtime.ShapeErr("revoked_at", "timestamptz", 8, b)
 	}
 	r.RevokedAt = runtime.Nullable(rv[8], runtime.Timestamptz)
+	if b := rv[9]; b != nil && len(b) != 8 {
+		return runtime.ShapeErr("expires_at", "timestamptz", 8, b)
+	}
+	r.ExpiresAt = runtime.Nullable(rv[9], runtime.Timestamptz)
 	return nil
 }
 
@@ -1076,7 +1104,7 @@ func (q Query) bindPreds(b *binder) []any {
 		switch t.Col() {
 		case 0, 3:
 			v = runtime.Bind(v, b.raws[:], q.raws[:], &nr)
-		case 1, 2, 7, 8:
+		case 1, 2, 7, 8, 9:
 			v = runtime.Bind(v, b.tims[:], q.tims[:], &ntm)
 		case 4, 5, 6:
 			v = runtime.Bind(v, b.strs[:], q.strs[:], &ns)
@@ -1287,7 +1315,7 @@ func (q Query) Prepare(b *Binder) (string, []any) {
 
 // insertSQL does not vary: the column list is fixed by the table, so
 // the placeholders are known at build time and nothing is spliced.
-const insertSQL = `INSERT INTO "person_api_keys" ("id", "created_at", "updated_at", "participant_id", "name", "prefix", "token_hash", "last_used_at", "revoked_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING "id", "created_at", "updated_at", "participant_id", "name", "prefix", "token_hash", "last_used_at", "revoked_at"`
+const insertSQL = `INSERT INTO "person_api_keys" ("id", "created_at", "updated_at", "participant_id", "name", "prefix", "token_hash", "last_used_at", "revoked_at", "expires_at") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING "id", "created_at", "updated_at", "participant_id", "name", "prefix", "token_hash", "last_used_at", "revoked_at", "expires_at"`
 
 const updatePrefix = `UPDATE "person_api_keys" SET `
 const deletePrefix = `DELETE FROM "person_api_keys"`
@@ -1302,9 +1330,10 @@ const (
 	dTokenHash     uint64 = 1 << 4
 	dLastUsedAt    uint64 = 1 << 5
 	dRevokedAt     uint64 = 1 << 6
+	dExpiresAt     uint64 = 1 << 7
 )
 
-const nUpdatable = 7
+const nUpdatable = 8
 
 // setFrags is every assignment this table can make, lowered at build time.
 var setFrags = [nUpdatable]runtime.Frag{
@@ -1315,6 +1344,7 @@ var setFrags = [nUpdatable]runtime.Frag{
 	{A: "\"token_hash\" = $", B: ""},     // token_hash
 	{A: "\"last_used_at\" = $", B: ""},   // last_used_at
 	{A: "\"revoked_at\" = $", B: ""},     // revoked_at
+	{A: "\"expires_at\" = $", B: ""},     // expires_at
 }
 
 // exprFrags is the SERVER-side assignment each column may take instead
@@ -1328,6 +1358,7 @@ var exprFrags = [nUpdatable]runtime.Frag{
 	{},                                     // token_hash has no server-side form
 	{A: "\"last_used_at\" = now()", B: ""}, // last_used_at = the database's clock
 	{A: "\"revoked_at\" = now()", B: ""},   // revoked_at = the database's clock
+	{A: "\"expires_at\" = now()", B: ""},   // expires_at = the database's clock
 }
 
 // pkFrags addresses one row.
@@ -1348,9 +1379,10 @@ const (
 	iTokenHash     uint64 = 1 << 6
 	iLastUsedAt    uint64 = 1 << 7
 	iRevokedAt     uint64 = 1 << 8
+	iExpiresAt     uint64 = 1 << 9
 )
 
-const nInsertable = 9
+const nInsertable = 10
 
 // insCols is the quoted column name for each insert bit.
 var insCols = [nInsertable]string{
@@ -1363,6 +1395,7 @@ var insCols = [nInsertable]string{
 	"\"token_hash\"",
 	"\"last_used_at\"",
 	"\"revoked_at\"",
+	"\"expires_at\"",
 }
 
 // insParts and insPlaceholder come from the back end at build time; the
@@ -1371,7 +1404,7 @@ var insParts = runtime.InsertParts{Open: " (", Sep: ", ", Mid: ") VALUES (", Clo
 var insPlaceholder = runtime.Placeholder{}
 
 const insPrefix = "INSERT INTO \"person_api_keys\""
-const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"participant_id\", \"name\", \"prefix\", \"token_hash\", \"last_used_at\", \"revoked_at\""
+const insReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"participant_id\", \"name\", \"prefix\", \"token_hash\", \"last_used_at\", \"revoked_at\", \"expires_at\""
 
 var insCache = runtime.NewMaskCache()
 
@@ -1390,7 +1423,7 @@ var updOpCache = runtime.NewMaskCache()
 // part of it. Without it m.Row() would hold what the row held BEFORE
 // the statement, so a caller reading back the counter it just
 // incremented would get the old number and never know.
-const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"participant_id\", \"name\", \"prefix\", \"token_hash\", \"last_used_at\", \"revoked_at\""
+const updReturning = " RETURNING \"id\", \"created_at\", \"updated_at\", \"participant_id\", \"name\", \"prefix\", \"token_hash\", \"last_used_at\", \"revoked_at\", \"expires_at\""
 
 // Masks reports how many distinct UPDATE shapes have compiled.
 func Masks() int { return updCache.Masks() }
@@ -1519,6 +1552,26 @@ func (m *Mut) SetRevokedAtNull() {
 	m.expr &^= dRevokedAt
 }
 
+func (m *Mut) SetExpiresAt(v time.Time) {
+	m.row.ExpiresAt = runtime.Null[time.Time]{V: v, Valid: true}
+	m.dirty |= dExpiresAt
+	m.expr &^= dExpiresAt
+}
+
+// SetExpiresAtNow assigns the database's clock, not this process's.
+func (m *Mut) SetExpiresAtNow() {
+	m.expr |= dExpiresAt
+	m.dirty &^= dExpiresAt
+}
+
+// SetExpiresAtNull writes SQL NULL. It is a separate method because a
+// zero value and an absent value are different facts.
+func (m *Mut) SetExpiresAtNull() {
+	m.row.ExpiresAt = runtime.Null[time.Time]{}
+	m.dirty |= dExpiresAt
+	m.expr &^= dExpiresAt
+}
+
 // Ins stages a new row, with a setter for every insertable column. A column
 // left unset is absent from the statement, so the database default applies;
 // a zero value that was set is written.
@@ -1564,6 +1617,8 @@ func (n *Ins) insertArgs(args []any) []any {
 			args = append(args, n.row.LastUsedAt.Arg())
 		case 8:
 			args = append(args, n.row.RevokedAt.Arg())
+		case 9:
+			args = append(args, n.row.ExpiresAt.Arg())
 		}
 	}
 	return args
@@ -1628,6 +1683,18 @@ func (n *Ins) SetRevokedAtNull() {
 	n.set |= iRevokedAt
 }
 
+func (n *Ins) SetExpiresAt(v time.Time) {
+	n.row.ExpiresAt = runtime.Null[time.Time]{V: v, Valid: true}
+	n.set |= iExpiresAt
+}
+
+// SetExpiresAtNull writes SQL NULL explicitly, which is not the same as
+// leaving the column unset and taking its default.
+func (n *Ins) SetExpiresAtNull() {
+	n.row.ExpiresAt = runtime.Null[time.Time]{}
+	n.set |= iExpiresAt
+}
+
 // The conflict encoding: 0 none, 1 DO NOTHING on any unique index,
 // 2+2*i target i DO UPDATE, 3+2*i target i DO NOTHING.
 const conflictAny = 1
@@ -1660,7 +1727,7 @@ var conflictSpecs = []string{
 
 // assignable is the columns target i may overwrite, given the mask.
 func assignable(i uint8, mask uint64) []string {
-	set := make([]string, 0, 7)
+	set := make([]string, 0, 8)
 	for j, bit := range assignBits[i] {
 		if mask&(1<<bit) != 0 {
 			set = append(set, assignNames[i][j])
@@ -1673,13 +1740,13 @@ func assignable(i uint8, mask uint64) []string {
 // of each column it may overwrite. An empty row is a target whose key
 // covers every updatable column.
 var assignBits = [2][]uint8{
-	{2, 3, 4, 5, 6, 7, 8},
-	{2, 3, 4, 5, 7, 8},
+	{2, 3, 4, 5, 6, 7, 8, 9},
+	{2, 3, 4, 5, 7, 8, 9},
 }
 
 var assignNames = [2][]string{
-	{"updated_at", "participant_id", "name", "prefix", "token_hash", "last_used_at", "revoked_at"},
-	{"updated_at", "participant_id", "name", "prefix", "last_used_at", "revoked_at"},
+	{"updated_at", "participant_id", "name", "prefix", "token_hash", "last_used_at", "revoked_at", "expires_at"},
+	{"updated_at", "participant_id", "name", "prefix", "last_used_at", "revoked_at", "expires_at"},
 }
 
 // OnConflictID upserts on the unique index over (id).
@@ -1729,6 +1796,7 @@ var assignFor = map[string]string{
 	"token_hash":     "\"token_hash\" = EXCLUDED.\"token_hash\"",
 	"last_used_at":   "\"last_used_at\" = EXCLUDED.\"last_used_at\"",
 	"revoked_at":     "\"revoked_at\" = EXCLUDED.\"revoked_at\"",
+	"expires_at":     "\"expires_at\" = EXCLUDED.\"expires_at\"",
 }
 
 func assignExcluded(c string) string { return assignFor[c] }
@@ -1809,7 +1877,7 @@ func Inserts() int { return insCache.Masks() }
 // the row back so database defaults land in r.
 func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 	if Hooks.BeforeCreate != nil {
-		n := Ins{row: *r, set: 0x1ff}
+		n := Ins{row: *r, set: 0x3ff}
 		if err := hooks.Apply(ctx, ex, Hooks.BeforeCreate, &n); err != nil {
 			return err
 		}
@@ -1822,7 +1890,7 @@ func Insert(ctx context.Context, ex runtime.Executor, r *Row) error {
 }
 
 func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
-	args := make([]any, 0, 9)
+	args := make([]any, 0, 10)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -1832,6 +1900,7 @@ func insertRow(ctx context.Context, ex runtime.Executor, r *Row) error {
 	args = append(args, r.TokenHash)
 	args = append(args, r.LastUsedAt.Arg())
 	args = append(args, r.RevokedAt.Arg())
+	args = append(args, r.ExpiresAt.Arg())
 	rows, err := ex.Query(ctx, insertSQL, args)
 	if err != nil {
 		return err
@@ -1867,13 +1936,14 @@ var copyCols = []string{
 	"token_hash",
 	"last_used_at",
 	"revoked_at",
+	"expires_at",
 }
 
 // rowSource walks a []Row for CopyFrom without copying any of it.
 type rowSource struct {
 	rows []Row
 	i    int
-	buf  [9]any
+	buf  [10]any
 }
 
 func (s *rowSource) Next() bool {
@@ -1894,6 +1964,7 @@ func (s *rowSource) Values() []any {
 	s.buf[6] = &r.TokenHash
 	s.buf[7] = r.LastUsedAt.Ptr()
 	s.buf[8] = r.RevokedAt.Ptr()
+	s.buf[9] = r.ExpiresAt.Ptr()
 	return s.buf[:]
 }
 
@@ -1914,7 +1985,7 @@ func InsertAll(ctx context.Context, ex runtime.Executor, rows []Row) (int64, err
 func InsertOp(r Row) runtime.BatchOp {
 	const mask = 1<<nInsertable - 1 // every insertable column
 	st := stmtForInsertNoReturn(mask, 0)
-	args := make([]any, 0, 9)
+	args := make([]any, 0, 10)
 	args = append(args, r.ID)
 	args = append(args, r.CreatedAt)
 	args = append(args, r.UpdatedAt)
@@ -1924,6 +1995,7 @@ func InsertOp(r Row) runtime.BatchOp {
 	args = append(args, r.TokenHash)
 	args = append(args, r.LastUsedAt.Arg())
 	args = append(args, r.RevokedAt.Arg())
+	args = append(args, r.ExpiresAt.Arg())
 	return runtime.BatchOp{SQL: st.SQL, Args: args}
 }
 
@@ -2166,6 +2238,8 @@ func (m Mut) updateArgs(args []any) []any {
 			args = append(args, m.row.LastUsedAt.Arg())
 		case 6:
 			args = append(args, m.row.RevokedAt.Arg())
+		case 7:
+			args = append(args, m.row.ExpiresAt.Arg())
 		}
 	}
 	return args

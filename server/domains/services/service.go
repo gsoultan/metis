@@ -32,6 +32,7 @@ type service struct {
 	contracts.PeopleSwitchOverService
 	contracts.ApprovalLineService
 	contracts.PersonAPIKeyService
+	contracts.InboxAppService
 	contracts.DeviceService
 	contracts.PushSender
 	contracts.ExecutionEngine
@@ -195,6 +196,7 @@ func NewService(p ServiceParams) ServiceFacade {
 	if p.PersonAPIKeys == nil {
 		p.PersonAPIKeys = serviceimpl.PersonAPIKeysOf(p.PeopleSignInService)
 	}
+	inboxApps := serviceimpl.InboxAppsOf(p.PeopleSignInService)
 	if p.PeopleSwitchOver == nil {
 		p.PeopleSwitchOver = serviceimpl.NewUnavailablePeopleSwitchOverService()
 	}
@@ -238,6 +240,7 @@ func NewService(p ServiceParams) ServiceFacade {
 		PeopleSwitchOverService:     p.PeopleSwitchOver,
 		ApprovalLineService:         p.ApprovalLines,
 		PersonAPIKeyService:         p.PersonAPIKeys,
+		InboxAppService:             inboxApps,
 		DeviceService:               p.PersonDevices,
 		PushSender:                  p.PushSender,
 		ExecutionEngine:             p.ExecutionEngine,

@@ -123,6 +123,9 @@ func (r APIKeysResponse) Failed() error { return r.Err }
 
 type CreateAPIKeyRequest struct {
 	Name string `json:"name"`
+	// Days is how long the key lives; 0 for as long as the organization
+	// allows.
+	Days int `json:"days,omitzero"`
 }
 
 // CreateAPIKeyResponse carries the key itself, the one time it is shown.

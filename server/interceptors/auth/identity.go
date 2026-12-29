@@ -36,6 +36,7 @@ var OwnCredentialPaths = map[string]bool{
 var sessionOnlyPrefixes = []string{
 	"/api/v1/users",
 	"/api/v1/integration-keys",
+	"/api/v1/inbox-apps",
 	"/api/v1/platform-users",
 	"/api/v1/organizations",
 	"/api/v1/groups",

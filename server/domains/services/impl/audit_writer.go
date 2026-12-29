@@ -3,6 +3,7 @@ package impl
 import (
 	"context"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/google/uuid"
@@ -121,6 +122,19 @@ func (w *auditWriter) RecordEvent(ctx context.Context, entry entities.AuditEntry
 			entry.Narrative = told
 		} else {
 			entry.Narrative = narrativeFor(entry.Type, subjectName(entry), actorName(entry))
+		}
+	}
+	// What the request came through, beside who made it: an inbox app acting
+	// for a person, or one of the person's API keys. Kept in the data so the
+	// log can be read by app, and said in the sentence so a reader sees it.
+	if via, ok := entities.ViaFrom(ctx); ok {
+		data := make(map[string]any, len(entry.Data)+2)
+		maps.Copy(data, entry.Data)
+		data[auditVia] = via.Label
+		data[auditViaID] = via.ID.String()
+		entry.Data = data
+		if entry.Narrative != "" {
+			entry.Narrative += ", through " + via.Label
 		}
 	}
 

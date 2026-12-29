@@ -23,6 +23,9 @@ type PersonAPIKey struct {
 	TokenHash  string
 	LastUsedAt *time.Time
 	RevokedAt  *time.Time
+	// ExpiresAt is when the key stops. Every key has one: a key made before
+	// they did was given thirty days from the upgrade.
+	ExpiresAt *time.Time
 }
 
 func (k *PersonAPIKey) Schema(t *storm.Table) {

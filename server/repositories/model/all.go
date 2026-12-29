@@ -104,6 +104,10 @@ func All() []any {
 		// One-use links that let a person act on a task without signing in.
 		&TaskLink{},
 		&PersonAPIKey{},
+		// Keys an organization gives third-party apps to act on people's
+		// inboxes for them.
+		&InboxApp{},
+		&PersonalKeyPolicy{},
 		// Phones and browsers People registered for push.
 		&PersonDevice{},
 		// Staff accounts' authenticator apps, for the second factor.

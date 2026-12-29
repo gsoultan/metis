@@ -91,6 +91,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **A person's own API keys are short-lived, and the organization's to
+  allow.** Every key ends: 30 days at most by default, or 7 or 14 as the
+  organization sets with `PUT /api/v1/inbox-apps/personal-keys`, which also
+  turns people's own keys off. A shorter limit reaches keys already made. A
+  key works only the person's inbox and push devices. Migration 86 adds
+  `personal_key_policies` and `person_api_keys.expires_at`.
+
+- **Inbox apps: one key per organization that acts for its people.** An
+  administrator makes a key for a third-party app with `POST /api/v1/inbox-apps`
+  (list, rotate and revoke beside it), limits it to chosen units or lets it
+  act for everyone, and says whether it may claim and complete. Each call
+  names the person in the `Metis-Act-As` header and works that person's inbox
+  with their rights and no more. The audit trail records the person and the
+  app (`via`, `via_id`). Migration 85 adds the `inbox_apps` table. See
+  docs/integration.md.
+
 - **An organization keeps its own field values for people shared with it.**
   `PUT /api/v1/participants/{id}/fields?project_id=…` on somebody another
   organization shares, from a project that can reach them, sets the values the
@@ -600,6 +616,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
   minutes, the shortest lease the worker accepts.
 
 ### Upgrading
+
+- **Personal API keys now end.** Migration 86 gives every live personal key an
+  end 30 days after the upgrade. Tell people who use one to make a new key
+  before then, or move the system to an inbox app.
 
 - **Migration 84 adds `former_names`**, an empty table. A replica on the
   release before neither reads nor writes it: it cannot rename a unit, and an

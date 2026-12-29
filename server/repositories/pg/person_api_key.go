@@ -40,6 +40,9 @@ func (r *personAPIKeyRepository) Create(ctx context.Context, key entities.Person
 	ins.SetName(key.Name)
 	ins.SetPrefix(key.Prefix)
 	ins.SetTokenHash(tokenHash)
+	if key.ExpiresAt != nil {
+		ins.SetExpiresAt(key.ExpiresAt.UTC())
+	}
 	if _, err := ins.Insert(ctx, ex); err != nil {
 		return fmt.Errorf("could not record the key: %w", err)
 	}
@@ -128,6 +131,9 @@ func personAPIKeyFrom(row personapikey.Row) entities.PersonAPIKey {
 	}
 	if at, ok := row.LastUsedAt.Get(); ok {
 		key.LastUsedAt = &at
+	}
+	if at, ok := row.ExpiresAt.Get(); ok {
+		key.ExpiresAt = &at
 	}
 	if at, ok := row.RevokedAt.Get(); ok {
 		key.RevokedAt = &at
