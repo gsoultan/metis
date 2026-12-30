@@ -10,6 +10,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Changed
 
+- **A self-upgrade waits for a long migration instead of cutting it off.**
+  The new release migrates the database before it answers its probes, and the
+  upgrade gave it five minutes; on a large database it stopped the service
+  part way through and left Metis stopped, needing the backup restored. It
+  now waits as long as the schema moves or a migration holds
+  `schema_migrations`, up to 75 minutes, and shows each change as a
+  *migrating* step. Before stopping anything it records which changes the
+  release will apply (*planned*), and after it the schema moved from and to
+  (*migrated*).
+- **A self-upgrade that fails after migrating restores its backup by itself.**
+  The backup is now taken after Metis stops, so it holds every write and
+  restoring it loses nothing. When the new release does not come up after
+  changing the database, the upgrade restores the backup in one transaction,
+  checks the schema and instance count match what was backed up, and starts
+  the previous release again: the outcome is *rolled back* rather than
+  *needs restore*. A restore that fails still leaves Metis stopped with the
+  backup named. Downtime grows by the time the backup takes. `psql` is now
+  needed beside `pg_dump`, and a host without the client tools is refused
+  before anything is stopped.
+- **The pre-upgrade backup is read back before it is trusted.** After
+  `pg_dump`, the dump is read in full with `pg_restore`; one cut short by a
+  full disk is removed and the upgrade is not started, with the reason on the
+  Upgrades page. `pg_restore` comes with `pg_dump` in the PostgreSQL client
+  tools.
+- **An upgrade to a release older than the database's schema is refused**,
+  where before a downgrade asked for by name would install a release that runs
+  on tables it does not know.
+
 - **Completed jobs and old notifications are removed by default.** Jobs that
   will never run again (completed, or failed with no open incident) are now
   removed 30 days after they last changed, where before they were kept unless
