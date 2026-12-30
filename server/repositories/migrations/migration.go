@@ -123,5 +123,6 @@ func Steps() []Migration {
 		{Version: unitSharesVersion, Name: "unit shares", Run: addUnitShares},
 		{Version: personShareLinkVersion, Name: "person share link", Run: addPersonShareLink},
 		{Version: notificationSweepVersion, Name: "notification sweep", Run: addNotificationSweep},
+		{Version: organizationRetentionVersion, Name: "organization retention", Run: addOrganizationRetention},
 	}
 }

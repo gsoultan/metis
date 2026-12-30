@@ -24,7 +24,7 @@ func TestAnArchivedInstanceIsListedAndOpenedByItsOrganization(t *testing.T) {
 	if err := finished.Update(t.Context(), testutils.Executor(h.db)); err != nil {
 		t.Fatalf("finish the instance long ago: %v", err)
 	}
-	archived, err := h.repo.Process().ArchiveFinished(entities.WithSystemContext(t.Context()), time.Now(), 90*24*time.Hour)
+	archived, err := h.repo.Process().ArchiveFinished(entities.WithSystemContext(t.Context()), time.Now(), 90*24*time.Hour, nil)
 	if err != nil || archived != 1 {
 		t.Fatalf("the sweep archived %d instances (%v), want 1", archived, err)
 	}

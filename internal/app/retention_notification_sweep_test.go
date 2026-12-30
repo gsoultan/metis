@@ -71,7 +71,7 @@ func TestTheRetentionPassForgetsOldNotificationsAndKeepsThoseOfALiveInstance(t *
 		ids[name] = id
 	}
 
-	h.app.sweepRuntime(entities.WithSystemContext(t.Context()), "main", now, keep)
+	h.app.sweepRetention(entities.WithSystemContext(t.Context()), now, keep)
 
 	for name, c := range cases {
 		var n int
@@ -98,7 +98,7 @@ func TestTheRetentionPassForgetsOldNotificationsAndKeepsThoseOfALiveInstance(t *
 // every tenant, and a request must never reach it.
 func TestForgettingNotificationsIsRefusedOutsideTheSystemContext(t *testing.T) {
 	h := newHeldSweep(t)
-	if _, err := h.repo.Notification().ForgetUnlinkedBefore(h.tenant, time.Now(), time.Now()); err == nil {
+	if _, err := h.repo.Notification().ForgetUnlinkedBefore(h.tenant, time.Now(), time.Now(), entities.RetentionScope{}); err == nil {
 		t.Fatal("a tenant's context swept every tenant's notifications")
 	}
 }

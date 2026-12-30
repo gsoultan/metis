@@ -578,6 +578,22 @@ func _assertOrganizationShape(m m0.Organization) {
 	}
 }
 
+// _assertOrganizationRetentionShape fails to compile if m0.OrganizationRetention gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertOrganizationRetentionShape(m m0.OrganizationRetention) {
+	type shape m0.OrganizationRetention
+	_ = shape{
+		m.Model,
+		m.Organization,
+		m.Kind,
+		m.Days,
+		m.EffectiveAt,
+		m.Reason,
+		m.SetBy,
+		m.SetByUser,
+	}
+}
+
 // _assertOutgoingWebhookShape fails to compile if m0.OutgoingWebhook gains, loses, renames or
 // reorders a field. Regenerate: `storm generate`.
 func _assertOutgoingWebhookShape(m m0.OutgoingWebhook) {

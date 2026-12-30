@@ -172,7 +172,7 @@ func TestTheJobSweepKeepsWhatIsOwedAndWhatAnOpenIncidentNames(t *testing.T) {
 	job("old failed, open incident marked", "failed", old, false, "open, marked")
 	job("recent failed", "failed", recent, false)
 
-	removed, err := repo.Job().ForgetFinishedBefore(entities.WithSystemContext(t.Context()), time.Now().Add(-7*24*time.Hour))
+	removed, err := repo.Job().ForgetFinishedBefore(entities.WithSystemContext(t.Context()), time.Now().Add(-7*24*time.Hour), entities.RetentionScope{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,5 +187,71 @@ func TestTheJobSweepKeepsWhatIsOwedAndWhatAnOpenIncidentNames(t *testing.T) {
 	want := []string{"old failed, open incident", "old pending", "recent completed", "recent failed"}
 	if removed != 5 || !slices.Equal(left, want) || testutils.RowsIn(t, db, "jobs") != int64(len(want)) {
 		t.Errorf("removed %d and left %q; want %q", removed, left, want)
+	}
+}
+
+// The job sweep runs once per period in force: scoped to the organizations
+// that set it, or to every job but theirs, the installation's own jobs
+// included.
+func TestTheJobSweepKeepsToItsScope(t *testing.T) {
+	db := testutils.SetupTestDB(t)
+	repo := repositories.NewRepository(db)
+	ours, organization, project := testutils.ScopedProject(t, repo)
+	definition := seedDefinition(t, db, project, 1)
+	instance := uuid.Must(uuid.NewV7())
+	if _, err := repo.Process().Create(ours, models.ProcessInstanceModel{
+		Base: models.Base{ID: models.FromUUID(instance)}, ProjectID: models.FromUUID(project),
+		DefinitionID: models.FromUUID(definition), Status: models.ProcessCompleted,
+	}); err != nil {
+		t.Fatalf("seed an instance: %v", err)
+	}
+	old := time.Now().UTC().Add(-30 * 24 * time.Hour)
+	other := uuid.Must(uuid.NewV7())
+	seed := func(name string, owner *uuid.UUID) {
+		t.Helper()
+		row := jobstore.Row{ID: uuid.Must(uuid.NewV7()), CreatedAt: old, UpdatedAt: old, InstanceID: instance,
+			DefinitionID: definition, NodeID: name, Type: "timer", Status: "completed", Payload: runtime.JSON("{}"), NextRunAt: old}
+		if owner != nil {
+			row.OrganizationID = runtime.Null[[16]byte]{V: *owner, Valid: true}
+		}
+		if _, err := jobstore.InsertAll(t.Context(), testutils.Executor(db), []jobstore.Row{row}); err != nil {
+			t.Fatalf("seed %s: %v", name, err)
+		}
+	}
+	seed("ours", &organization)
+	seed("another's", &other)
+	seed("the installation's", nil)
+	left := func() []string {
+		t.Helper()
+		kept, err := jobstore.New().Order(jobstore.NodeID.Asc()).All(t.Context(), testutils.Executor(db), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, k := range kept {
+			names = append(names, k.NodeID)
+		}
+		return names
+	}
+	cutoff := time.Now().Add(-7 * 24 * time.Hour)
+	system := entities.WithSystemContext(t.Context())
+
+	if _, err := repo.Job().ForgetFinishedBefore(system, cutoff, entities.RetentionScope{Except: []uuid.UUID{organization}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(); !slices.Equal(got, []string{"ours"}) {
+		t.Errorf("after the run for every organization but ours %q is left, want only ours", got)
+	}
+	if _, err := repo.Job().ForgetFinishedBefore(system, cutoff, entities.RetentionScope{Only: []uuid.UUID{other}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(); !slices.Equal(got, []string{"ours"}) {
+		t.Errorf("a run for another organization left %q, want ours untouched", got)
+	}
+	if _, err := repo.Job().ForgetFinishedBefore(system, cutoff, entities.RetentionScope{Only: []uuid.UUID{organization}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(); len(got) != 0 {
+		t.Errorf("after the run for ours %q is left, want nothing", got)
 	}
 }

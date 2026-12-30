@@ -3626,8 +3626,8 @@
    default and deleted only when an organization sets a period; the engine's bookkeeping
    is deleted on a default period; no sweep touches a live instance. In order:
    (a) ~~completed jobs after 30 days and notifications about no instance after 90 days
-   read / 365 unread, by default~~ (migration 89); (b) per-organization retention settings
-   with installation floors and a 7-day delay on a shorter period; (c) a monthly sealed
+   read / 365 unread, by default~~ (migration 89); (b) ~~per-organization retention settings
+   with floors and a 7-day delay on a shorter period~~ (migration 90); (c) a monthly sealed
    archive of the audit log after 13 months, with batch operations and second-administrator
    requests; (d) archive deletion per organization; then metis-sdk and the metis-server
    Data retention page.

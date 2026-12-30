@@ -23,6 +23,9 @@ type Repository interface {
 	RetentionHold() contracts.RetentionHoldRepository
 	// RetentionPeriod is the periods processes are given, a row per change.
 	RetentionPeriod() contracts.RetentionPeriodRepository
+	// OrganizationRetention is the periods organizations give each kind of
+	// their data, a row per change.
+	OrganizationRetention() contracts.OrganizationRetentionRepository
 	// Archive is the finished instances the retention sweep moved out of the
 	// live tables, read-only.
 	Archive() contracts.ArchiveRepository
