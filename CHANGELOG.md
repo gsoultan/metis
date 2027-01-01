@@ -52,6 +52,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **One inbox says why each task is theirs, and where each organization
+  writes.** `GET /api/v1/people/tasks` answers `because` beside the tasks: by
+  task id, whether the task names the person (`by_name`) and their positions
+  in the units it is offered to (`positions`, with the unit's name, kind,
+  head and title). `GET /api/v1/people/projects` gives each project the
+  `email` its organization's mail to them goes to. A task link to somebody
+  another organization shares is now mailed to the address that organization
+  recorded for them, when it recorded one, rather than to their home address.
+
 - **The audit log's older months are archived.** The audit log keeps the last
   13 whole months live (`METIS_RETENTION_AUDIT_LIVE_MONTHS`, at least 13, `0`
   to keep everything). Earlier months move, per organization, into sealed parts

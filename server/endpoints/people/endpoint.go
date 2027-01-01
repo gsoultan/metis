@@ -159,8 +159,16 @@ func MakePersonTasksEndpoint(s services.ServiceFacade) endpoint.Endpoint {
 		if tasks == nil {
 			tasks = []entities.Task{}
 		}
+		reasons, err := s.PersonTaskReasons(ctx, person, project, tasks)
+		if err != nil {
+			return PersonTasksResponse{Err: err}, nil
+		}
+		because := make(map[string]entities.TaskReason, len(reasons))
+		for id, reason := range reasons {
+			because[id.String()] = reason
+		}
 		return PersonTasksResponse{
-			Tasks: tasks, Total: page.Total, Page: page.Page, PageSize: page.PageSize, HasMore: page.HasMore(),
+			Tasks: tasks, Because: because, Total: page.Total, Page: page.Page, PageSize: page.PageSize, HasMore: page.HasMore(),
 		}, nil
 	}
 }

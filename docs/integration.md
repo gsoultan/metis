@@ -695,6 +695,15 @@ organization it shares them with, that organization's ID and email for them and
 their positions there, read only and without whom they report to. Those
 organizations each see only their own.
 
+A shared person's own inbox (`GET /api/v1/people/projects`) gives each
+project the `email` its organization's mail goes to: the address that
+organization recorded for them, or their own when it recorded none. The links
+a task sends them by mail go to the same address. `GET /api/v1/people/tasks`
+answers, beside the tasks, `because`: by task id, `by_name` when the task
+names them, and `positions`, their positions in the units the task is offered
+to, each with the unit's `group_name`, `kind`, `head` and `title`. Only the
+task's own organization's units are among them.
+
 To find the username for one of your ids:
 `GET /api/v1/participants?project_id=…&external_id=u-7` answers that person, or
 an empty list.
