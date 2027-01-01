@@ -49,6 +49,9 @@ type forgetBatch struct {
 	earliest time.Time
 	now      time.Time
 	fallback int64 // days; zero when the installation keeps instances for ever
+	// projects is the period of each project whose organization set one, in
+	// days, 0 keeping for ever: in place of fallback, below a process's own.
+	projects map[[16]byte]int64
 	size     int
 }
 
@@ -153,15 +156,49 @@ func (b forgetBatch) expired(ctx context.Context, ex runtime.Executor) ([]proces
 			processinstance.DefinitionID.In(versions...),
 			processinstance.UpdatedAt.Lt(b.now.AddDate(0, 0, -int(days)))))
 	}
+	groups = append(groups, b.organizationGroups(own)...)
 	if b.fallback > 0 {
-		before := processinstance.UpdatedAt.Lt(b.now.AddDate(0, 0, -int(b.fallback)))
-		if len(own) == 0 {
-			groups = append(groups, processinstance.And(before))
-		} else {
-			groups = append(groups, processinstance.And(processinstance.DefinitionID.NotIn(own...), before))
-		}
+		groups = append(groups, b.ownedBy(own, nil, processinstance.UpdatedAt.Lt(b.now.AddDate(0, 0, -int(b.fallback)))))
 	}
 	return groups, nil
+}
+
+// organizationGroups is one group per period organizations set: the
+// instances of their projects, of a process with no period of its own,
+// finished before it ends. A project kept for ever has none.
+func (b forgetBatch) organizationGroups(own [][16]byte) []processinstance.Grp {
+	byDays := map[int64][][16]byte{}
+	for project, days := range b.projects {
+		if days > 0 {
+			byDays[days] = append(byDays[days], project)
+		}
+	}
+	groups := make([]processinstance.Grp, 0, len(byDays))
+	for days, projects := range byDays {
+		groups = append(groups, b.ownedBy(own, projects, processinstance.UpdatedAt.Lt(b.now.AddDate(0, 0, -int(days)))))
+	}
+	return groups
+}
+
+// ownedBy is the group of instances finished before, of no process in own,
+// in projects; with no projects, in every project no organization period
+// covers.
+func (b forgetBatch) ownedBy(own, projects [][16]byte, before processinstance.Pred) processinstance.Grp {
+	preds := []processinstance.Pred{before}
+	if len(own) > 0 {
+		preds = append(preds, processinstance.DefinitionID.NotIn(own...))
+	}
+	switch {
+	case len(projects) > 0:
+		preds = append(preds, processinstance.ProjectID.In(projects...))
+	case len(b.projects) > 0:
+		covered := make([][16]byte, 0, len(b.projects))
+		for project := range b.projects {
+			covered = append(covered, project)
+		}
+		preds = append(preds, processinstance.ProjectID.NotIn(covered...))
+	}
+	return processinstance.And(preds...)
 }
 
 // stillNeeded is which of page's instances something keeps: a deviation

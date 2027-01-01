@@ -32,12 +32,22 @@ func unverifiedRollbackReason(running, target string, err error) string {
 // that finished but wrote nothing.
 func backupReason(err error) string {
 	var dump *PgDumpError
+	var unreadable *UnreadableBackupError
 	switch {
 	case err == nil:
 		return "The database backup finished but wrote an empty file, so the upgrade was not started."
 	case errors.Is(err, ErrNoPgDump):
 		return "The database backup could not be taken because pg_dump is not installed on this host, so the upgrade was not started. " +
 			"Install the PostgreSQL client tools, at the database server's major version or newer, then ask for the upgrade again."
+	case errors.Is(err, ErrNoPgRestore):
+		return "The database backup could not be checked because pg_restore is not installed on this host, so the upgrade was not started. " +
+			"Install the PostgreSQL client tools, at the database server's major version or newer, then ask for the upgrade again."
+	case errors.Is(err, ErrNoPsql):
+		return "The upgrade was not started because psql is not installed on this host, and it is what puts the backup back if the new release fails. " +
+			"Install the PostgreSQL client tools, at the database server's major version or newer, then ask for the upgrade again."
+	case errors.As(err, &unreadable):
+		return "The database backup was written but could not be read back in full, so it was not kept and the upgrade was not started. " +
+			"Check that the disk holding the backups has room for a copy of the database, then ask for the upgrade again."
 	case errors.As(err, &dump):
 		if versions, ok := versionMismatch(dump.Output); ok {
 			return fmt.Sprintf("The database backup could not be taken because pg_dump on this host is older than the database server (%s), so the upgrade was not started. "+

@@ -219,6 +219,24 @@ never rewritten, so the history of a process's periods, who set each and why,
 is at `.../retention-periods/{key}/history`. The sweep takes this table in
 `SHARE` mode with the holds, for the same reason.
 
+**An organization can set its own periods.** An administrator of the
+organization sets them with `PUT /api/v1/organization/retention/{kind}`, as
+`{"days": n, "reason": "..."}`, for `finished_instances`, `completed_jobs`,
+`read_notifications` or `unread_notifications`. `"days": 0` keeps that kind
+for ever and `"days": null` returns the organization to the installation's
+setting. A period has a floor: 1 day for instances and jobs, 7 for read
+notifications and 30 for unread ones. A change that would remove anything
+sooner than the period in force takes effect 7 days after it is made, so a
+mistake can be undone before the sweep acts on it; a longer period applies at
+once. `GET /api/v1/organization/retention` shows each kind's period in force,
+the one waiting, the installation's period and the floor, and
+`.../retention/{kind}/history` every change, who made it and why. Each change
+is a row of `organization_retention` in the main database that is never
+rewritten; the periods apply in every environment. A process's own period
+still wins over its organization's. If the sweep cannot read the
+organizations' periods it skips jobs, notifications and finished instances
+that pass rather than sweep them on the installation's periods.
+
 A failed sweep is logged as `A retention sweep failed` with the table and the
 database. The table then keeps growing until a sweep succeeds.
 

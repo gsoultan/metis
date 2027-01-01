@@ -14,26 +14,30 @@ import (
 
 // recover is the way back after the service was stopped. With the schema
 // where it was, the previous release is reinstalled and started. With the
-// schema moved, the previous release cannot read it: metis is left stopped
-// and the backup is the way back, which is a person's decision, never this
-// program's.
+// schema moved, or unreadable, the backup is restored first: it was taken
+// with metis stopped, so it holds every write there ever was and restoring it
+// loses nothing. Only when the restore fails, or the database it leaves is not
+// the one backed up, is metis left stopped for a person to restore by hand.
 func (r *run) recover(ctx context.Context, previous verified, schemaBefore int64, cause error) (Status, error) {
 	p := r.plan
 	r.step("failed", cause.Error())
 	// Stopped before anything else is decided. A service that will not stop
-	// is carried in the cause: what follows may be installing under it.
+	// is carried in the cause, and nothing is restored under it.
 	if err := p.Service.Stop(ctx); err != nil {
 		cause = errors.Join(cause, fmt.Errorf("stop metis: %w", err))
+		return r.finish(OutcomeNeedsRestore, "stopped",
+			fmt.Errorf("%s did not come up and Metis could not be stopped to put the database back. Stop it, restore %s, then reinstall %s: %w",
+				p.To, r.status.Backup, r.status.From, cause))
 	}
 
-	schemaAfter, err := p.Database.SchemaVersion(ctx)
-	if err != nil || schemaAfter != schemaBefore {
-		detail := fmt.Sprintf("%s did not come up after the database moved from schema %d", p.To, schemaBefore)
-		if err != nil {
-			detail = fmt.Sprintf("%s did not come up, and the database could not be read to tell whether it migrated", p.To)
+	restored := false
+	if schemaAfter, err := p.Database.SchemaVersion(ctx); err != nil || schemaAfter != schemaBefore {
+		if err := r.restore(ctx, schemaBefore); err != nil {
+			return r.finish(OutcomeNeedsRestore, "stopped",
+				fmt.Errorf("%s did not come up after it changed the database, and the backup could not be put back automatically: %w. "+
+					"Metis is stopped. Restore %s by hand, then reinstall %s: %w", p.To, err, r.status.Backup, r.status.From, cause))
 		}
-		return r.finish(OutcomeNeedsRestore, "stopped",
-			fmt.Errorf("%s. Metis is stopped. Restore %s, then reinstall %s: %w", detail, r.status.Backup, r.status.From, cause))
+		restored = true
 	}
 
 	if err := p.Installer.Install(ctx, previous.pkgPath); err != nil {
@@ -45,17 +49,58 @@ func (r *run) recover(ctx context.Context, previous verified, schemaBefore int64
 	if err := r.waitFor(ctx, r.status.From); err != nil {
 		return r.finish(OutcomeNeedsRestore, "stopped", errors.Join(cause, err))
 	}
+	if restored {
+		return r.finish(OutcomeRolledBack, "rolled back", fmt.Errorf("%s did not come up after it changed the database, so the database was restored from %s, as it was when Metis stopped, and %s is serving again: %w",
+			p.To, r.status.Backup, r.status.From, cause))
+	}
 	return r.finish(OutcomeRolledBack, "rolled back", fmt.Errorf("%s did not come up and nothing had migrated, so %s is serving again: %w", p.To, r.status.From, cause))
+}
+
+// restore puts the backup back and checks the database it leaves is the one
+// that was backed up: the same schema and the same number of instances.
+func (r *run) restore(ctx context.Context, schemaBefore int64) error {
+	p := r.plan
+	if err := p.Database.Restore(ctx, r.status.Backup); err != nil {
+		return err
+	}
+	schema, err := p.Database.SchemaVersion(ctx)
+	if err != nil {
+		return fmt.Errorf("read the restored database: %w", err)
+	}
+	if schema != schemaBefore {
+		return fmt.Errorf("the restored database is at schema %d, not %d as backed up", schema, schemaBefore)
+	}
+	instances, err := p.Database.Instances(ctx)
+	if err != nil {
+		return fmt.Errorf("count the restored instances: %w", err)
+	}
+	if instances != r.instancesBefore {
+		return fmt.Errorf("the restored database holds %d instances, not %d as backed up", instances, r.instancesBefore)
+	}
+	r.step("restored", fmt.Sprintf("%s, schema %d, %d instances", r.status.Backup, schema, instances))
+	return nil
+}
+
+// refuseRestarted ends an upgrade that stopped metis and changed nothing
+// else: metis is started again before the refusal is recorded, and a start
+// that fails is said, in words, beside the reason.
+func (r *run) refuseRestarted(ctx context.Context, step, reason string, err error) (Status, error) {
+	p := r.plan
+	startErr := p.Service.Start(ctx)
+	if startErr == nil {
+		startErr = r.waitFor(ctx, r.status.From)
+	}
+	if startErr != nil {
+		reason += fmt.Sprintf(" Metis %s could not be started again, so it is stopped: start the service by hand.", r.status.From)
+		err = errors.Join(err, fmt.Errorf("start %s again: %w", r.status.From, startErr))
+	}
+	return r.refuse(step, reason, err)
 }
 
 // waitFor polls until the server answers ready with the version wanted.
 func (r *run) waitFor(ctx context.Context, version string) error {
 	p := r.plan
 	deadline := time.Now().Add(p.StartTimeout)
-	every := p.PollEvery
-	if every <= 0 {
-		every = 2 * time.Second
-	}
 	for {
 		if got, err := p.Server.Version(ctx); err == nil && got == version && p.Server.Ready(ctx) {
 			return nil
@@ -66,7 +111,7 @@ func (r *run) waitFor(ctx context.Context, version string) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(every):
+		case <-time.After(p.pollEvery()):
 		}
 	}
 }

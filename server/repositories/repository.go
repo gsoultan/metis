@@ -13,6 +13,7 @@ type repository struct {
 	deviationDecider      contracts.DeviationDecider
 	retentionHold         contracts.RetentionHoldRepository
 	retentionPeriod       contracts.RetentionPeriodRepository
+	orgRetention          contracts.OrganizationRetentionRepository
 	archive               contracts.ArchiveRepository
 	installationSetting   contracts.InstallationSettingRepository
 	serverConnection      contracts.ServerConnectionRepository
@@ -81,6 +82,7 @@ func NewRepository(conn *stormdb.Conn) Repository {
 		deviationDecider:      pg.NewDeviationDecider(conn),
 		retentionHold:         pg.NewRetentionHoldRepository(conn),
 		retentionPeriod:       pg.NewRetentionPeriodRepository(conn),
+		orgRetention:          pg.NewOrganizationRetentionRepository(conn),
 		archive:               pg.NewArchiveRepository(conn),
 		installationSetting:   pg.NewInstallationSettingRepository(conn),
 		serverConnection:      pg.NewServerConnectionRepository(conn),
@@ -139,6 +141,10 @@ func (r *repository) RetentionHold() contracts.RetentionHoldRepository {
 }
 func (r *repository) RetentionPeriod() contracts.RetentionPeriodRepository {
 	return r.retentionPeriod
+}
+
+func (r *repository) OrganizationRetention() contracts.OrganizationRetentionRepository {
+	return r.orgRetention
 }
 func (r *repository) Archive() contracts.ArchiveRepository { return r.archive }
 

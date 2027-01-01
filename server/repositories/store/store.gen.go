@@ -38,6 +38,7 @@ import (
 	"github.com/gsoultan/metis/server/repositories/store/membership"
 	"github.com/gsoultan/metis/server/repositories/store/notification"
 	"github.com/gsoultan/metis/server/repositories/store/organization"
+	"github.com/gsoultan/metis/server/repositories/store/organizationretention"
 	"github.com/gsoultan/metis/server/repositories/store/outgoingwebhook"
 	"github.com/gsoultan/metis/server/repositories/store/outgoingwebhookdelivery"
 	"github.com/gsoultan/metis/server/repositories/store/participantsource"
@@ -130,45 +131,46 @@ var FlushOrder = map[string]int{
 	"groups":                      38,
 	"inbox_apps":                  39,
 	"memberships":                 40,
-	"outgoing_webhooks":           41,
-	"participant_sources":         42,
-	"person_fields":               43,
-	"platform_assignments":        44,
-	"platform_role_assignments":   45,
-	"platform_team":               46,
-	"process_definition_releases": 47,
-	"process_definitions":         48,
-	"process_instances":           49,
-	"project_people_groups":       50,
-	"project_people_scopes":       51,
-	"service_calls":               52,
-	"tasks":                       53,
-	"unit_shares":                 54,
-	"user_organizations":          55,
-	"user_projects":               56,
-	"user_second_factors":         57,
-	"variable_snapshots":          58,
-	"webhook_deliveries":          59,
-	"workflow_users":              60,
-	"batch_operation_items":       61,
-	"broadcast_events":            62,
-	"compensatable_activities":    63,
-	"deployment_resources":        64,
-	"deviation_requests":          65,
-	"event_subscriptions":         66,
-	"external_tasks":              67,
-	"former_names":                68,
-	"instance_deviations":         69,
-	"jobs":                        70,
-	"notifications":               71,
-	"outgoing_webhook_deliveries": 72,
-	"person_api_keys":             73,
-	"person_devices":              74,
-	"person_shares":               75,
-	"project_people_members":      76,
-	"workflow_group_memberships":  77,
-	"workflow_user_roles":         78,
-	"incidents":                   79,
+	"organization_retention":      41,
+	"outgoing_webhooks":           42,
+	"participant_sources":         43,
+	"person_fields":               44,
+	"platform_assignments":        45,
+	"platform_role_assignments":   46,
+	"platform_team":               47,
+	"process_definition_releases": 48,
+	"process_definitions":         49,
+	"process_instances":           50,
+	"project_people_groups":       51,
+	"project_people_scopes":       52,
+	"service_calls":               53,
+	"tasks":                       54,
+	"unit_shares":                 55,
+	"user_organizations":          56,
+	"user_projects":               57,
+	"user_second_factors":         58,
+	"variable_snapshots":          59,
+	"webhook_deliveries":          60,
+	"workflow_users":              61,
+	"batch_operation_items":       62,
+	"broadcast_events":            63,
+	"compensatable_activities":    64,
+	"deployment_resources":        65,
+	"deviation_requests":          66,
+	"event_subscriptions":         67,
+	"external_tasks":              68,
+	"former_names":                69,
+	"instance_deviations":         70,
+	"jobs":                        71,
+	"notifications":               72,
+	"outgoing_webhook_deliveries": 73,
+	"person_api_keys":             74,
+	"person_devices":              75,
+	"person_shares":               76,
+	"project_people_members":      77,
+	"workflow_group_memberships":  78,
+	"workflow_user_roles":         79,
+	"incidents":                   80,
 }
 
 // NewUnit stages writes across this context and flushes them in foreign-key
@@ -7308,6 +7310,240 @@ func (p NotificationWithProjectQuery) All(ctx context.Context, ex runtime.Execut
 			return nil, fmt.Errorf("storm: %s references a missing %s row", "notifications", "projects")
 		}
 		out[i].Project = &targets[j]
+	}
+	return out, nil
+}
+
+// OrganizationRetentionWithOrganizationRow is organization_retention with its Organization loaded.
+type OrganizationRetentionWithOrganizationRow struct {
+	organizationretention.Row
+	Organization organization.Row
+}
+
+type OrganizationRetentionWithOrganizationQuery struct {
+	q organizationretention.Query
+}
+
+// OrganizationRetentionWithOrganization starts the plan.
+func OrganizationRetentionWithOrganization() OrganizationRetentionWithOrganizationQuery {
+	return OrganizationRetentionWithOrganizationQuery{q: organizationretention.New()}
+}
+
+func (p OrganizationRetentionWithOrganizationQuery) Where(ps ...organizationretention.Pred) OrganizationRetentionWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p OrganizationRetentionWithOrganizationQuery) WhereIf(cond bool, pr organizationretention.Pred) OrganizationRetentionWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p OrganizationRetentionWithOrganizationQuery) Any(ps ...organizationretention.Pred) OrganizationRetentionWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p OrganizationRetentionWithOrganizationQuery) Not(pr organizationretention.Pred) OrganizationRetentionWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p OrganizationRetentionWithOrganizationQuery) NotAny(ps ...organizationretention.Pred) OrganizationRetentionWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p OrganizationRetentionWithOrganizationQuery) Order(ts ...organizationretention.Sort) OrganizationRetentionWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p OrganizationRetentionWithOrganizationQuery) Limit(n int64) OrganizationRetentionWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p OrganizationRetentionWithOrganizationQuery) Offset(n int64) OrganizationRetentionWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p OrganizationRetentionWithOrganizationQuery) After(r OrganizationRetentionWithOrganizationRow) OrganizationRetentionWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p OrganizationRetentionWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p OrganizationRetentionWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]OrganizationRetentionWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]OrganizationRetentionWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = OrganizationRetentionWithOrganizationRow{Row: r}
+		key := r.OrganizationID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.OrganizationID
+		j, ok := by[key]
+		if !ok {
+			// A foreign key pointing at a row that is not there. The database
+			// forbids it, so reaching this means the constraint was dropped.
+			return nil, fmt.Errorf("storm: %s references a missing %s row", "organization_retention", "organizations")
+		}
+		out[i].Organization = targets[j]
+	}
+	return out, nil
+}
+
+// OrganizationRetentionWithSetByUserRow is organization_retention with its SetByUser loaded.
+type OrganizationRetentionWithSetByUserRow struct {
+	organizationretention.Row
+	// A pointer because nothing keeps the target there: the column has no
+	// foreign key. nil means the row it names is gone.
+	SetByUser *user.Row
+}
+
+type OrganizationRetentionWithSetByUserQuery struct {
+	q organizationretention.Query
+}
+
+// OrganizationRetentionWithSetByUser starts the plan.
+func OrganizationRetentionWithSetByUser() OrganizationRetentionWithSetByUserQuery {
+	return OrganizationRetentionWithSetByUserQuery{q: organizationretention.New()}
+}
+
+func (p OrganizationRetentionWithSetByUserQuery) Where(ps ...organizationretention.Pred) OrganizationRetentionWithSetByUserQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p OrganizationRetentionWithSetByUserQuery) WhereIf(cond bool, pr organizationretention.Pred) OrganizationRetentionWithSetByUserQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p OrganizationRetentionWithSetByUserQuery) Any(ps ...organizationretention.Pred) OrganizationRetentionWithSetByUserQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p OrganizationRetentionWithSetByUserQuery) Not(pr organizationretention.Pred) OrganizationRetentionWithSetByUserQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p OrganizationRetentionWithSetByUserQuery) NotAny(ps ...organizationretention.Pred) OrganizationRetentionWithSetByUserQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p OrganizationRetentionWithSetByUserQuery) Order(ts ...organizationretention.Sort) OrganizationRetentionWithSetByUserQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p OrganizationRetentionWithSetByUserQuery) Limit(n int64) OrganizationRetentionWithSetByUserQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p OrganizationRetentionWithSetByUserQuery) Offset(n int64) OrganizationRetentionWithSetByUserQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p OrganizationRetentionWithSetByUserQuery) After(r OrganizationRetentionWithSetByUserRow) OrganizationRetentionWithSetByUserQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p OrganizationRetentionWithSetByUserQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p OrganizationRetentionWithSetByUserQuery) All(ctx context.Context, ex runtime.Executor) ([]OrganizationRetentionWithSetByUserRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]OrganizationRetentionWithSetByUserRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = OrganizationRetentionWithSetByUserRow{Row: r}
+		key := r.SetByID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := user.New().Unordered().
+		Where(user.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.SetByID
+		j, ok := by[key]
+		if !ok {
+			continue // no foreign key: the row it names may be gone
+		}
+		out[i].SetByUser = &targets[j]
 	}
 	return out, nil
 }

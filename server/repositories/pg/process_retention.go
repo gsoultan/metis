@@ -32,7 +32,9 @@ const archiveBatch = 100
 //
 // fallback is the installation's period, for the processes that have none of
 // their own; zero means the installation has none, and then only the
-// instances of processes given a period are removed.
+// instances of processes given a period are removed. projects is the period
+// of each project whose organization set one, in days, 0 keeping for ever:
+// it applies in place of fallback, and a process's own period still wins.
 //
 // Finished means completed or cancelled. A failed instance is not touched:
 // somebody may still act on it.
@@ -40,7 +42,7 @@ const archiveBatch = 100
 // Each batch is a transaction of its own, so the lock on the holds is let go
 // between batches and a sweep that is clearing a backlog does not keep a hold
 // waiting for all of it.
-func (r *processRepository) ArchiveFinished(ctx context.Context, now time.Time, fallback time.Duration) (int64, error) {
+func (r *processRepository) ArchiveFinished(ctx context.Context, now time.Time, fallback time.Duration, projects map[uuid.UUID]int) (int64, error) {
 	if !entities.IsSystemContext(ctx) {
 		return 0, fmt.Errorf("%w: archiving finished instances spans every tenant", apierr.ErrForbidden)
 	}
@@ -58,6 +60,13 @@ func (r *processRepository) ArchiveFinished(ctx context.Context, now time.Time, 
 			shortest = days
 		}
 	}
+	organizations := make(map[[16]byte]int64, len(projects))
+	for project, days := range projects {
+		organizations[project] = int64(days)
+		if days > 0 && (shortest == 0 || int64(days) < shortest) {
+			shortest = int64(days)
+		}
+	}
 	if shortest == 0 {
 		return 0, nil // no period anywhere: nothing can qualify
 	}
@@ -67,6 +76,7 @@ func (r *processRepository) ArchiveFinished(ctx context.Context, now time.Time, 
 		earliest: now.Add(-time.Duration(shortest) * 24 * time.Hour),
 		now:      now,
 		fallback: fallbackDays,
+		projects: organizations,
 		size:     archiveBatch,
 	}
 	var total int64

@@ -26,6 +26,11 @@ import (
 
 const upgradeStartTimeout = 5 * time.Minute
 
+// upgradeMigrateTimeout bounds the new release's first start while it is
+// visibly migrating. It stays under the upgrade unit's TimeoutStartSec of 2h,
+// with room for the downloads and the backup before it and a rollback after.
+const upgradeMigrateTimeout = 75 * time.Minute
+
 // upgradeRequestFile is where the Upgrades page leaves a request, in the
 // service's own state directory; the package's <name>-upgrade.path watches
 // it. The package's own paths are in deploy/linux and .goreleaser.yaml.
@@ -151,13 +156,14 @@ func (a *App) upgradePlan(ctx context.Context, to, envFile, stateDir string) (*s
 	host := selfupgrade.PackageHost{Format: format, Service: a.distribution.Name}
 	database := selfupgrade.Postgres{DSN: dsn}
 	return &selfupgrade.Plan{
-		To:           to,
-		Package:      a.distribution.Name,
-		Format:       format,
-		GOARCH:       runtime.GOARCH,
-		Dir:          filepath.Join(stateDir, "upgrade"),
-		BackupDir:    filepath.Join(stateDir, "backups"),
-		StartTimeout: upgradeStartTimeout,
+		To:             to,
+		Package:        a.distribution.Name,
+		Format:         format,
+		GOARCH:         runtime.GOARCH,
+		Dir:            filepath.Join(stateDir, "upgrade"),
+		BackupDir:      filepath.Join(stateDir, "backups"),
+		StartTimeout:   upgradeStartTimeout,
+		MigrateTimeout: upgradeMigrateTimeout,
 		// The address is a constant in this source, so the plain client; see
 		// upgradeService for why not the guarded one.
 		Releases: selfupgrade.GitHubReleases{

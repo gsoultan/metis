@@ -73,7 +73,11 @@ type ProcessRepository interface {
 	// period of its own. Any deviation record is kept, and so are the
 	// instance's audit entries that name somebody who acted. System context
 	// only: it spans every tenant.
-	ArchiveFinished(ctx context.Context, now time.Time, fallback time.Duration) (int64, error)
+	//
+	// projects gives the projects of organizations that set a period of their
+	// own that period in days, 0 keeping their instances for ever; it applies
+	// in place of fallback, and a process's own period still wins.
+	ArchiveFinished(ctx context.Context, now time.Time, fallback time.Duration, projects map[uuid.UUID]int) (int64, error)
 	// Existing answers which of ids have an instance row, in every tenant:
 	// what the payload sweep asks before it removes an instance's kept
 	// values. System context only.

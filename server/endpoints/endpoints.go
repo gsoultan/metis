@@ -22,6 +22,7 @@ import (
 	"github.com/gsoultan/metis/server/endpoints/notification"
 	"github.com/gsoultan/metis/server/endpoints/operationlog"
 	"github.com/gsoultan/metis/server/endpoints/organization"
+	"github.com/gsoultan/metis/server/endpoints/organizationretention"
 	"github.com/gsoultan/metis/server/endpoints/outgoingwebhook"
 	"github.com/gsoultan/metis/server/endpoints/participant"
 	"github.com/gsoultan/metis/server/endpoints/participantsource"
@@ -67,25 +68,27 @@ type Endpoints struct {
 	BatchOperation    batchoperation.Endpoints
 	OperationLog      operationlog.Endpoints
 	RetentionPeriod   retentionperiod.Endpoints
-	Archive           archive.Endpoints
-	ServerSetting     serversetting.Endpoints
-	Upgrade           upgrade.Endpoints
-	ServerConnection  serverconnection.Endpoints
-	Machine           machine.Endpoints
-	PlatformTeam      platformteam.Endpoints
-	Organization      organization.Endpoints
-	Process           process.Endpoints
-	Project           project.Endpoints
-	Setup             setup.Endpoints
-	Task              task.Endpoints
-	User              user.Endpoints
-	Group             group.Endpoints
-	Notification      notification.Endpoints
-	Simulation        simulation.Endpoints
-	SimulationCase    simulationcase.Endpoints
-	DefinitionDraft   definitiondraft.Endpoints
-	Release           release.Endpoints
-	Role              role.Endpoints
+	// OrganizationRetention is how long an organization keeps its data.
+	OrganizationRetention organizationretention.Endpoints
+	Archive               archive.Endpoints
+	ServerSetting         serversetting.Endpoints
+	Upgrade               upgrade.Endpoints
+	ServerConnection      serverconnection.Endpoints
+	Machine               machine.Endpoints
+	PlatformTeam          platformteam.Endpoints
+	Organization          organization.Endpoints
+	Process               process.Endpoints
+	Project               project.Endpoints
+	Setup                 setup.Endpoints
+	Task                  task.Endpoints
+	User                  user.Endpoints
+	Group                 group.Endpoints
+	Notification          notification.Endpoints
+	Simulation            simulation.Endpoints
+	SimulationCase        simulationcase.Endpoints
+	DefinitionDraft       definitiondraft.Endpoints
+	Release               release.Endpoints
+	Role                  role.Endpoints
 }
 
 // Failer is an interface that should be implemented by response types that can fail.
@@ -517,6 +520,14 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	periodEndpoints.ListRetentionPeriods = protected("ListRetentionPeriods")(periodEndpoints.ListRetentionPeriods)
 	periodEndpoints.RetentionPeriodHistory = protected("RetentionPeriodHistory")(periodEndpoints.RetentionPeriodHistory)
 
+	// An organization's retention periods decide when its data goes, so
+	// changing one is an administrator's; the service asks again who is
+	// calling. Its members may read them.
+	orgRetentionEndpoints := organizationretention.MakeEndpoints(s)
+	orgRetentionEndpoints.SetOrganizationRetention = adminOnly("SetOrganizationRetention")(orgRetentionEndpoints.SetOrganizationRetention)
+	orgRetentionEndpoints.ListOrganizationRetention = protected("ListOrganizationRetention")(orgRetentionEndpoints.ListOrganizationRetention)
+	orgRetentionEndpoints.OrganizationRetentionHistory = protected("OrganizationRetentionHistory")(orgRetentionEndpoints.OrganizationRetentionHistory)
+
 	// Reading the archive takes what reading a live instance takes: a
 	// signed-in account of the project's organization. The repository answers
 	// another organization's archive as not found.
@@ -845,44 +856,45 @@ func MakeEndpoints(s services.ServiceFacade) Endpoints {
 	roleEndpoints.ListRoles = protected("ListRoles")(roleEndpoints.ListRoles)
 
 	return Endpoints{
-		Collaboration:     collaborationEndpoints,
-		Connector:         connectorEndpoints,
-		Decision:          decisionEndpoints,
-		Webhook:           webhookEndpoints,
-		OutgoingWebhook:   outgoingWebhookEndpoints,
-		Definition:        definitionEndpoints,
-		Environment:       environmentEndpoints,
-		Participant:       participantEndpoints,
-		Approval:          approvalEndpoints,
-		ParticipantSource: sourceEndpoints,
-		People:            peopleEndpoints,
-		PlatformUser:      accountEndpoints,
-		ExternalTask:      externalTaskEndpoints,
-		Incident:          incidentEndpoints,
-		Deviation:         deviationEndpoints,
-		RetentionHold:     holdEndpoints,
-		InboxApp:          inboxAppEndpoints,
-		BatchOperation:    batchEndpoints,
-		OperationLog:      operationLogEndpoints,
-		RetentionPeriod:   periodEndpoints,
-		Archive:           archiveEndpoints,
-		ServerSetting:     serverSettingEndpoints,
-		Upgrade:           upgradeEndpoints,
-		ServerConnection:  connectionEndpoints,
-		Machine:           machineEndpoints,
-		PlatformTeam:      teamEndpoints,
-		Organization:      organizationEndpoints,
-		Process:           processEndpoints,
-		Project:           projectEndpoints,
-		Setup:             setupEndpoints,
-		Task:              taskEndpoints,
-		User:              userEndpoints,
-		Group:             groupEndpoints,
-		Notification:      notificationEndpoints,
-		Simulation:        simulationEndpoints,
-		SimulationCase:    simulationCaseEndpoints,
-		DefinitionDraft:   draftEndpoints,
-		Release:           releaseEndpoints,
-		Role:              roleEndpoints,
+		Collaboration:         collaborationEndpoints,
+		Connector:             connectorEndpoints,
+		Decision:              decisionEndpoints,
+		Webhook:               webhookEndpoints,
+		OutgoingWebhook:       outgoingWebhookEndpoints,
+		Definition:            definitionEndpoints,
+		Environment:           environmentEndpoints,
+		Participant:           participantEndpoints,
+		Approval:              approvalEndpoints,
+		ParticipantSource:     sourceEndpoints,
+		People:                peopleEndpoints,
+		PlatformUser:          accountEndpoints,
+		ExternalTask:          externalTaskEndpoints,
+		Incident:              incidentEndpoints,
+		Deviation:             deviationEndpoints,
+		RetentionHold:         holdEndpoints,
+		InboxApp:              inboxAppEndpoints,
+		BatchOperation:        batchEndpoints,
+		OperationLog:          operationLogEndpoints,
+		RetentionPeriod:       periodEndpoints,
+		OrganizationRetention: orgRetentionEndpoints,
+		Archive:               archiveEndpoints,
+		ServerSetting:         serverSettingEndpoints,
+		Upgrade:               upgradeEndpoints,
+		ServerConnection:      connectionEndpoints,
+		Machine:               machineEndpoints,
+		PlatformTeam:          teamEndpoints,
+		Organization:          organizationEndpoints,
+		Process:               processEndpoints,
+		Project:               projectEndpoints,
+		Setup:                 setupEndpoints,
+		Task:                  taskEndpoints,
+		User:                  userEndpoints,
+		Group:                 groupEndpoints,
+		Notification:          notificationEndpoints,
+		Simulation:            simulationEndpoints,
+		SimulationCase:        simulationCaseEndpoints,
+		DefinitionDraft:       draftEndpoints,
+		Release:               releaseEndpoints,
+		Role:                  roleEndpoints,
 	}
 }

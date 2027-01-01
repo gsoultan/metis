@@ -2,11 +2,9 @@ package app
 
 import (
 	"context"
-	"strconv"
-	"strings"
 	"time"
 
-	"github.com/gsoultan/metis/internal/pkg/envvar"
+	"github.com/gsoultan/metis/internal/pkg/retention"
 	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/interceptors/security"
 	"github.com/gsoultan/metis/server/repositories/db"
@@ -85,16 +83,23 @@ func (a *App) sweepRetention(ctx context.Context, now time.Time, keep optInReten
 	// Deliveries and idempotency records are kept in the database of the port
 	// the request arrived on, so a webhook posted to a staging port is
 	// remembered in staging, and each environment needs its own sweep.
-	a.sweepRuntime(ctx, "main", now, keep)
+	//
+	// The organizations' periods are kept in the main database and read once
+	// for every runtime.
+	plan, planned := a.loadRetentionPlan(ctx, now, keep)
+	a.sweepRuntime(ctx, "main", now, keep, plan, planned)
 	if a.storm == nil {
 		return
 	}
 	for id := range a.storm.EnvironmentPools() {
-		a.sweepRuntime(db.Bind(ctx, id), id.String(), now, keep)
+		a.sweepRuntime(db.Bind(ctx, id), id.String(), now, keep, plan, planned)
 	}
 }
 
-func (a *App) sweepRuntime(ctx context.Context, database string, now time.Time, keep optInRetention) {
+// sweepRuntime runs one pass over one database. planned is false when the
+// organizations' periods could not be read; the sweeps they decide are then
+// left for the next pass.
+func (a *App) sweepRuntime(ctx context.Context, database string, now time.Time, keep optInRetention, plan retentionPlan, planned bool) {
 	reoffer(ctx, database, a.repo.ExternalTask().ReofferStranded)
 	forget(ctx, "webhook_deliveries", database, a.svc.ForgetOldDeliveries)
 	// A worker is kept by the tasks' database, so each runtime forgets its own.
@@ -126,16 +131,8 @@ func (a *App) sweepRuntime(ctx context.Context, database string, now time.Time, 
 			return int64(removed), err
 		})
 	}
-	if keep.finishedJobs > 0 {
-		forget(ctx, "jobs", database, func(ctx context.Context) (int64, error) {
-			return a.repo.Job().ForgetFinishedBefore(ctx, now.Add(-keep.finishedJobs))
-		})
-	}
-	if keep.notificationsSwept() {
-		forget(ctx, "notifications", database, func(ctx context.Context) (int64, error) {
-			read, unread := keep.notificationCutoffs(now)
-			return a.repo.Notification().ForgetUnlinkedBefore(ctx, read, unread)
-		})
+	if planned {
+		a.sweepPlanned(ctx, database, now, plan)
 	}
 	// Every runtime archives its own. Finished instances are archived, not
 	// removed: see ArchiveFinished. What decides whether an instance is still
@@ -149,9 +146,11 @@ func (a *App) sweepRuntime(ctx context.Context, database string, now time.Time, 
 	// may have given one process a period of its own, and the sweep then
 	// removes that process's instances and no other's. With no period
 	// anywhere it reads one row and archives nothing.
-	forget(ctx, "process_instances", database, func(ctx context.Context) (int64, error) {
-		return a.repo.Process().ArchiveFinished(ctx, now, keep.finishedInstances)
-	})
+	if planned {
+		forget(ctx, "process_instances", database, func(ctx context.Context) (int64, error) {
+			return a.repo.Process().ArchiveFinished(ctx, now, keep.finishedInstances, plan.instanceProjects)
+		})
+	}
 	moveArchiveRecords(ctx, a.repo.Archive().MoveRecordsOut)
 	if keep.archive > 0 {
 		forget(ctx, "archived_instances", database, func(ctx context.Context) (int64, error) {
@@ -163,42 +162,23 @@ func (a *App) sweepRuntime(ctx context.Context, database string, now time.Time, 
 	})
 }
 
-// The retention an operator sets, in days. Unset, variable snapshots and
-// archived instances are kept: they are history somebody may still read, and
-// only an operator decides to delete it. Finished instances are archived after
-// defaultArchiveAfterDays unless set otherwise; archiving removes nothing, it
-// moves an instance out of the tables the engine works in. Jobs that will
-// never run again and old notifications about no instance are the engine's
-// bookkeeping and a person's messages, not records of a case, so they go on a
-// default period unless set otherwise.
+// The retention an operator sets, in days: see the retention package for the
+// settings and their defaults. Unset, variable snapshots and archived
+// instances are kept: they are history somebody may still read, and only an
+// operator decides to delete it. Finished instances are archived after their
+// default period; archiving removes nothing, it moves an instance out of the
+// tables the engine works in. Jobs that will never run again and old
+// notifications about no instance are the engine's bookkeeping and a
+// person's messages, not records of a case, so they go on a default period
+// unless set otherwise.
 const (
-	envRetainVariableSnapshotsDays   = "METIS_RETENTION_VARIABLE_SNAPSHOTS_DAYS"
-	envRetainCompletedJobsDays       = "METIS_RETENTION_COMPLETED_JOBS_DAYS"
-	envRetainFinishedInstancesDays   = "METIS_RETENTION_FINISHED_INSTANCES_DAYS"
-	envRetainArchiveDays             = "METIS_RETENTION_ARCHIVE_DAYS"
-	envRetainReadNotificationsDays   = "METIS_RETENTION_READ_NOTIFICATIONS_DAYS"
-	envRetainUnreadNotificationsDays = "METIS_RETENTION_UNREAD_NOTIFICATIONS_DAYS"
+	envRetainVariableSnapshotsDays   = retention.EnvVariableSnapshotsDays
+	envRetainCompletedJobsDays       = retention.EnvCompletedJobsDays
+	envRetainFinishedInstancesDays   = retention.EnvFinishedInstancesDays
+	envRetainArchiveDays             = retention.EnvArchiveDays
+	envRetainReadNotificationsDays   = retention.EnvReadNotificationsDays
+	envRetainUnreadNotificationsDays = retention.EnvUnreadNotificationsDays
 )
-
-// The periods used where the setting is not set. 0 in a setting keeps the
-// rows for ever.
-const (
-	// defaultArchiveAfterDays is how long a finished instance stays live.
-	defaultArchiveAfterDays = 90
-	// defaultCompletedJobsDays is how long a job that will never run again
-	// is kept: long enough to look into a month's runs.
-	defaultCompletedJobsDays = 30
-	// defaultReadNotificationsDays is how long a notification its recipient
-	// read or cleared is kept.
-	defaultReadNotificationsDays = 90
-	// defaultUnreadNotificationsDays is how long one nobody read is kept: a
-	// year, so somebody back from a long leave still finds it.
-	defaultUnreadNotificationsDays = 365
-)
-
-// maxRetentionDays bounds the setting so a typo of extra digits is refused
-// rather than turned into a duration that overflows.
-const maxRetentionDays = 36_500
 
 // optInRetention is how long each swept table keeps a row; zero means the
 // table is not swept at all.
@@ -220,40 +200,17 @@ type optInRetention struct {
 
 func resolveOptInRetention() optInRetention {
 	return optInRetention{
-		variableSnapshots:   retentionDays(envRetainVariableSnapshotsDays),
-		finishedJobs:        retentionDaysOr(envRetainCompletedJobsDays, defaultCompletedJobsDays),
-		finishedInstances:   retentionDaysOr(envRetainFinishedInstancesDays, defaultArchiveAfterDays),
-		archive:             retentionDays(envRetainArchiveDays),
-		readNotifications:   retentionDaysOr(envRetainReadNotificationsDays, defaultReadNotificationsDays),
-		unreadNotifications: retentionDaysOr(envRetainUnreadNotificationsDays, defaultUnreadNotificationsDays),
+		variableSnapshots:   wholeDays(retention.Days(envRetainVariableSnapshotsDays)),
+		finishedJobs:        wholeDays(retention.DaysOr(envRetainCompletedJobsDays, retention.DefaultCompletedJobsDays)),
+		finishedInstances:   wholeDays(retention.DaysOr(envRetainFinishedInstancesDays, retention.DefaultArchiveAfterDays)),
+		archive:             wholeDays(retention.Days(envRetainArchiveDays)),
+		readNotifications:   wholeDays(retention.DaysOr(envRetainReadNotificationsDays, retention.DefaultReadNotificationsDays)),
+		unreadNotifications: wholeDays(retention.DaysOr(envRetainUnreadNotificationsDays, retention.DefaultUnreadNotificationsDays)),
 	}
 }
 
-// retentionDaysOr reads one setting that has a default: unset or blank, the
-// default; set, what retentionDays makes of it, so 0 keeps the rows for ever.
-func retentionDaysOr(name string, defaultDays int) time.Duration {
-	if raw, set := envvar.Lookup(name); !set || strings.TrimSpace(raw) == "" {
-		return time.Duration(defaultDays) * 24 * time.Hour
-	}
-	return retentionDays(name)
-}
-
-// retentionDays reads one setting. Anything that is not a whole number of days
-// from 1 up is off, and said to be: a setting that deletes rows must not take
-// a guess at what was meant.
-func retentionDays(name string) time.Duration {
-	raw := strings.TrimSpace(envvar.Get(name))
-	if raw == "" || raw == "0" {
-		return 0
-	}
-	days, err := strconv.Atoi(raw)
-	if err != nil || days < 1 || days > maxRetentionDays {
-		log.Warn().Str("setting", name).Str("value", raw).
-			Msgf("Ignoring a retention setting that is not a whole number of days between 1 and %d; nothing is removed by it.", maxRetentionDays)
-		return 0
-	}
-	return time.Duration(days) * 24 * time.Hour
-}
+// wholeDays is n days.
+func wholeDays(n int) time.Duration { return time.Duration(n) * 24 * time.Hour }
 
 // announce says at boot which of the opt-in sweeps are on, because each one
 // deletes rows and an operator reading the log should not have to infer it.
@@ -388,4 +345,20 @@ func (k optInRetention) notificationCutoffs(now time.Time) (read, unread time.Ti
 		read = unread
 	}
 	return read, unread
+}
+
+// sweepPlanned runs the job and notification sweeps once for each period in
+// force, each over the rows of the organizations it is theirs.
+func (a *App) sweepPlanned(ctx context.Context, database string, now time.Time, plan retentionPlan) {
+	for _, run := range plan.jobs {
+		forget(ctx, "jobs", database, func(ctx context.Context) (int64, error) {
+			return a.repo.Job().ForgetFinishedBefore(ctx, now.Add(-run.period), run.scope)
+		})
+	}
+	for _, run := range plan.notifications {
+		forget(ctx, "notifications", database, func(ctx context.Context) (int64, error) {
+			read, unread := run.keep.notificationCutoffs(now)
+			return a.repo.Notification().ForgetUnlinkedBefore(ctx, read, unread, run.scope)
+		})
+	}
 }

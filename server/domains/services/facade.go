@@ -113,6 +113,9 @@ type ServiceFacade interface {
 	// RetentionPeriodService gives a process a retention period of its own,
 	// an administrator's act with a reason, every change kept.
 	serviceContracts.RetentionPeriodService
+	// OrganizationRetentionService is how long an organization keeps each
+	// kind of its data.
+	serviceContracts.OrganizationRetentionService
 	// ArchiveService reads the finished instances the retention sweep
 	// archived.
 	serviceContracts.ArchiveService
