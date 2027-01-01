@@ -151,6 +151,14 @@ func (a *App) sweepRuntime(ctx context.Context, database string, now time.Time, 
 			return a.repo.Process().ArchiveFinished(ctx, now, keep.finishedInstances, plan.instanceProjects)
 		})
 	}
+	// The audit log's older months, after the instances: an entry about an
+	// instance archived this pass can go in the same pass.
+	if planned && keep.auditMonths > 0 {
+		forget(ctx, "audit_logs", database, func(ctx context.Context) (int64, error) {
+			return a.repo.AuditArchive().Archive(ctx, entities.AuditArchiveScope{
+				Before: entities.AuditArchiveBefore(now, keep.auditMonths), Organizations: plan.projectOrganizations})
+		})
+	}
 	moveArchiveRecords(ctx, a.repo.Archive().MoveRecordsOut)
 	if keep.archive > 0 {
 		forget(ctx, "archived_instances", database, func(ctx context.Context) (int64, error) {
@@ -178,6 +186,7 @@ const (
 	envRetainArchiveDays             = retention.EnvArchiveDays
 	envRetainReadNotificationsDays   = retention.EnvReadNotificationsDays
 	envRetainUnreadNotificationsDays = retention.EnvUnreadNotificationsDays
+	envRetainAuditLiveMonths         = retention.EnvAuditLiveMonths
 )
 
 // optInRetention is how long each swept table keeps a row; zero means the
@@ -196,6 +205,9 @@ type optInRetention struct {
 	// Notifications about no instance: read or cleared, and not.
 	readNotifications   time.Duration
 	unreadNotifications time.Duration
+	// auditMonths is how many whole months the audit log stays live before
+	// older months are archived; 0 keeps every entry live.
+	auditMonths int
 }
 
 func resolveOptInRetention() optInRetention {
@@ -206,6 +218,7 @@ func resolveOptInRetention() optInRetention {
 		archive:             wholeDays(retention.Days(envRetainArchiveDays)),
 		readNotifications:   wholeDays(retention.DaysOr(envRetainReadNotificationsDays, retention.DefaultReadNotificationsDays)),
 		unreadNotifications: wholeDays(retention.DaysOr(envRetainUnreadNotificationsDays, retention.DefaultUnreadNotificationsDays)),
+		auditMonths:         retention.AuditLiveMonths(),
 	}
 }
 
@@ -232,6 +245,12 @@ func (k optInRetention) announce() {
 	if k.archive > 0 {
 		log.Info().Str("table", "archived_instances").Dur("kept", k.archive).
 			Msg("Archived instances older than the archive's retention period are removed")
+	}
+	if k.auditMonths > 0 {
+		log.Info().Str("table", "audit_logs").Int("live_months", k.auditMonths).
+			Msg("The audit log's months before those kept live are archived, sealed, one part per organization and month, with the " +
+				"batch operations and decided requests for a second administrator of those months; they can be opened and exported " +
+				"from the organization's audit archive. An entry or request about an instance still in the working tables stays live")
 	}
 	if k.notificationsSwept() {
 		log.Info().Str("table", "notifications").Dur("read_kept", k.readNotifications).Dur("unread_kept", k.unreadNotifications).

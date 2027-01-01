@@ -11,6 +11,7 @@ import (
 
 	"time"
 
+	"github.com/gsoultan/metis/server/repositories/store/archivedauditpart"
 	"github.com/gsoultan/metis/server/repositories/store/archivedinstance"
 	"github.com/gsoultan/metis/server/repositories/store/auditentry"
 	"github.com/gsoultan/metis/server/repositories/store/batchoperation"
@@ -90,87 +91,88 @@ import (
 // runtime code inspects a schema and no constraint has to be deferred for
 // a graph write to succeed.
 var FlushOrder = map[string]int{
-	"connection_codes":            0,
-	"connector_manifests":         1,
-	"connectors":                  2,
-	"idempotency_records":         3,
-	"installation_settings":       4,
-	"machine_joins":               5,
-	"machines":                    6,
-	"organizations":               7,
-	"personal_key_policies":       8,
-	"platform_roles":              9,
-	"platform_users":              10,
-	"projects":                    11,
-	"release_deliveries":          12,
-	"releases":                    13,
-	"retention_holds":             14,
-	"retention_periods":           15,
-	"schema_migrations":           16,
-	"server_connections":          17,
-	"server_signing_keys":         18,
-	"shared_counters":             19,
-	"simulation_cases":            20,
-	"start_schedules":             21,
-	"task_links":                  22,
-	"users":                       23,
-	"webhooks":                    24,
-	"workflow_groups":             25,
-	"workflow_roles":              26,
-	"archived_instances":          27,
-	"audit_logs":                  28,
-	"batch_operations":            29,
-	"connector_instances":         30,
-	"decision_definitions":        31,
-	"decision_releases":           32,
-	"definition_drafts":           33,
-	"deployments":                 34,
-	"environments":                35,
-	"external_task_workers":       36,
-	"forms":                       37,
-	"groups":                      38,
-	"inbox_apps":                  39,
-	"memberships":                 40,
-	"organization_retention":      41,
-	"outgoing_webhooks":           42,
-	"participant_sources":         43,
-	"person_fields":               44,
-	"platform_assignments":        45,
-	"platform_role_assignments":   46,
-	"platform_team":               47,
-	"process_definition_releases": 48,
-	"process_definitions":         49,
-	"process_instances":           50,
-	"project_people_groups":       51,
-	"project_people_scopes":       52,
-	"service_calls":               53,
-	"tasks":                       54,
-	"unit_shares":                 55,
-	"user_organizations":          56,
-	"user_projects":               57,
-	"user_second_factors":         58,
-	"variable_snapshots":          59,
-	"webhook_deliveries":          60,
-	"workflow_users":              61,
-	"batch_operation_items":       62,
-	"broadcast_events":            63,
-	"compensatable_activities":    64,
-	"deployment_resources":        65,
-	"deviation_requests":          66,
-	"event_subscriptions":         67,
-	"external_tasks":              68,
-	"former_names":                69,
-	"instance_deviations":         70,
-	"jobs":                        71,
-	"notifications":               72,
-	"outgoing_webhook_deliveries": 73,
-	"person_api_keys":             74,
-	"person_devices":              75,
-	"person_shares":               76,
-	"project_people_members":      77,
-	"workflow_group_memberships":  78,
-	"workflow_user_roles":         79,
-	"incidents":                   80,
+	"archived_audit_parts":        0,
+	"connection_codes":            1,
+	"connector_manifests":         2,
+	"connectors":                  3,
+	"idempotency_records":         4,
+	"installation_settings":       5,
+	"machine_joins":               6,
+	"machines":                    7,
+	"organizations":               8,
+	"personal_key_policies":       9,
+	"platform_roles":              10,
+	"platform_users":              11,
+	"projects":                    12,
+	"release_deliveries":          13,
+	"releases":                    14,
+	"retention_holds":             15,
+	"retention_periods":           16,
+	"schema_migrations":           17,
+	"server_connections":          18,
+	"server_signing_keys":         19,
+	"shared_counters":             20,
+	"simulation_cases":            21,
+	"start_schedules":             22,
+	"task_links":                  23,
+	"users":                       24,
+	"webhooks":                    25,
+	"workflow_groups":             26,
+	"workflow_roles":              27,
+	"archived_instances":          28,
+	"audit_logs":                  29,
+	"batch_operations":            30,
+	"connector_instances":         31,
+	"decision_definitions":        32,
+	"decision_releases":           33,
+	"definition_drafts":           34,
+	"deployments":                 35,
+	"environments":                36,
+	"external_task_workers":       37,
+	"forms":                       38,
+	"groups":                      39,
+	"inbox_apps":                  40,
+	"memberships":                 41,
+	"organization_retention":      42,
+	"outgoing_webhooks":           43,
+	"participant_sources":         44,
+	"person_fields":               45,
+	"platform_assignments":        46,
+	"platform_role_assignments":   47,
+	"platform_team":               48,
+	"process_definition_releases": 49,
+	"process_definitions":         50,
+	"process_instances":           51,
+	"project_people_groups":       52,
+	"project_people_scopes":       53,
+	"service_calls":               54,
+	"tasks":                       55,
+	"unit_shares":                 56,
+	"user_organizations":          57,
+	"user_projects":               58,
+	"user_second_factors":         59,
+	"variable_snapshots":          60,
+	"webhook_deliveries":          61,
+	"workflow_users":              62,
+	"batch_operation_items":       63,
+	"broadcast_events":            64,
+	"compensatable_activities":    65,
+	"deployment_resources":        66,
+	"deviation_requests":          67,
+	"event_subscriptions":         68,
+	"external_tasks":              69,
+	"former_names":                70,
+	"instance_deviations":         71,
+	"jobs":                        72,
+	"notifications":               73,
+	"outgoing_webhook_deliveries": 74,
+	"person_api_keys":             75,
+	"person_devices":              76,
+	"person_shares":               77,
+	"project_people_members":      78,
+	"workflow_group_memberships":  79,
+	"workflow_user_roles":         80,
+	"incidents":                   81,
 }
 
 // NewUnit stages writes across this context and flushes them in foreign-key
@@ -183,6 +185,123 @@ func NewUnit() *runtime.Unit { return runtime.NewUnit(FlushOrder) }
 // reaching it: an error, never a partial result. Override per plan with
 // ChildLimit.
 const defaultChildLimit = 1 << 20
+
+// ArchivedAuditPartWithOrganizationRow is archived_audit_parts with its Organization loaded.
+type ArchivedAuditPartWithOrganizationRow struct {
+	archivedauditpart.Row
+	// A pointer because nothing keeps the target there: the column has no
+	// foreign key. nil means the row it names is gone.
+	Organization *organization.Row
+}
+
+type ArchivedAuditPartWithOrganizationQuery struct {
+	q archivedauditpart.Query
+}
+
+// ArchivedAuditPartWithOrganization starts the plan.
+func ArchivedAuditPartWithOrganization() ArchivedAuditPartWithOrganizationQuery {
+	return ArchivedAuditPartWithOrganizationQuery{q: archivedauditpart.New()}
+}
+
+func (p ArchivedAuditPartWithOrganizationQuery) Where(ps ...archivedauditpart.Pred) ArchivedAuditPartWithOrganizationQuery {
+	p.q = p.q.Where(ps...)
+	return p
+}
+
+func (p ArchivedAuditPartWithOrganizationQuery) WhereIf(cond bool, pr archivedauditpart.Pred) ArchivedAuditPartWithOrganizationQuery {
+	p.q = p.q.WhereIf(cond, pr)
+	return p
+}
+
+func (p ArchivedAuditPartWithOrganizationQuery) Any(ps ...archivedauditpart.Pred) ArchivedAuditPartWithOrganizationQuery {
+	p.q = p.q.Any(ps...)
+	return p
+}
+
+func (p ArchivedAuditPartWithOrganizationQuery) Not(pr archivedauditpart.Pred) ArchivedAuditPartWithOrganizationQuery {
+	p.q = p.q.Not(pr)
+	return p
+}
+
+func (p ArchivedAuditPartWithOrganizationQuery) NotAny(ps ...archivedauditpart.Pred) ArchivedAuditPartWithOrganizationQuery {
+	p.q = p.q.NotAny(ps...)
+	return p
+}
+
+func (p ArchivedAuditPartWithOrganizationQuery) Order(ts ...archivedauditpart.Sort) ArchivedAuditPartWithOrganizationQuery {
+	p.q = p.q.Order(ts...)
+	return p
+}
+
+func (p ArchivedAuditPartWithOrganizationQuery) Limit(n int64) ArchivedAuditPartWithOrganizationQuery {
+	p.q = p.q.Limit(n)
+	return p
+}
+
+func (p ArchivedAuditPartWithOrganizationQuery) Offset(n int64) ArchivedAuditPartWithOrganizationQuery {
+	p.q = p.q.Offset(n)
+	return p
+}
+
+// After pages the PARENTS past one already seen — keyset pagination over
+// the plan. It takes the plan's row type, so the cursor is a row you
+// actually received rather than one you had to unwrap.
+func (p ArchivedAuditPartWithOrganizationQuery) After(r ArchivedAuditPartWithOrganizationRow) ArchivedAuditPartWithOrganizationQuery {
+	p.q = p.q.After(r.Row)
+	return p
+}
+
+// Err reports a parent query that outgrew its buffers or was given a
+// mixed ordering to page. Terminals return it too; this is for checking
+// a composed plan before running it.
+func (p ArchivedAuditPartWithOrganizationQuery) Err() error { return p.q.Err() }
+
+// All runs the plan in exactly TWO round trips. Distinct parent keys are
+// de-duplicated before the second, so a thousand rows pointing at three
+// orgs fetch three orgs.
+func (p ArchivedAuditPartWithOrganizationQuery) All(ctx context.Context, ex runtime.Executor) ([]ArchivedAuditPartWithOrganizationRow, error) {
+	parents, err := p.q.All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(parents) == 0 {
+		return nil, nil
+	}
+	out := make([]ArchivedAuditPartWithOrganizationRow, len(parents))
+	seen := make(map[[16]byte]bool, len(parents))
+	ids := make([][16]byte, 0, len(parents))
+	for i, r := range parents {
+		out[i] = ArchivedAuditPartWithOrganizationRow{Row: r}
+		key := r.OrganizationID
+		if !seen[key] {
+			seen[key] = true
+			ids = append(ids, key)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	targets, err := organization.New().Unordered().
+		Where(organization.ID.In(ids...)).
+		Limit(int64(len(ids))).
+		All(ctx, ex, nil)
+	if err != nil {
+		return nil, err
+	}
+	by := make(map[[16]byte]int, len(targets))
+	for i := range targets {
+		by[targets[i].ID] = i
+	}
+	for i := range out {
+		key := out[i].Row.OrganizationID
+		j, ok := by[key]
+		if !ok {
+			continue // no foreign key: the row it names may be gone
+		}
+		out[i].Organization = &targets[j]
+	}
+	return out, nil
+}
 
 // ArchivedInstanceWithDefinitionRow is archived_instances with its Definition loaded.
 type ArchivedInstanceWithDefinitionRow struct {

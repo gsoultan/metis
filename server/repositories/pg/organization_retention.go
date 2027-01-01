@@ -200,3 +200,30 @@ func (r *organizationRetentionRepository) ProjectsOf(ctx context.Context, organi
 		q = q.After(rows[len(rows)-1])
 	}
 }
+
+// OrganizationsOfProjects reads the organization of every project, deleted
+// ones too: a deleted project's audit log still belongs to its organization.
+func (r *organizationRetentionRepository) OrganizationsOfProjects(ctx context.Context) (map[uuid.UUID]uuid.UUID, error) {
+	if !entities.IsSystemContext(ctx) {
+		return nil, fmt.Errorf("%w: the projects of every organization span every tenant", apierr.ErrForbidden)
+	}
+	ex, err := r.conn.conn.Executor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	organizations := map[uuid.UUID]uuid.UUID{}
+	q := project.New().WithDeleted().Order(project.ID.Asc()).Limit(db.PruneBatch)
+	for {
+		rows, err := q.All(ctx, ex, nil)
+		if err != nil {
+			return nil, fmt.Errorf("could not read the projects' organizations: %w", err)
+		}
+		for _, row := range rows {
+			organizations[row.ID] = row.OrganizationID
+		}
+		if len(rows) < db.PruneBatch {
+			return organizations, nil
+		}
+		q = q.After(rows[len(rows)-1])
+	}
+}

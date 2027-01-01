@@ -23,4 +23,7 @@ type OrganizationRetentionRepository interface {
 	// ProjectsOf is the projects of each of organizations, read from the
 	// main database, where every project is kept. System context only.
 	ProjectsOf(ctx context.Context, organizations []uuid.UUID) (map[uuid.UUID][]uuid.UUID, error)
+	// OrganizationsOfProjects is the organization of every project, read
+	// from the main database. System context only.
+	OrganizationsOfProjects(ctx context.Context) (map[uuid.UUID]uuid.UUID, error)
 }

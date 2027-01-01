@@ -599,6 +599,26 @@ instances and never the trail, so the log still names an instance that is
 gone. Acts recorded before migration 46 are not in it; they stay on their
 instance's history.
 
+**Older months are archived.** The log keeps the last 13 whole months live
+(`METIS_RETENTION_AUDIT_LIVE_MONTHS`, at least 13; `0` keeps every entry
+live). The retention pass moves each organization's earlier months, with the
+batch operations and the decided requests for a second administrator of
+those months, into sealed parts; once any month is archived, the log's reply
+carries `archived_before`, the moment before which it holds nothing. An
+entry or request about an instance still in the working tables, in any
+state, stays live until the instance is archived. The archive is the same
+administrator's:
+
+```bash
+curl -sH "Authorization: Bearer $TOKEN" "$METIS/api/v1/audit/archive" | jq '.parts[] | {id, month, part, entries}'
+curl -sH "Authorization: Bearer $TOKEN" "$METIS/api/v1/audit/archive/<part>" | jq '.entries | length'
+curl -sH "Authorization: Bearer $TOKEN" -o audit.csv "$METIS/api/v1/audit/archive/<part>/csv"
+```
+
+The CSV has one entry a row: `id`, `at`, `seq`, `actor`, `type`,
+`project_id`, `instance_id`, `node_id`, `node_name`, `narrative`. A cell a
+spreadsheet would read as a formula starts with `'`.
+
 ---
 
 ## Approving a request for a second administrator

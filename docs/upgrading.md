@@ -254,6 +254,18 @@ statement, and logs how many went. Migration 89 builds a partial index on
 while it builds: for as long as it takes to read the notifications that name
 no instance.
 
+## The audit log's older months are archived (migration 91)
+
+Migration 91 adds the empty table `archived_audit_parts`. The first retention
+pass after the upgrade then archives, for every organization, the audit log
+entries that name who acted from before the last 13 whole months, with the
+finished batch operations and the decided requests for a second administrator
+of those months. They are moved into sealed parts, not deleted, and can be
+listed, opened and exported as CSV at `/api/v1/audit/archive`; the live audit
+log stops at the first month kept live and says so in `archived_before`. The
+pass archives 5,000 rows a part and logs how many it moved. To keep the whole
+log live, set `METIS_RETENTION_AUDIT_LIVE_MONTHS=0` before upgrading.
+
 ## Organizations set their own retention periods (migration 90)
 
 Migration 90 adds the empty table `organization_retention`. Nothing changes

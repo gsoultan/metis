@@ -36,4 +36,8 @@ type OperationQuery struct {
 type OperationPage struct {
 	Operations []AuditEntry
 	Next       string
+	// ArchivedBefore is set when the organization's older months are
+	// archived: the log holds no entry from before it, and the archive
+	// does.
+	ArchivedBefore *time.Time
 }

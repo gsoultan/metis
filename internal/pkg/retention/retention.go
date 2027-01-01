@@ -21,6 +21,8 @@ const (
 	EnvArchiveDays             = "METIS_RETENTION_ARCHIVE_DAYS"
 	EnvReadNotificationsDays   = "METIS_RETENTION_READ_NOTIFICATIONS_DAYS"
 	EnvUnreadNotificationsDays = "METIS_RETENTION_UNREAD_NOTIFICATIONS_DAYS"
+	// EnvAuditLiveMonths is in whole months, not days.
+	EnvAuditLiveMonths = "METIS_RETENTION_AUDIT_LIVE_MONTHS"
 )
 
 // The periods used where a setting with a default is not set. 0 in a setting
@@ -67,4 +69,36 @@ func DaysOr(name string, defaultDays int) int {
 		return defaultDays
 	}
 	return Days(name)
+}
+
+// MinAuditLiveMonths is the fewest whole months the audit log stays live: a
+// full year and the month before it, so a yearly audit reads the live log.
+const MinAuditLiveMonths = 13
+
+// maxAuditLiveMonths bounds the setting as MaxDays bounds the others.
+const maxAuditLiveMonths = 1200
+
+// AuditLiveMonths reads how many whole months the audit log stays live.
+// Unset or blank, MinAuditLiveMonths; 0 keeps every entry live. A value from
+// 1 to 12 is raised to MinAuditLiveMonths, and said to be: the archive is
+// never sooner than a year and a month. Anything else that is not a whole
+// number of months is 0, off.
+func AuditLiveMonths() int {
+	raw, set := envvar.Lookup(EnvAuditLiveMonths)
+	raw = strings.TrimSpace(raw)
+	if !set || raw == "" {
+		return MinAuditLiveMonths
+	}
+	months, err := strconv.Atoi(raw)
+	if err != nil || months < 0 || months > maxAuditLiveMonths {
+		log.Warn().Str("setting", EnvAuditLiveMonths).Str("value", raw).
+			Msgf("Ignoring an audit log setting that is not a whole number of months between 0 and %d; no month is archived by it.", maxAuditLiveMonths)
+		return 0
+	}
+	if months > 0 && months < MinAuditLiveMonths {
+		log.Warn().Str("setting", EnvAuditLiveMonths).Int("months", months).
+			Msgf("The audit log stays live at least %d months; archiving from there.", MinAuditLiveMonths)
+		return MinAuditLiveMonths
+	}
+	return months
 }

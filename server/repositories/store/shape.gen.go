@@ -8,6 +8,25 @@ import (
 	m0 "github.com/gsoultan/metis/server/repositories/model"
 )
 
+// _assertArchivedAuditPartShape fails to compile if m0.ArchivedAuditPart gains, loses, renames or
+// reorders a field. Regenerate: `storm generate`.
+func _assertArchivedAuditPartShape(m m0.ArchivedAuditPart) {
+	type shape m0.ArchivedAuditPart
+	_ = shape{
+		m.Model,
+		m.Organization,
+		m.Month,
+		m.Part,
+		m.Entries,
+		m.BatchOperations,
+		m.DeviationRequests,
+		m.FirstAt,
+		m.LastAt,
+		m.RecordStore,
+		m.Record,
+	}
+}
+
 // _assertArchivedInstanceShape fails to compile if m0.ArchivedInstance gains, loses, renames or
 // reorders a field. Regenerate: `storm generate`.
 func _assertArchivedInstanceShape(m m0.ArchivedInstance) {
