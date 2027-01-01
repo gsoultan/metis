@@ -52,6 +52,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **One inbox says why each task is theirs, and where each organization
+  writes.** `GET /api/v1/people/tasks` answers `because` beside the tasks: by
+  task id, whether the task names the person (`by_name`) and their positions
+  in the units it is offered to (`positions`, with the unit's name, kind,
+  head and title). `GET /api/v1/people/projects` gives each project the
+  `email` its organization's mail to them goes to. A task link to somebody
+  another organization shares is now mailed to the address that organization
+  recorded for them, when it recorded one, rather than to their home address.
+
 - **Each organization can set its own retention periods.** An administrator
   of the organization sets how long finished instances, completed jobs and
   read and unread notifications are kept, with a reason, through `GET` and

@@ -68,4 +68,13 @@ type PeopleDirectoryRepository interface {
 
 	// MembershipsOf returns the groups a person is in, and as what.
 	MembershipsOf(ctx context.Context, personID uuid.UUID) ([]entities.GroupMembership, error)
+
+	// PositionsIn returns the positions a person holds now in the groups the
+	// project can name, with each group's name and kind.
+	PositionsIn(ctx context.Context, personID, projectID uuid.UUID) ([]entities.TaskPosition, error)
+
+	// AddressesIn returns the address the project's organization recorded
+	// for each of the people it is shared, for those it recorded one for.
+	// Its own people, and shared people it has no address for, are absent.
+	AddressesIn(ctx context.Context, projectID uuid.UUID, people []uuid.UUID) (map[uuid.UUID]string, error)
 }

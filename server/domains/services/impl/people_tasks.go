@@ -248,6 +248,10 @@ func (unavailablePeopleTasks) ListPersonTasks(context.Context, entities.Person, 
 	return repocontracts.Page[entities.Task]{}, errNoPeopleTasks
 }
 
+func (unavailablePeopleTasks) PersonTaskReasons(context.Context, entities.Person, uuid.UUID, []entities.Task) (map[uuid.UUID]entities.TaskReason, error) {
+	return nil, errNoPeopleTasks
+}
+
 func (unavailablePeopleTasks) ListPersonProjects(context.Context, entities.Person) ([]entities.PersonProject, error) {
 	return nil, errNoPeopleTasks
 }
@@ -266,4 +270,58 @@ func (unavailablePeopleTasks) ReleasePersonTask(context.Context, entities.Person
 
 func (unavailablePeopleTasks) CompletePersonTask(context.Context, entities.Person, uuid.UUID, map[string]any) error {
 	return errNoPeopleTasks
+}
+
+func (s *taskService) PersonTaskReasons(ctx context.Context, person entities.Person, projectID uuid.UUID, tasks []entities.Task) (map[uuid.UUID]entities.TaskReason, error) {
+	out := make(map[uuid.UUID]entities.TaskReason, len(tasks))
+	if len(tasks) == 0 {
+		return out, nil
+	}
+	scoped, actor, err := s.personIn(ctx, person, projectID)
+	if err != nil {
+		return nil, err
+	}
+	positions, err := s.repo.PeopleDirectory().PositionsIn(scoped, person.ID, actor.project)
+	if err != nil {
+		return nil, fmt.Errorf("read the positions of %s: %w", person.Username, err)
+	}
+	for _, task := range tasks {
+		out[task.ID] = taskReason(task, person.Username, positions)
+	}
+	return out, nil
+}
+
+// taskReason is why task is in the inbox of the person named username who
+// holds positions: the positions in the units it is offered to, and whether
+// it names them.
+func taskReason(task entities.Task, username string, positions []entities.TaskPosition) entities.TaskReason {
+	var reason entities.TaskReason
+	offered := map[string]struct{}{}
+	for _, group := range task.CandidateGroups {
+		if group == nil {
+			continue
+		}
+		if group.Name != "" {
+			offered[group.Name] = struct{}{}
+		}
+		if group.ID != uuid.Nil {
+			offered[group.ID.String()] = struct{}{}
+		}
+	}
+	for _, position := range positions {
+		_, byName := offered[position.GroupName]
+		_, byID := offered[position.GroupID.String()]
+		if byName || byID {
+			reason.Positions = append(reason.Positions, position)
+		}
+	}
+	if task.AssigneeUsername() == username && len(reason.Positions) == 0 {
+		reason.ByName = true
+	}
+	for _, candidate := range task.CandidateUsers {
+		if candidate != nil && candidate.Username == username {
+			reason.ByName = true
+		}
+	}
+	return reason
 }

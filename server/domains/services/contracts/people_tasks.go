@@ -22,6 +22,12 @@ type PeopleTaskService interface {
 	// their home project.
 	ListPersonTasks(ctx context.Context, person entities.Person, projectID uuid.UUID, page repocontracts.Pagination) (repocontracts.Page[entities.Task], error)
 
+	// PersonTaskReasons says, for each of tasks, why it is theirs: they were
+	// named, or it was offered to a unit of the project they hold a position
+	// in. projectID is the project the tasks were listed from, as
+	// ListPersonTasks takes it.
+	PersonTaskReasons(ctx context.Context, person entities.Person, projectID uuid.UUID, tasks []entities.Task) (map[uuid.UUID]entities.TaskReason, error)
+
 	// ListPersonProjects is every project that gives them work, home first,
 	// with how many open tasks each holds for them.
 	ListPersonProjects(ctx context.Context, person entities.Person) ([]entities.PersonProject, error)

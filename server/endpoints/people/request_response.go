@@ -53,12 +53,15 @@ type PersonProjectsResponse struct {
 func (r PersonProjectsResponse) Failed() error { return r.Err }
 
 type PersonTasksResponse struct {
-	Tasks    []entities.Task `json:"tasks"`
-	Total    int64           `json:"total"`
-	Page     int             `json:"page"`
-	PageSize int             `json:"page_size"`
-	HasMore  bool            `json:"has_more"`
-	Err      error           `json:"err,omitzero"`
+	Tasks []entities.Task `json:"tasks"`
+	// Because says, by task id, why each task is theirs: it names them, or
+	// it was offered to a unit they hold a position in.
+	Because  map[string]entities.TaskReason `json:"because,omitzero"`
+	Total    int64                          `json:"total"`
+	Page     int                            `json:"page"`
+	PageSize int                            `json:"page_size"`
+	HasMore  bool                           `json:"has_more"`
+	Err      error                          `json:"err,omitzero"`
 }
 
 func (r PersonTasksResponse) Failed() error { return r.Err }
