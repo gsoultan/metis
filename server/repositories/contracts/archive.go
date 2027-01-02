@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/gsoultan/metis/server/domains/entities"
 	"github.com/gsoultan/metis/server/repositories/models"
 )
 
@@ -35,7 +36,8 @@ type ArchiveRepository interface {
 	// the operator chose for them; with none chosen it does nothing. System
 	// context only.
 	MoveRecordsOut(ctx context.Context) (int64, error)
-	// ForgetArchivedBefore removes the records archived before cutoff, from
-	// wherever they are kept. System context only: it spans every tenant.
-	ForgetArchivedBefore(ctx context.Context, cutoff time.Time) (int64, error)
+	// ForgetArchivedBefore removes the records archived before cutoff, of
+	// the projects scope names, from wherever they are kept. System context
+	// only: it spans every tenant.
+	ForgetArchivedBefore(ctx context.Context, cutoff time.Time, scope entities.RetentionScope) (int64, error)
 }

@@ -93,7 +93,7 @@ func TestTheSnapshotSweepPurgesOldSnapshotsMarkedOrNot(t *testing.T) {
 			t.Fatalf("seed a snapshot: %v", err)
 		}
 	}
-	removed, err := repo.VariableSnapshot().ForgetCapturedBefore(entities.WithSystemContext(t.Context()), now.Add(-24*time.Hour))
+	removed, err := repo.VariableSnapshot().ForgetCapturedBefore(entities.WithSystemContext(t.Context()), now.Add(-24*time.Hour), entities.RetentionScope{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -78,7 +78,7 @@ func TestAnArchiveRecordMovesToItsStoreAndOpensFromThere(t *testing.T) {
 		}
 	}
 
-	if n, err := repo.Archive().ForgetArchivedBefore(system, time.Now().Add(time.Hour)); err != nil || n != 1 {
+	if n, err := repo.Archive().ForgetArchivedBefore(system, time.Now().Add(time.Hour), entities.RetentionScope{}); err != nil || n != 1 {
 		t.Fatalf("forget: %d, %v; want 1", n, err)
 	}
 	if left := recordFiles(t, dir); len(left) != 0 {

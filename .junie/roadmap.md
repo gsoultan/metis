@@ -3629,7 +3629,7 @@
    read / 365 unread, by default~~ (migration 89); (b) ~~per-organization retention settings
    with floors and a 7-day delay on a shorter period~~ (migration 90); (c) ~~a monthly sealed
    archive of the audit log after 13 months, with batch operations and second-administrator
-   requests~~ (migration 91); (d) archive deletion per organization; then metis-sdk and the metis-server
+   requests~~ (migration 91); (d) ~~archive deletion per organization~~ (and variable history); then metis-sdk and the metis-server
    Data retention page.
 
 **Found while closing the above (2026-09-07), all fixed:** three cross-tenant disclosures of the

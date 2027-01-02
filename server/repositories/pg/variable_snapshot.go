@@ -3,6 +3,7 @@ package pg
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,7 +13,9 @@ import (
 	"github.com/gsoultan/metis/server/repositories/db"
 	"github.com/gsoultan/metis/server/repositories/models"
 	"github.com/gsoultan/metis/server/repositories/payloads"
+	"github.com/gsoultan/metis/server/repositories/store/processinstance"
 	"github.com/gsoultan/metis/server/repositories/store/variablesnapshot"
+	"github.com/gsoultan/storm/v2/runtime"
 )
 
 type variableSnapshotRepository struct{ conn }
@@ -99,7 +102,11 @@ func (r *variableSnapshotRepository) ListByInstance(ctx context.Context, instanc
 // ForgetCapturedBefore deletes, a batch at a time, the snapshots captured
 // before cutoff, marked deleted or not; captured_at is indexed, so each batch
 // is a range of it.
-func (r *variableSnapshotRepository) ForgetCapturedBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+//
+// A snapshot names its instance and not its project, so a scoped sweep reads
+// each batch's instances to learn their projects. A snapshot whose instance
+// is gone belongs to no organization, and goes on the installation's period.
+func (r *variableSnapshotRepository) ForgetCapturedBefore(ctx context.Context, cutoff time.Time, scope entities.RetentionScope) (int64, error) {
 	if !entities.IsSystemContext(ctx) {
 		return 0, fmt.Errorf("%w: forgetting variable snapshots spans every tenant", apierr.ErrForbidden)
 	}
@@ -108,13 +115,86 @@ func (r *variableSnapshotRepository) ForgetCapturedBefore(ctx context.Context, c
 		return 0, err
 	}
 	old := variablesnapshot.New().Where(variablesnapshot.CapturedAt.Lt(cutoff.UTC()))
-	removed, err := db.PruneInBatches(ctx, func(limit int64) (int64, error) {
-		return old.Limit(limit).HardDeleteBatch(ctx, ex)
-	})
-	if err != nil {
-		return removed, fmt.Errorf("could not forget old variable snapshots: %w", err)
+	if len(scope.Only) == 0 && len(scope.Except) == 0 {
+		removed, err := db.PruneInBatches(ctx, func(limit int64) (int64, error) {
+			return old.Limit(limit).HardDeleteBatch(ctx, ex)
+		})
+		if err != nil {
+			return removed, fmt.Errorf("could not forget old variable snapshots: %w", err)
+		}
+		return removed, nil
 	}
-	return removed, nil
+	q := old.Order(variablesnapshot.CapturedAt.Asc(), variablesnapshot.ID.Asc()).Limit(db.PruneBatch)
+	var removed int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return removed, err
+		}
+		rows, err := q.All(ctx, ex, nil)
+		if err != nil {
+			return removed, fmt.Errorf("could not read old variable snapshots: %w", err)
+		}
+		projects, err := projectsOfInstances(ctx, ex, rows)
+		if err != nil {
+			return removed, err
+		}
+		ids := make([][16]byte, 0, len(rows))
+		for _, row := range rows {
+			project, known := projects[row.InstanceID]
+			if inRetentionScope(scope, project, known) {
+				ids = append(ids, row.ID)
+			}
+		}
+		if len(ids) > 0 {
+			n, err := variablesnapshot.New().Where(variablesnapshot.ID.In(ids...)).HardDeleteAll(ctx, ex)
+			removed += n
+			if err != nil {
+				return removed, fmt.Errorf("could not forget old variable snapshots: %w", err)
+			}
+		}
+		if len(rows) < db.PruneBatch {
+			return removed, nil
+		}
+		q = q.After(rows[len(rows)-1])
+	}
+}
+
+// projectsOfInstances is the project of each snapshot's instance that is
+// still in the working tables.
+func projectsOfInstances(ctx context.Context, ex runtime.Executor, rows []variablesnapshot.Row) (map[[16]byte]uuid.UUID, error) {
+	ids := make([][16]byte, 0, len(rows))
+	seen := map[[16]byte]struct{}{}
+	for _, row := range rows {
+		if _, ok := seen[row.InstanceID]; !ok {
+			seen[row.InstanceID] = struct{}{}
+			ids = append(ids, row.InstanceID)
+		}
+	}
+	projects := make(map[[16]byte]uuid.UUID, len(ids))
+	if len(ids) == 0 {
+		return projects, nil
+	}
+	instances, err := processinstance.New().WithDeleted().Where(processinstance.ID.In(ids...)).
+		Limit(int64(len(ids))).All(ctx, ex, nil)
+	if err != nil {
+		return nil, fmt.Errorf("could not read the snapshots' instances: %w", err)
+	}
+	for _, instance := range instances {
+		projects[instance.ID] = instance.ProjectID
+	}
+	return projects, nil
+}
+
+// inRetentionScope is whether a row of project, known or not, is one scope
+// names. A row of no known project is the installation's.
+func inRetentionScope(scope entities.RetentionScope, project uuid.UUID, known bool) bool {
+	switch {
+	case len(scope.Only) > 0:
+		return known && slices.Contains(scope.Only, project)
+	case len(scope.Except) > 0:
+		return !known || !slices.Contains(scope.Except, project)
+	}
+	return true
 }
 
 func snapshotFrom(ctx context.Context, row variablesnapshot.Row) (models.VariableSnapshotModel, error) {

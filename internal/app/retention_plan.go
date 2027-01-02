@@ -19,6 +19,11 @@ import (
 type retentionPlan struct {
 	jobs          []scopedPeriod
 	notifications []scopedNotifications
+	// snapshots and archive are scoped by project, auditArchive by
+	// organization: each deletes what an organization may keep longer.
+	snapshots    []scopedPeriod
+	archive      []scopedPeriod
+	auditArchive []scopedPeriod
 	// instanceProjects is the period of each project whose organization set
 	// one for finished instances, 0 keeping them for ever.
 	instanceProjects map[uuid.UUID]int
@@ -52,7 +57,8 @@ func (a *App) loadRetentionPlan(ctx context.Context, now time.Time, keep optInRe
 	}
 	organizations := make([]uuid.UUID, 0, len(policy))
 	for organization, kinds := range policy {
-		if _, notifies := notificationPeriodsOf(kinds); notifies || hasKind(kinds, entities.RetentionFinishedInstances) {
+		if _, notifies := notificationPeriodsOf(kinds); notifies || hasKind(kinds, entities.RetentionFinishedInstances) ||
+			hasKind(kinds, entities.RetentionVariableSnapshots) || hasKind(kinds, entities.RetentionArchivedInstances) {
 			organizations = append(organizations, organization)
 		}
 	}
@@ -77,18 +83,57 @@ func (a *App) loadRetentionPlan(ctx context.Context, now time.Time, keep optInRe
 // organizations' and each organization's projects.
 func planRetention(keep optInRetention, policy entities.RetentionPolicy, projects map[uuid.UUID][]uuid.UUID) retentionPlan {
 	return retentionPlan{
-		jobs:             planJobs(keep.finishedJobs, policy),
-		notifications:    planNotifications(keep, policy, projects),
+		jobs:          planJobs(keep.finishedJobs, policy),
+		notifications: planNotifications(keep, policy, projects),
+		snapshots:     planByProject(entities.RetentionVariableSnapshots, keep.variableSnapshots, policy, projects),
+		archive:       planByProject(entities.RetentionArchivedInstances, keep.archive, policy, projects),
+		// The archived audit log has no installation period: it is deleted
+		// only where an organization set one.
+		auditArchive:     planByOrganization(entities.RetentionArchivedAudit, 0, policy),
 		instanceProjects: planInstances(policy, projects),
 	}
 }
 
 // planJobs scopes the job sweep by organization, as jobs record it.
 func planJobs(installation time.Duration, policy entities.RetentionPolicy) []scopedPeriod {
+	return planByOrganization(entities.RetentionCompletedJobs, installation, policy)
+}
+
+// planByProject scopes a sweep of kind by project, for rows that record their
+// project and not their organization: a run for each period organizations
+// set, over their projects, and one on the installation's period for every
+// other project.
+func planByProject(kind entities.RetentionKind, installation time.Duration, policy entities.RetentionPolicy, projects map[uuid.UUID][]uuid.UUID) []scopedPeriod {
+	byDays := map[int][]uuid.UUID{}
+	var covered []uuid.UUID
+	for organization, kinds := range policy {
+		days, ok := kinds[kind]
+		if !ok {
+			continue
+		}
+		owned := projects[organization]
+		covered = append(covered, owned...)
+		if days > 0 && len(owned) > 0 {
+			byDays[days] = append(byDays[days], owned...)
+		}
+	}
+	runs := make([]scopedPeriod, 0, len(byDays)+1)
+	for days, owned := range byDays {
+		runs = append(runs, scopedPeriod{scope: entities.RetentionScope{Only: owned}, period: wholeDays(days)})
+	}
+	if installation > 0 {
+		runs = append(runs, scopedPeriod{scope: entities.RetentionScope{Except: covered}, period: installation})
+	}
+	return runs
+}
+
+// planByOrganization scopes a sweep of kind by organization, for rows that
+// record it.
+func planByOrganization(kind entities.RetentionKind, installation time.Duration, policy entities.RetentionPolicy) []scopedPeriod {
 	byDays := map[int][]uuid.UUID{}
 	var set []uuid.UUID
 	for organization, kinds := range policy {
-		days, ok := kinds[entities.RetentionCompletedJobs]
+		days, ok := kinds[kind]
 		if !ok {
 			continue
 		}

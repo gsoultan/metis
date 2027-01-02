@@ -89,7 +89,7 @@ func (r *archiveRepository) Get(ctx context.Context, instanceID uuid.UUID) (mode
 // ForgetArchivedBefore deletes the records archived before cutoff, a batch
 // at a time, oldest first, and then the copies of them kept outside the
 // database. created_at is indexed, so each batch is a range of it.
-func (r *archiveRepository) ForgetArchivedBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+func (r *archiveRepository) ForgetArchivedBefore(ctx context.Context, cutoff time.Time, scope entities.RetentionScope) (int64, error) {
 	if !entities.IsSystemContext(ctx) {
 		return 0, fmt.Errorf("%w: forgetting archived instances spans every tenant", apierr.ErrForbidden)
 	}
@@ -97,8 +97,7 @@ func (r *archiveRepository) ForgetArchivedBefore(ctx context.Context, cutoff tim
 	if err != nil {
 		return 0, err
 	}
-	old := archivedinstance.New().
-		Where(archivedinstance.CreatedAt.Lt(cutoff.UTC())).
+	old := archivedIn(archivedinstance.New().Where(archivedinstance.CreatedAt.Lt(cutoff.UTC())), scope).
 		Order(archivedinstance.CreatedAt.Asc(), archivedinstance.ID.Asc()).
 		Limit(forgetArchiveBatch)
 	var removed int64
@@ -129,6 +128,17 @@ func (r *archiveRepository) ForgetArchivedBefore(ctx context.Context, cutoff tim
 			return removed, nil
 		}
 	}
+}
+
+// archivedIn narrows q to the projects scope names.
+func archivedIn(q archivedinstance.Query, scope entities.RetentionScope) archivedinstance.Query {
+	switch {
+	case len(scope.Only) > 0:
+		return q.Where(archivedinstance.ProjectID.In(uuidsToRaw(scope.Only)...))
+	case len(scope.Except) > 0:
+		return q.Where(archivedinstance.ProjectID.NotIn(uuidsToRaw(scope.Except)...))
+	}
+	return q
 }
 
 func archivedFrom(row archivedinstance.SummaryRow) models.ArchivedInstanceModel {

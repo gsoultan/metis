@@ -187,7 +187,13 @@ func installationRetentionDays(kind entities.RetentionKind) int {
 		return retention.DaysOr(retention.EnvReadNotificationsDays, retention.DefaultReadNotificationsDays)
 	case entities.RetentionUnreadNotifications:
 		return retention.DaysOr(retention.EnvUnreadNotificationsDays, retention.DefaultUnreadNotificationsDays)
+	case entities.RetentionVariableSnapshots:
+		return retention.Days(retention.EnvVariableSnapshotsDays)
+	case entities.RetentionArchivedInstances:
+		return retention.Days(retention.EnvArchiveDays)
 	}
+	// The archived audit log has no installation setting: it is kept until
+	// an organization says otherwise.
 	return 0
 }
 

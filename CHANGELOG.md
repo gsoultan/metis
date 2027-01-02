@@ -52,6 +52,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- **An organization can delete its own archive on a period.** Three more
+  kinds at `/api/v1/organization/retention/{kind}`: `archived_instances` and
+  `archived_audit`, deleted that many days after they were archived (at least
+  365), and `variable_snapshots`, the history of a live instance's variables
+  (at least 30). Each deletes only the organization's own rows, and the
+  installation's `METIS_RETENTION_ARCHIVE_DAYS` and
+  `METIS_RETENTION_VARIABLE_SNAPSHOTS_DAYS` still apply to every other
+  organization. The archived audit log is never deleted unless an organization
+  sets a period.
+
 - **One inbox says why each task is theirs, and where each organization
   writes.** `GET /api/v1/people/tasks` answers `because` beside the tasks: by
   task id, whether the task names the person (`by_name`) and their positions

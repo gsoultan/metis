@@ -91,3 +91,34 @@ func sameSet(got, want []uuid.UUID) bool {
 	}
 	return true
 }
+
+func TestTheArchiveIsDeletedOnlyWhereSomebodySetAPeriod(t *testing.T) {
+	keeps, deletes := uuid.New(), uuid.New()
+	p1, p2 := uuid.New(), uuid.New()
+	policy := entities.RetentionPolicy{
+		keeps:   {entities.RetentionArchivedInstances: 0, entities.RetentionArchivedAudit: 0},
+		deletes: {entities.RetentionArchivedInstances: 400, entities.RetentionArchivedAudit: 500, entities.RetentionVariableSnapshots: 30},
+	}
+	projects := map[uuid.UUID][]uuid.UUID{keeps: {p1}, deletes: {p2}}
+	plan := planRetention(optInRetention{}, policy, projects)
+
+	if len(plan.archive) != 1 || plan.archive[0].period != wholeDays(400) || !slices.Equal(plan.archive[0].scope.Only, []uuid.UUID{p2}) {
+		t.Errorf("with the installation keeping the archive, the archive runs are %+v, want only the 400 days of the organization that set them", plan.archive)
+	}
+	if len(plan.auditArchive) != 1 || plan.auditArchive[0].period != wholeDays(500) || !slices.Equal(plan.auditArchive[0].scope.Only, []uuid.UUID{deletes}) {
+		t.Errorf("the archived audit runs are %+v, want only the organization that set 500 days", plan.auditArchive)
+	}
+	if len(plan.snapshots) != 1 || !slices.Equal(plan.snapshots[0].scope.Only, []uuid.UUID{p2}) {
+		t.Errorf("the snapshot runs are %+v, want only the projects of the organization that set 30 days", plan.snapshots)
+	}
+
+	plan = planRetention(optInRetention{archive: wholeDays(700)}, policy, projects)
+	for _, run := range plan.archive {
+		if len(run.scope.Except) > 0 && !sameSet(run.scope.Except, []uuid.UUID{p1, p2}) {
+			t.Errorf("the installation's archive run is %+v, want every project but those of organizations that set a period", run)
+		}
+	}
+	if len(plan.archive) != 2 {
+		t.Errorf("the archive runs are %+v, want the organization's and the installation's", plan.archive)
+	}
+}

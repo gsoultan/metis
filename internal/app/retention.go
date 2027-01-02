@@ -116,10 +116,12 @@ func (a *App) sweepRuntime(ctx context.Context, database string, now time.Time, 
 	}
 	// The ones an operator opts into. Instances live in each runtime's
 	// database, so their snapshots and jobs do too.
-	if keep.variableSnapshots > 0 {
-		forget(ctx, "variable_snapshots", database, func(ctx context.Context) (int64, error) {
-			return a.repo.VariableSnapshot().ForgetCapturedBefore(ctx, now.Add(-keep.variableSnapshots))
-		})
+	if planned {
+		for _, run := range plan.snapshots {
+			forget(ctx, "variable_snapshots", database, func(ctx context.Context) (int64, error) {
+				return a.repo.VariableSnapshot().ForgetCapturedBefore(ctx, now.Add(-run.period), run.scope)
+			})
+		}
 	}
 	// A removed instance's kept values go after it: those of instances the
 	// retention sweep removed, and of instances whose creation was rolled back.
@@ -160,10 +162,17 @@ func (a *App) sweepRuntime(ctx context.Context, database string, now time.Time, 
 		})
 	}
 	moveArchiveRecords(ctx, a.repo.Archive().MoveRecordsOut)
-	if keep.archive > 0 {
-		forget(ctx, "archived_instances", database, func(ctx context.Context) (int64, error) {
-			return a.repo.Archive().ForgetArchivedBefore(ctx, now.Add(-keep.archive))
-		})
+	if planned {
+		for _, run := range plan.archive {
+			forget(ctx, "archived_instances", database, func(ctx context.Context) (int64, error) {
+				return a.repo.Archive().ForgetArchivedBefore(ctx, now.Add(-run.period), run.scope)
+			})
+		}
+		for _, run := range plan.auditArchive {
+			forget(ctx, "archived_audit_parts", database, func(ctx context.Context) (int64, error) {
+				return a.repo.AuditArchive().ForgetArchivedBefore(ctx, now.Add(-run.period), run.scope)
+			})
+		}
 	}
 	expire(ctx, database, func(ctx context.Context) (entities.SweptRequests, error) {
 		return a.svc.SweepDeviationRequests(ctx, now)

@@ -674,3 +674,71 @@ func auditPartFrom(row archivedauditpart.SummaryRow) entities.AuditArchivePart {
 		DeviationRequests: int(row.DeviationRequests), FirstAt: row.FirstAt, LastAt: row.LastAt,
 	}
 }
+
+// ForgetArchivedBefore deletes the parts archived before cutoff, of the
+// organizations scope names, a batch at a time, oldest first, and then the
+// copies of them kept outside the database.
+func (r *auditArchiveRepository) ForgetArchivedBefore(ctx context.Context, cutoff time.Time, scope entities.RetentionScope) (int64, error) {
+	if !entities.IsSystemContext(ctx) {
+		return 0, fmt.Errorf("%w: forgetting the archived audit log spans every tenant", apierr.ErrForbidden)
+	}
+	ex, err := r.conn.conn.Executor(ctx)
+	if err != nil {
+		return 0, err
+	}
+	old := archivedauditpart.New().Where(archivedauditpart.CreatedAt.Lt(cutoff.UTC()))
+	switch {
+	case len(scope.Only) > 0:
+		old = old.Where(archivedauditpart.OrganizationID.In(uuidsToRaw(scope.Only)...))
+	case len(scope.Except) > 0:
+		old = old.Where(archivedauditpart.OrganizationID.NotIn(uuidsToRaw(scope.Except)...))
+	}
+	old = old.Order(archivedauditpart.CreatedAt.Asc(), archivedauditpart.ID.Asc()).Limit(forgetArchiveBatch)
+	var removed int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return removed, err
+		}
+		rows, err := old.All(ctx, ex, nil)
+		if err != nil {
+			return removed, fmt.Errorf("could not read old archived audit parts: %w", err)
+		}
+		if len(rows) == 0 {
+			return removed, nil
+		}
+		ids := make([][16]byte, 0, len(rows))
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		n, err := archivedauditpart.New().Where(archivedauditpart.ID.In(ids...)).DeleteAll(ctx, ex)
+		removed += n
+		if err != nil {
+			return removed, fmt.Errorf("could not forget old archived audit parts: %w", err)
+		}
+		var errs []error
+		for _, row := range rows {
+			if row.RecordStore == recordInDatabase {
+				continue
+			}
+			store, ok := archivestore.Reader(row.RecordStore)
+			if !ok {
+				errs = append(errs, fmt.Errorf("audit part %x's record is in the %s store, which this server is not configured to reach", row.ID, row.RecordStore))
+				continue
+			}
+			located, err := openLocator(row.Record)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("audit part %x's record: %w", row.ID, err))
+				continue
+			}
+			if err := store.Delete(ctx, located.Name); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		if err := errors.Join(errs...); err != nil {
+			return removed, fmt.Errorf("removed old archived audit parts, and could not remove some of their records from their store: %w", err)
+		}
+		if len(rows) < forgetArchiveBatch {
+			return removed, nil
+		}
+	}
+}
